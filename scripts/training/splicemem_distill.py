@@ -228,6 +228,7 @@ def main() -> None:
     parser.add_argument("--no-gate-proj", action="store_true", help="Exclude self_attn.gate_proj from LoRA (Halo default regex)")
     parser.add_argument("--no-perm-aug", action="store_true", help="Disable dynamic block-order permutation augmentation")
     parser.add_argument("--no-replay", action="store_true", help="Filter dataset to splicemem branch only (no replay)")
+    parser.add_argument("--rescue-opd-scale", type=float, default=0.25, help="Scale OPD beta on muse_spark_open_* rows so base Glimmer doesn't pull back toward mistakes")
     args = parser.parse_args()
 
     world_size = int(os.environ.get("WORLD_SIZE", "1"))
@@ -402,9 +403,11 @@ def main() -> None:
                 comp_start = p_len + sum(b_lens) + q_len
                 targets = full_ids[0, comp_start:total_len]
 
-                # Teacher pass (Full Causal Attention, frozen base via disable_adapter()) — skipped if beta_now == 0!
+                # Teacher pass (Full Causal Attention, frozen base via disable_adapter()) — skipped if eff_beta == 0!
+                is_spark_teacher = str(row.get("teacher_source", "")).startswith("muse_spark_open")
+                eff_beta = beta_now * (args.rescue_opd_scale if is_spark_teacher else 1.0)
                 h_tea = None
-                if beta_now > 0.0:
+                if eff_beta > 0.0:
                     tea_masks = build_full_causal_masks(total_len, sw, device, torch.bfloat16)
                     tea_pos = torch.arange(total_len, device=device).unsqueeze(0)
                     with model.disable_adapter(), torch.no_grad():
@@ -420,10 +423,10 @@ def main() -> None:
                 sft_loss, opd_loss, t_acc = chunked_sft_and_rkl(
                     lm_head, h_stu, h_tea, targets, out_mult, softcap, chunk_size=64, exclude_last_eos_from_kl=True
                 )
-                micro_loss = (sft_loss + beta_now * opd_loss) / args.grad_accum
+                micro_loss = (sft_loss + eff_beta * opd_loss) / args.grad_accum
                 micro_loss.backward()
 
-                acc_loss += float((sft_loss + beta_now * opd_loss).detach().item())
+                acc_loss += float((sft_loss + eff_beta * opd_loss).detach().item())
                 acc_sft += float(sft_loss.detach().item())
                 acc_opd += float(opd_loss.detach().item())
                 acc_tok_acc += t_acc
