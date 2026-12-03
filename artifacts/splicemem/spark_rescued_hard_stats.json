@@ -1,0 +1,60 @@
+{
+  "model": "meta-models/muse-spark-open",
+  "provider": "nebius_token_factory",
+  "input": "/Users/avifenesh/projects/halo-hq/self_distill/data/arranged/unresolved_hard.jsonl",
+  "out": "/Users/avifenesh/projects/halo-hq/self_distill/data/arranged/spark_rescued_hard.jsonl",
+  "processed_this_run": 232,
+  "verified_this_run": 85,
+  "failed_this_run": 147,
+  "api_err_this_run": 0,
+  "rescue_rate_pct": 36.64,
+  "usage": {
+    "prompt_tokens": 64407,
+    "completion_tokens": 507469,
+    "reasoning_tokens": 468520,
+    "requests": 232
+  },
+  "by_axis": {
+    "math_hard": {
+      "verified": 17,
+      "failed": 44,
+      "api_err": 0
+    },
+    "coding_algo": {
+      "verified": 0,
+      "failed": 4,
+      "api_err": 0
+    },
+    "supergpqa_stem": {
+      "verified": 19,
+      "failed": 26,
+      "api_err": 0
+    },
+    "omni_math_hard": {
+      "verified": 17,
+      "failed": 46,
+      "api_err": 0
+    },
+    "instruction_following": {
+      "verified": 8,
+      "failed": 1,
+      "api_err": 0
+    },
+    "coding_hard": {
+      "verified": 3,
+      "failed": 16,
+      "api_err": 0
+    },
+    "world_physics": {
+      "verified": 18,
+      "failed": 4,
+      "api_err": 0
+    },
+    "hallucination_abstention": {
+      "verified": 3,
+      "failed": 6,
+      "api_err": 0
+    }
+  },
+  "wall_seconds": 758.9
+}

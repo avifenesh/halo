@@ -1,0 +1,112 @@
+{
+  "train_verified_teachers": {
+    "name": "train_verified_teachers.jsonl",
+    "total": 1433,
+    "clean_passed": 1422,
+    "dropped": 11,
+    "grounded_reasoning_pct": 100.0,
+    "issues": {
+      "verify_fail": 11
+    },
+    "flagged_sample": [
+      {
+        "id": "musique_tra_0286",
+        "pillar": "real_musique_multihop",
+        "reasons": [
+          "verify_fail(pred='Peter Beardsley',gold='Peter Andrew Beardsley MBE')"
+        ]
+      },
+      {
+        "id": "musique_tra_0085",
+        "pillar": "real_musique_multihop",
+        "reasons": [
+          "verify_fail(pred='Nick Clegg',gold='Deputy Prime Minister Nick Clegg')"
+        ]
+      },
+      {
+        "id": "musique_tra_0023",
+        "pillar": "real_musique_multihop",
+        "reasons": [
+          "verify_fail(pred='1485',gold='Battle of Bosworth in 1485')"
+        ]
+      },
+      {
+        "id": "musique_tra_0318",
+        "pillar": "real_musique_multihop",
+        "reasons": [
+          "verify_fail(pred='academic health science centre',gold='academic health science centres')"
+        ]
+      },
+      {
+        "id": "musique_tra_0253",
+        "pillar": "real_musique_multihop",
+        "reasons": [
+          "verify_fail(pred='6th century',gold='5th\u20136th centuries')"
+        ]
+      },
+      {
+        "id": "musique_tra_0266",
+        "pillar": "real_musique_multihop",
+        "reasons": [
+          "verify_fail(pred='jazz',gold='jaz')"
+        ]
+      },
+      {
+        "id": "musique_tra_0205",
+        "pillar": "real_musique_multihop",
+        "reasons": [
+          "verify_fail(pred='ABC',gold='American Broadcasting Company')"
+        ]
+      },
+      {
+        "id": "musique_tra_0272",
+        "pillar": "real_musique_multihop",
+        "reasons": [
+          "verify_fail(pred='Bernalillo County',gold='Bernalillo County, New Mexico')"
+        ]
+      },
+      {
+        "id": "musique_tra_0252",
+        "pillar": "real_musique_multihop",
+        "reasons": [
+          "verify_fail(pred='Drug Enforcement Administration',gold='DEA')"
+        ]
+      },
+      {
+        "id": "musique_tra_0256",
+        "pillar": "real_musique_multihop",
+        "reasons": [
+          "verify_fail(pred='30,000',gold='30,000 species')"
+        ]
+      }
+    ],
+    "clean_out": "/Users/avifenesh/projects/halo-hq/self_distill/data/splicemem/train_verified_teachers_clean.jsonl"
+  },
+  "train_spark_v2_all": {
+    "name": "train_spark_v2_all.jsonl",
+    "total": 764,
+    "clean_passed": 763,
+    "dropped": 1,
+    "grounded_reasoning_pct": 100.0,
+    "issues": {
+      "over_9k_tok": 1
+    },
+    "flagged_sample": [
+      {
+        "id": "hotpot_v2_0156",
+        "pillar": "real_hotpot_multihop",
+        "reasons": [
+          "over_9k_tok(9014)"
+        ]
+      }
+    ],
+    "clean_out": "/Users/avifenesh/projects/halo-hq/self_distill/data/splicemem/train_spark_v2_verified_clean.jsonl"
+  },
+  "spark_rescued_hard": {
+    "total": 85,
+    "clean_passed": 85,
+    "dropped": 0,
+    "issues": {},
+    "clean_out": "/Users/avifenesh/projects/halo-hq/self_distill/data/arranged/spark_rescued_hard_verified_clean.jsonl"
+  }
+}

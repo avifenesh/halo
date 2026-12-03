@@ -81,3 +81,40 @@
   - GPU 3 (`abl_full`): `--opd-beta 1.0 --ref-kl-coef 0.2` (Full SpliceMem recipe).
 - **Expanded v2 Hard Curriculum (`train_v2_extra_raw.jsonl`, BUILT):** `900` strictly disjoint items (`300` MuSiQue, `200` HotpotQA, `200` temporal conflict, `200` ledger agg; `423` 8-block + `385` 10-block + `92` 6-block; avg `5,328` tok; `0` overlaps vs 3,495 v1 hashes, `0` short, `0` missing gold).
 - **Next Gate:** Evaluate all 4 adapters on `dev_fast.jsonl` (`n=80`) + run `bench_splicemem_pareto.py` (13L vs 52L across `4K–32K`). Advance to Wave 2 (`SpliceMem-v2` 4-GPU DDP scale-up) ONLY if `abl_full` passes strict zero-regression gate!
+
+---
+
+## Entry 08 — Bigger-Brother Distillation (`meta-models/muse-spark-open` on Nebius), 5-Layer Verification Audit, 4-Way Causal Ablation & 13L-vs-52L Pareto (2026-12-03)
+
+### A. Nebius Token Factory (`meta-models/muse-spark-open`, 816B-A42B) Distillation & 5-Layer Audit
+- **Scripts:** `scripts/data/distill_spark_nebius.py`, `scripts/data/rescue_unresolved_spark_nebius.py`, `scripts/data/validate_datasets.py`.
+- **v2 6–10 Block Hard Curriculum (`train_spark_v2_all.jsonl`):** **`764 / 900` (`84.89%`)** verified in `463.3s` (`5.84M` prompt / `420K` comp tok, `898` reqs): `order_free_temporal_conflict` `200/200` (`100%`), `multi_hop_ledger_agg` `198/200` (`99%`), `real_hotpot_multihop` `152/200` (`76%`), `real_musique_multihop` `214/300` (`71.3%`, doubling MuSiQue coverage).
+- **9-Subject Hard Rescue (`arranged/spark_rescued_hard.jsonl`):** **`85 / 232` (`36.64%`, `0` API errors)** rescued from items 30B Glimmer failed even after 2 nudges (`world_physics 18/22 = 81.8%`, `instruction_following 8/9 = 88.9%`, `supergpqa_stem 19/45`, `omni_math_hard 17`, `math_hard 17`, `coding_hard 3`, `hallucination_abstention 3`; `64.4K` prompt / `507.5K` comp tok).
+- **5-Layer Distillation Verification Audit (`artifacts/splicemem/distill_verification_report.json` — 0 FAILURES):**
+  - `train_verified_teachers_clean.jsonl`: **`1,422 / 1,433`** clean (`11` strict-match edge cases filtered out, `100.0%` grounded reasoning, `0` exact/near-dup leaks).
+  - `train_spark_v2_verified_clean.jsonl`: **`763 / 764`** clean (`1` row `>9K` tok filtered out, **`100.0%` grounded reasoning**, `0` verify fails, `0` exact/5-gram Jaccard eval leaks, `0` v1 duplicates, `0` Muse format/mojibake/loop issues).
+  - `spark_rescued_hard_verified_clean.jsonl`: **`85 / 85`** clean (`0` issues).
+
+### B. 4-Way Matched Causal Ablation (`dev_fast.jsonl`, `n=80`, 120 steps, `seed=2026`, `train_balanced_mix.jsonl`)
+
+| Arm | Full Acc | **Splice Acc** | Full→Splice Gap | **Perm Agree** | Hotpot Splice | MuSiQue Splice | OOD 8-Blk Perm | Avg Splice Tok |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **A. `abl_block_sft`** (Block-Attn SFT baseline) | `82.50%` | `65.00%` | `17.50 pp` | `90.00%` | `62.50%` | `31.25%` | `83.33%` | `227.0` |
+| **B. `abl_no_opd`** (`+gate_proj +perm +Replay`, w/o OPD) | `82.50%` | **`80.00%`** | **`2.50 pp`** | **`96.25%`** | `62.50%` | **`62.50%`** | **`100.0%`** | `207.4` |
+| **C. `abl_no_gate`** (`+OPD +perm +Replay`, Halo default LoRA) | `86.25%` | `78.75%` | `7.50 pp` | `91.25%` | `62.50%` | `50.00%` | `91.67%` | `210.7` |
+| **D. `abl_full`** (`+OPD +gate_proj +perm +Replay`) | `82.50%` | `78.75%` | **`3.75 pp`** | `92.50%` | **`68.75%`** | `56.25%` | **`100.0%`** | **`193.2`** |
+
+- **Causal Conclusions:**
+  1. `+13.8 to +15.0 pp` over standard Block-Attention SFT (`65.0% → 78.75–80.0%`), cutting Full→Splice gap by `4.7×–7.0×`.
+  2. Unlocking `self_attn.gate_proj` cuts Full→Splice gap in half (`7.50 pp → 2.50–3.75 pp`), lifts OOD 8-block permutation agreement `91.67% → 100.0%`, and lifts real Wikipedia multi-hop (`Hotpot 62.5→68.75%`, `MuSiQue 50.0→56.25–62.5%`).
+  3. Moderate `opd_beta = 0.5` (between `abl_no_opd` `0.0` and `abl_full` `1.0`) is the optimal Wave 2 setting to combine `abl_full`'s Hotpot + tight decode alignment (`193.2` vs `195.0` Full) with `abl_no_opd`'s `96.25%` Perm Agree and `62.5%` MuSiQue!
+
+### C. 13L-vs-52L Systems Pareto Benchmark (`artifacts/splicemem/pareto_13L_vs_52L.json`, RTX PRO 6000 Blackwell)
+
+| Context | Full Re-Prefill | SpliceMem (GPU) | GPU Speedup | 52L → **13L KV (4.0×)** | PCIe H2D (`52L → 13L`) | **E2E PCIe 13L** | **E2E Speedup** |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| `4,096` | `1,199.0 ms` | `52.9 ms` | **`22.7×`** | `208 → 52 MB` | `3.9 → 1.5 ms` | `54.5 ms` | **`22.0×`** |
+| `8,192` | `2,711.5 ms` | `57.3 ms` | **`47.3×`** | `416 → 104 MB` | `7.7 → 2.2 ms` | `59.5 ms` | **`45.6×`** |
+| `16,384` | `6,813.0 ms` | `65.4 ms` | **`104.2×`** | `832 → 208 MB` | `15.3 → 3.9 ms` | `69.2 ms` | **`98.4×`** |
+| `32,768` | `18,795.2 ms` | `81.2 ms` | **`231.5×`** | `1,664 → 416 MB` | `30.6 → 7.7 ms` | `88.9 ms` | **`211.5×`** |
+

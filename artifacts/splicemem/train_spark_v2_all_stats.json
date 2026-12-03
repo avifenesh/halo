@@ -1,0 +1,41 @@
+{
+  "model": "meta-models/muse-spark-open",
+  "provider": "nebius_token_factory",
+  "input": "/Users/avifenesh/projects/halo-hq/self_distill/data/splicemem/train_v2_extra_raw.jsonl",
+  "out": "/Users/avifenesh/projects/halo-hq/self_distill/data/splicemem/train_spark_v2_all.jsonl",
+  "processed_this_run": 900,
+  "verified_this_run": 764,
+  "failed_this_run": 134,
+  "api_err_this_run": 2,
+  "rescue_rate_pct": 84.89,
+  "usage": {
+    "prompt_tokens": 5842684,
+    "completion_tokens": 420136,
+    "cached_tokens": 220640,
+    "reasoning_tokens": 405098,
+    "requests": 898
+  },
+  "by_pillar": {
+    "real_hotpot_multihop": {
+      "verified": 152,
+      "failed": 48,
+      "api_err": 0
+    },
+    "real_musique_multihop": {
+      "verified": 214,
+      "failed": 86,
+      "api_err": 0
+    },
+    "order_free_temporal_conflict": {
+      "verified": 200,
+      "failed": 0,
+      "api_err": 0
+    },
+    "multi_hop_ledger_agg": {
+      "verified": 198,
+      "failed": 0,
+      "api_err": 2
+    }
+  },
+  "wall_seconds": 463.3
+}
