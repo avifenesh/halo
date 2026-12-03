@@ -1,0 +1,200 @@
+{
+  "base_files": [
+    "/Users/avifenesh/projects/halo-hq/self_distill/results/base_dev9_seed17_traces.jsonl"
+  ],
+  "cand_files": [
+    "/Users/avifenesh/projects/halo-hq/self_distill/results/v3_soup35_dev9_seed17_traces.jsonl"
+  ],
+  "overall": {
+    "n": 180,
+    "base_acc": 62.78,
+    "cand_acc": 64.44,
+    "delta_pp": 1.67,
+    "boot_95ci_pp": [
+      -2.78,
+      6.11
+    ],
+    "mcnemar_wins_losses": [
+      10,
+      7
+    ],
+    "mcnemar_p": 0.62906,
+    "significant_005": false,
+    "base_avg_tokens": 1227.8,
+    "cand_avg_tokens": 1266.2,
+    "cand_se_pp": 3.57
+  },
+  "by_axis": {
+    "coding_hard": {
+      "n": 20,
+      "base_acc": 35.0,
+      "cand_acc": 30.0,
+      "delta_pp": -5.0,
+      "boot_95ci_pp": [
+        -15.0,
+        0.0
+      ],
+      "mcnemar_wins_losses": [
+        0,
+        1
+      ],
+      "mcnemar_p": 1.0,
+      "significant_005": false,
+      "base_avg_tokens": 804.7,
+      "cand_avg_tokens": 791.5,
+      "cand_se_pp": 10.25
+    },
+    "doc_extraction": {
+      "n": 20,
+      "base_acc": 100.0,
+      "cand_acc": 100.0,
+      "delta_pp": 0.0,
+      "boot_95ci_pp": [
+        0.0,
+        0.0
+      ],
+      "mcnemar_wins_losses": [
+        0,
+        0
+      ],
+      "mcnemar_p": 1.0,
+      "significant_005": false,
+      "base_avg_tokens": 576.8,
+      "cand_avg_tokens": 566.9,
+      "cand_se_pp": 0.0
+    },
+    "hallucination_abstention": {
+      "n": 20,
+      "base_acc": 65.0,
+      "cand_acc": 75.0,
+      "delta_pp": 10.0,
+      "boot_95ci_pp": [
+        0.0,
+        25.0
+      ],
+      "mcnemar_wins_losses": [
+        2,
+        0
+      ],
+      "mcnemar_p": 0.5,
+      "significant_005": false,
+      "base_avg_tokens": 433.5,
+      "cand_avg_tokens": 463.4,
+      "cand_se_pp": 9.68
+    },
+    "instruction_following": {
+      "n": 20,
+      "base_acc": 85.0,
+      "cand_acc": 75.0,
+      "delta_pp": -10.0,
+      "boot_95ci_pp": [
+        -30.0,
+        10.0
+      ],
+      "mcnemar_wins_losses": [
+        1,
+        3
+      ],
+      "mcnemar_p": 0.625,
+      "significant_005": false,
+      "base_avg_tokens": 1316.5,
+      "cand_avg_tokens": 1301.5,
+      "cand_se_pp": 9.68
+    },
+    "omni_math_hard": {
+      "n": 20,
+      "base_acc": 25.0,
+      "cand_acc": 25.0,
+      "delta_pp": 0.0,
+      "boot_95ci_pp": [
+        0.0,
+        0.0
+      ],
+      "mcnemar_wins_losses": [
+        0,
+        0
+      ],
+      "mcnemar_p": 1.0,
+      "significant_005": false,
+      "base_avg_tokens": 2506.2,
+      "cand_avg_tokens": 2593.6,
+      "cand_se_pp": 9.68
+    },
+    "supergpqa_stem": {
+      "n": 20,
+      "base_acc": 55.0,
+      "cand_acc": 60.0,
+      "delta_pp": 5.0,
+      "boot_95ci_pp": [
+        0.0,
+        15.0
+      ],
+      "mcnemar_wins_losses": [
+        1,
+        0
+      ],
+      "mcnemar_p": 1.0,
+      "significant_005": false,
+      "base_avg_tokens": 1278.2,
+      "cand_avg_tokens": 1406.0,
+      "cand_se_pp": 10.95
+    },
+    "visual_reasoning": {
+      "n": 20,
+      "base_acc": 85.0,
+      "cand_acc": 80.0,
+      "delta_pp": -5.0,
+      "boot_95ci_pp": [
+        -15.0,
+        0.0
+      ],
+      "mcnemar_wins_losses": [
+        0,
+        1
+      ],
+      "mcnemar_p": 1.0,
+      "significant_005": false,
+      "base_avg_tokens": 829.6,
+      "cand_avg_tokens": 922.9,
+      "cand_se_pp": 8.94
+    },
+    "world_physics": {
+      "n": 20,
+      "base_acc": 40.0,
+      "cand_acc": 60.0,
+      "delta_pp": 20.0,
+      "boot_95ci_pp": [
+        0.0,
+        40.0
+      ],
+      "mcnemar_wins_losses": [
+        5,
+        1
+      ],
+      "mcnemar_p": 0.21875,
+      "significant_005": false,
+      "base_avg_tokens": 1329.0,
+      "cand_avg_tokens": 1344.4,
+      "cand_se_pp": 10.95
+    },
+    "zebralogic_hard": {
+      "n": 20,
+      "base_acc": 75.0,
+      "cand_acc": 75.0,
+      "delta_pp": 0.0,
+      "boot_95ci_pp": [
+        -15.0,
+        15.0
+      ],
+      "mcnemar_wins_losses": [
+        1,
+        1
+      ],
+      "mcnemar_p": 1.0,
+      "significant_005": false,
+      "base_avg_tokens": 1975.3,
+      "cand_avg_tokens": 2005.3,
+      "cand_se_pp": 9.68
+    }
+  }
+}

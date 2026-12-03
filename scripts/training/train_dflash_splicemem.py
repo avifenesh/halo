@@ -154,7 +154,9 @@ def tokenize_row(row: Dict[str, Any], tok: Any, max_seq_len: int) -> Tuple[List[
         blocks = list(row["blocks"])
         random.shuffle(blocks)
         q_and_ans_prefix = f"\nQuestion: {row['question']}<|eot|><|start|>assistant"
-        ans = row["assistant_response"]
+        ans = row.get("raw_completion") or row.get("assistant_response") or ""
+        if ans and not ans.endswith(("<|eot|>", "<|end_of_text|>")):
+            ans = ans + "<|eot|>"
 
         p_ids = tok(prefix, add_special_tokens=False).input_ids
         b_ids_list = [tok(b, add_special_tokens=False).input_ids for b in blocks]
@@ -167,9 +169,35 @@ def tokenize_row(row: Dict[str, Any], tok: Any, max_seq_len: int) -> Tuple[List[
             all_ids = all_ids[:max_seq_len]
         return all_ids, prompt_len, len(p_ids), [len(b) for b in b_ids_list], True
 
-    # General replay row (Full-Context only)
-    prompt = row.get("prompt") or ""
-    ans = row.get("assistant_response") or row.get("completion") or ""
+    # General / 9-subject replay row (Full-Context only)
+    if "prompt" in row and isinstance(row["prompt"], str) and row.get("raw_completion"):
+        prompt = row["prompt"]
+        ans = row["raw_completion"]
+    elif row.get("messages"):
+        msgs = row["messages"]
+        u_txt = next((m.get("content", "") for m in msgs if m.get("role") == "user"), "")
+        a_msg = next((m for m in msgs if m.get("role") == "assistant"), {})
+        rc = (a_msg.get("reasoning_content") or "").strip()
+        ct = (a_msg.get("content") or "").strip()
+        eff = row.get("reasoning_effort", "medium")
+        prompt = (
+            f"<|begin_of_text|><|start|>system<|message|>Reasoning strength: {eff}.\n"
+            '# Valid recipients: "self", "user".<|eot|>'
+            f"<|start|>user<|message|>{u_txt}<|eot|><|start|>assistant"
+        )
+        ans = f" to=self<|message|>{rc}<|eom|><|start|>assistant to=user<|message|>{ct}<|eot|>" if rc else f" to=user<|message|>{ct}<|eot|>"
+    else:
+        prompt = str(row.get("prompt") or "")
+        if not prompt.startswith("<|begin_of_text|>"):
+            eff = row.get("reasoning_effort", "medium")
+            prompt = (
+                f"<|begin_of_text|><|start|>system<|message|>Reasoning strength: {eff}.\n"
+                '# Valid recipients: "self", "user".<|eot|>'
+                f"<|start|>user<|message|>{prompt}<|eot|><|start|>assistant"
+            )
+        rc = (row.get("reasoning_content") or "").strip()
+        ct = (row.get("content") or row.get("answer") or row.get("assistant_response") or row.get("completion") or "").strip()
+        ans = row.get("raw_completion") or (f" to=self<|message|>{rc}<|eom|><|start|>assistant to=user<|message|>{ct}<|eot|>" if rc else f" to=user<|message|>{ct}<|eot|>")
     p_ids = tok(prompt, add_special_tokens=False).input_ids
     a_ids = tok(ans, add_special_tokens=False).input_ids
     all_ids = (p_ids + a_ids)[:max_seq_len]
@@ -239,8 +267,8 @@ def main() -> None:
     # Length-bucketed DDP sampling (matched branch + sequence length across ranks per microbatch)
     def _approx_len(r: Dict[str, Any]) -> int:
         if r.get("blocks"):
-            return len(r.get("prefix", "")) + sum(len(b) for b in r["blocks"]) + len(r.get("question", "")) + len(r.get("assistant_response", ""))
-        return len(r.get("prompt", "")) + len(r.get("assistant_response", "") or r.get("completion", ""))
+            return len(r.get("prefix", "")) + sum(len(b) for b in r["blocks"]) + len(r.get("question", "")) + len(r.get("raw_completion", "") or r.get("assistant_response", ""))
+        return len(str(r.get("prompt", ""))) + len(str(r.get("raw_completion", "") or r.get("reasoning_content", "") or r.get("content", "")))
 
     sp_idx = sorted([i for i, r in enumerate(rows) if r.get("blocks")], key=lambda i: _approx_len(rows[i]))
     rp_idx = sorted([i for i, r in enumerate(rows) if not r.get("blocks")], key=lambda i: _approx_len(rows[i]))
