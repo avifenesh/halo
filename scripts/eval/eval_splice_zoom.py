@@ -234,7 +234,14 @@ def splice_zoom_decode(
             focus_tail_tokens=min(48, len(bridge_ids)),
         )
         zoom_ms += zoom_ms2
-        ranked2 = sorted(zip(scores2, remaining), key=lambda x: (-x[0], x[1]))
+        # Fuse Pass-1 query score (recalls multi-update temporal/ledger siblings) + Pass-2 bridge score (recalls 2-hop targets)
+        s1_map = dict(zip(order_indices, scores1))
+        s1_rem = torch.tensor([s1_map[bi] for bi in remaining], dtype=torch.float32)
+        s2_rem = torch.tensor(scores2, dtype=torch.float32)
+        s1_z = (s1_rem - s1_rem.mean()) / (s1_rem.std() + 1e-6)
+        s2_z = (s2_rem - s2_rem.mean()) / (s2_rem.std() + 1e-6)
+        fused = (0.5 * s1_z + 0.5 * s2_z).tolist()
+        ranked2 = sorted(zip(fused, remaining), key=lambda x: (-x[0], x[1]))
         top2 = [bi for _, bi in ranked2[:k2]]
         selected = selected + top2
 
