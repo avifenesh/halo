@@ -34,7 +34,7 @@ partner_tracks: ["nebius", "firecrawl", "lovable", "openrouter", "modal"]
 title: "SpliceMem: Zero-RoPE, SWA-Dropped Order-Free KV Splicing for Muse-Glimmer-30B"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "Exploits Muse-Glimmer-30B's 13 literal NoPE global layers ({3,7,...,51}) by discarding all 39 local SWA-RoPE block KV caches (75% KV reduction, 13.3 KB/tok) and splicing pre-encoded document/memory blocks in any order with zero RoPE re-indexing and zero recomputation (23.3x lower TTFT). Post-trained with dynamic permutation augmentation, exact Gate-A dual attention masks, Full-Attention-to-SpliceMem Reverse-KL self-distillation (OPD), self_attn.gate_proj LoRA, and a 30% cleaned on-policy Replay KL anchor, lifting 48-task multi-block SpliceMem accuracy from 35.42% to 100.0% (0.0 pp gap vs Full Attention, 100% order-free agreement). Full 250-item real HotpotQA/MuSiQue held-out, 9-subject general retention, and 4-GPU FSDP2 8K-16K scaling are actively underway."
+description: "Exploits Muse-Glimmer-30B's 13 literal NoPE global layers ({3,7,...,51}) by discarding all 39 local SWA-RoPE block KV caches (75% KV reduction, 13.3 KB/tok) and splicing pre-encoded document/memory blocks in any order with zero RoPE re-indexing and zero recomputation (30.03x lower TTFT). Post-trained with dynamic permutation augmentation, exact Gate-A dual attention masks, Full-Attention-to-SpliceMem Reverse-KL self-distillation (OPD), self_attn.gate_proj LoRA, and a 30% cleaned on-policy Replay KL anchor, lifting locked 250-item 5-pillar real held-out SpliceMem accuracy from 24.0% to 80.0% (+56.0 pp, McNemar p=1.16e-38, OOD 8-block 18.7%->76.0%) with zero general/VLM forgetting (Dev9 62.22% vs 62.78%, p=1.0). Full 4-GPU FSDP2 8K-16K scaling and 4-way causal ablations are next."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -68,25 +68,29 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: "SpliceMem multi-block accuracy"        # what you measured, for example "tokens per second per GPU" or "task success"
+  metric: "SpliceMem 5-pillar real held-out accuracy"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "%"
-  baseline: 35.42    # headline number WITHOUT your change (base commit, or the base model)
-  value: 100.0       # the same WITH it
+  baseline: 24.0    # headline number WITHOUT your change (base commit, or the base model)
+  value: 80.0       # the same WITH it
   repeats: 1     # how many times you measured each side. At least 3.
   seed: 17
-  conditions: "Pilot checkpoint (100 steps, RTX 6000 PRO, halo:blackwell-1.3.0): 48 multi-block tasks (~4,100 tok, 5 blocks, temp=0.6, top_p=0.95, top_k=64). 250-item real HotpotQA/MuSiQue/Code held-out & 3-seed evals in progress."    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "Merged 100-step pilot checkpoint (RTX 6000 PRO, halo:blackwell-1.3.0): locked 250-item 5-pillar real held-out (5-8 blocks, temp=0.6, top_p=0.95, top_k=64, max_new_tokens=384; Paired McNemar 143/3, p=1.16e-38, 95% CI [+49.6,+62.4] pp) + 180-item 9-subject general retention (p=1.0)."    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:
-    - {label: "single_hop (12 tasks)", baseline: 50.0, value: 100.0}
-    - {label: "two_hop_join (12 tasks)", baseline: 91.7, value: 100.0}
-    - {label: "three_hop_agg (12 tasks)", baseline: 0.0, value: 100.0}
-    - {label: "timestamp_conflict (12 tasks)", baseline: 0.0, value: 100.0}
-    - {label: "order_free_perm_agree (%)", baseline: 81.25, value: 100.0}
-    - {label: "full_attention_retained (%)", baseline: 100.0, value: 100.0}
-    - {label: "ttft_ms (4.1k tok Full vs Splice)", baseline: 1191.6, value: 51.1}
+    - {label: "code_and_abstention (n=50)", baseline: 38.0, value: 100.0}
+    - {label: "multi_hop_ledger_agg (n=50)", baseline: 4.0, value: 90.0}
+    - {label: "order_free_temporal_conflict (n=50)", baseline: 14.0, value: 84.0}
+    - {label: "real_hotpot_multihop (n=50)", baseline: 44.0, value: 72.0}
+    - {label: "real_musique_multihop (n=50)", baseline: 20.0, value: 54.0}
+    - {label: "ood_8_blocks (n=75, unseen)", baseline: 18.67, value: 76.0}
+    - {label: "order_free_perm_agree_250 (%)", baseline: 74.8, value: 95.2}
+    - {label: "full_attention_retained_250 (%)", baseline: 85.6, value: 88.0}
+    - {label: "ttft_ms_250 (Full vs Splice)", baseline: 1629.1, value: 54.3}
+    - {label: "dev9_general_retention_180 (%)", baseline: 62.78, value: 62.22}
+    - {label: "pilot_48_tasks (%)", baseline: 35.42, value: 100.0}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -176,11 +180,15 @@ artifacts:
   - "artifacts/splicemem/baseline_48.json"
   - "artifacts/splicemem/pilot_100_eval48.json"
   - "artifacts/splicemem/pilot_100_metrics.jsonl"
+  - "artifacts/splicemem/splicemem_ho250_base.json"
+  - "artifacts/splicemem/splicemem_ho250_pilot100.json"
+  - "artifacts/splicemem/splicemem_ho250_compare.json"
+  - "artifacts/splicemem/pilot100_dev9_seed17_scorecard.json"
   - "docs/SPLICEMEM_METHOD_AND_LOG.md"
   - "docs/SPLICEMEM_PRIOR_ART.md"
 agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "WIP provenance snapshot (final_review=false). 100-step 1-GPU pilot verified 35.42%->100.0% on 48 tasks (23.33x TTFT); 250-item real HotpotQA/MuSiQue/Code held-out, 9-subject general retention, 4-way causal ablations, and 4-GPU FSDP2 8K-16K scaling are underway."
-limitations: "Current numbers reflect a 100-step 1-GPU pilot on 5-block 4.1k-token tasks. Real-document 250-item held-out, 3-seed statistical repeats, 8K-64K scaling, general capability retention, and DFlash acceptance checks are in progress."
+notes: "WIP provenance snapshot (final_review=false). 100-step 1-GPU pilot verified +56.0pp on locked 250-item 5-pillar real held-out (24.0%->80.0%, p=1.16e-38, 30.03x TTFT, OOD 8-block 18.7%->76.0%) with zero general/VLM forgetting (Dev9 62.22% vs 62.78%, p=1.0). Next: 4-GPU FSDP2 8K-16K scaling, 4-way causal ablations, 3-seed repeats, DFlash tau."
+limitations: "Current numbers reflect a 100-step 1-GPU pilot checkpoint (8.0 pp Full-vs-Splice gap remaining on 250-item held-out). Multi-epoch 4-GPU FSDP2 8K-16K scaling, 3-seed statistical repeats, 4-way causal ablations, DFlash acceptance checks, and locked 899-item general held-out checks are next."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

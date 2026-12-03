@@ -49,10 +49,32 @@
 | **Splice Avg Decode Tokens** | `223.8` | **`129.3`** (`-42.2%`) | Matches Full (`110.6`) |
 
 - **Training Curve (`artifacts/splicemem/pilot_100_metrics.jsonl`):** `opd` Reverse-KL dropped **`19.9×`** (`1.2789 → 0.0644`), `token_acc` reached `93.4–95.4%`, `self_attn.gate_proj` LoRA B norm grew `0.0184 → 1.1868`.
-- **Early Real-World Held-Out Signal (`HotpotQA` validation, 5–8 blocks, in progress on 4× RTX 6000 PRO):** Matched `20/125` shard 0 items jumped **`50.0% → 70.0%`** (`Full = 75.0%`, up to `38.6×` TTFT speedup); 9-subject general retention (`pilot100_dev9_seed17`) matched Base `12/40 (30.0%)` on hard math + coding.
 
 ---
 
-## 5. Active & Planned Days 2–7 Validation Roadmap
-1. **In progress now (`wrx` 4× RTX 6000 PRO):** Locked 250-item 5-pillar real non-toy held-out (`HotpotQA`, `MuSiQue`, `Ledger-Agg`, `Temporal-Conflict`, `Code+Abstention`, incl. OOD 8-block items) + 180-item 9-subject general capability retention (`dev9`) with paired McNemar & 10k-resample Bootstrap 95% CI.
-2. **Next:** Full 4-GPU FSDP2 ZeRO-3 multi-epoch scaling (`8–16` blocks, `8K–16K+` tokens) + 4-way causal ablation (`Block-SFT` vs `w/o OPD` vs `w/o gate_proj` vs `SpliceMem Full`) + SWA-dropped `13`-layer vs `52`-layer KV/PCIe Pareto + DFlash `τ` acceptance check + locked 899-item 9-subject general held-out check.
+## 5. Locked 250-Item 5-Pillar Real Held-Out & 180-Item 9-Subject Retention
+
+Evaluated on `/mnt/Data/splicemem_data/heldout_real.jsonl` (`n=250`, 50 items/pillar, `seed=17`, `temp=0.6`, `top_p=0.95`, `top_k=64`, `max_new_tokens=384`) using the VLM-safe merged BF16 checkpoint (`artifacts/splicemem/splicemem_ho250_{base,pilot100,compare}.json`):
+
+| Slice | `n` | Base Full | Base Splice | `pilot_100` Full | **`pilot_100` Splice** | Splice Δ | 95% CI (pp) | McNemar W/L | $p$-value |
+|---|---:|---:|---:|---:|---:|---:|---|---:|---:|
+| **OVERALL (5 Pillars)** | **250** | `85.6%` | `24.0%` | **`88.0%`** | **`80.0%`** | **`+56.0 pp`** | `[+49.6, +62.4]` | `143 / 3` | **`1.16e-38`** |
+| `code_and_abstention` | 50 | `100.0%` | `38.0%` | `100.0%` | **`100.0%`** | **`+62.0 pp`** | `[+48.0, +76.0]` | `31 / 0` | `9.31e-10` |
+| `multi_hop_ledger_agg` | 50 | `100.0%` | `4.0%` | `100.0%` | **`90.0%`** | **`+86.0 pp`** | `[+76.0, +94.0]` | `43 / 0` | `2.27e-13` |
+| `order_free_temporal_conflict` | 50 | `100.0%` | `14.0%` | `100.0%` | **`84.0%`** | **`+70.0 pp`** | `[+56.0, +84.0]` | `36 / 1` | `5.53e-10` |
+| `real_hotpot_multihop` | 50 | `74.0%` | `44.0%` | `76.0%` | **`72.0%`** | **`+28.0 pp`** | `[+14.0, +42.0]` | `15 / 1` | `5.19e-04` |
+| `real_musique_multihop` | 50 | `54.0%` | `20.0%` | `64.0%` | **`54.0%`** | **`+34.0 pp`** | `[+20.0, +48.0]` | `18 / 1` | `7.63e-05` |
+| `5_blocks` (in-dist) | 85 | `84.7%` | `25.9%` | `88.2%` | **`83.5%`** | **`+57.6 pp`** | `[+45.9, +68.2]` | `50 / 1` | `4.62e-14` |
+| `6_blocks` (in-dist) | 90 | `86.7%` | `26.7%` | `88.9%` | **`80.0%`** | **`+53.3 pp`** | `[+42.2, +63.3]` | `49 / 1` | `9.06e-14` |
+| **`8_blocks` (OOD unseen!)** | **75** | `85.3%` | `18.7%` | `86.7%` | **`76.0%`** | **`+57.3 pp`** | `[+45.3, +69.3]` | `44 / 1` | **`2.61e-12`** |
+
+- **Speed & Order Invariance (`n=250`):** Measured TTFT dropped **`1,629.1 ms → 54.3 ms` (`30.03×` speedup)**; order-free permutation agreement jumped **`74.8% → 95.2%`** (`96.0%` on OOD 8-block items); Full-Attention accuracy improved **`85.6% → 88.0%`** (`+2.4 pp`).
+- **General Capability & VLM Retention (`artifacts/splicemem/pilot100_dev9_seed17_scorecard.json`, `n=180`, 9 subjects):**
+  - **`pilot_100`: `62.22%` (`112/180`)** vs **Base: `62.78%` (`113/180`)** (`Δ = -0.56 pp`, Bootstrap 95% CI `[-5.56, +3.89]`, Paired McNemar `9 wins / 10 losses`, **`p = 1.0`**; avg tokens `1228.6` vs `1227.8`).
+  - **VLM `visual_reasoning` (MMMU-Pro): `85.0%` (`17/20`)**, `doc_extraction`: `100.0%` (`20/20`), `instruction_following`: `80.0%` (`16/20`), `zebralogic_hard`: `75.0%` (`15/20`).
+
+---
+
+## 6. Next Phase (Days 2–7 Scaling & Ablations)
+1. **4-GPU FSDP2 ZeRO-3 Multi-Epoch Scaling (`wrx` 4× RTX 6000 PRO):** Scale to full `1,433` 5-pillar + `1,135` cleaned `smol-smoltalk` replay + `2,015+` Dual-Spark 9-subject traces + longer `8–16` block (`8K–16K`) curriculum to close the remaining `8.0 pp` held-out gap (`ledger_agg 90%`, `temporal_conflict 84%`, `real_musique 54%`, `OOD 8-block 76%`).
+2. **4-Way Causal Ablation & Systems Pareto:** `Block-SFT` vs `w/o OPD` vs `w/o self_attn.gate_proj` vs `SpliceMem Full`, SWA-dropped `13`-layer vs `52`-layer KV/PCIe H2D Pareto, DFlash `τ` acceptance retention, 3-seed statistical repeats, and locked 899-item 9-subject general held-out check.
