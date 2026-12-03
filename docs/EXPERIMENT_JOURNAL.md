@@ -118,3 +118,15 @@
 | `16,384` | `6,813.0 ms` | `65.4 ms` | **`104.2×`** | `832 → 208 MB` | `15.3 → 3.9 ms` | `69.2 ms` | **`98.4×`** |
 | `32,768` | `18,795.2 ms` | `81.2 ms` | **`231.5×`** | `1,664 → 416 MB` | `30.6 → 7.7 ms` | `88.9 ms` | **`211.5×`** |
 
+---
+
+## Entry 09 — Wave 2: `SpliceMem-v2` 4-GPU DDP Multi-Epoch Scale-Up (2026-12-03, LIVE)
+- **Dataset (`train_v2_balanced_mix.jsonl`, `3,121` 100%-verified rows, `0` eval overlap):**
+  - `2,185` SpliceMem (70%): `1,422` v1 Glimmer clean + `763` v2 Nebius `meta-models/muse-spark-open` (816B) 6–10 block clean (`556` 5-blk, `639` 6-blk, `297` 7-blk, **`359` 8-blk, `334` 10-blk**; `519` temporal, `518` ledger, `419` HotpotQA, `412` MuSiQue, `317` code/abstention).
+  - `468` Clean General Replay (15%): `replay_onpolicy.jsonl` (Apache-2.0 `smol-smoltalk`, `tulu3_sft`, `long_causal_reading`, `structured_safety_anchor`).
+  - `468` 9-Subject Replay (15%): ALL **`85`** Nebius Spark-816B hard rescues (`spark_rescued_hard_verified_clean.jsonl`) + `192` Astra-nudged repairs + `191` first-pass traces.
+- **4-GPU DDP Smoke Test:** Passed 5/5 steps in `215.5s` (`world_size=4`, `seq=5,936`, peak VRAM `71.6 GiB` / 96 GiB, zero NaNs, clean NCCL sync).
+- **Full Run Config (`/mnt/Data/runs/splicemem_v2_ddp`):** `4× RTX PRO 6000` DDP (`torchrun --nproc_per_node=4`), `max_steps=300`, `grad_accum=4` (`eff_batch=16`, **`4,800` sample updates = `1.54` epochs** — 12× pilot budget), `lr=4e-5`, `warmup=20`, **`opd_beta=0.5`** (ablation-tuned), **`rescue_opd_scale=0.25`** (prevents base Glimmer from fighting 816B Spark rescues), `ref_kl_coef=0.2`, `self_attn.gate_proj` LoRA ON (`419.17M` params, `vision_trainable=0`), `max_seq_len=9200`, `save_every=100` (`step_100`, `step_200`, `final`).
+- **Next Regression Gate (upon completion):** Merge VLM-safe BF16 checkpoint → evaluate on locked 250-item 5-pillar `heldout_real.jsonl` (target **`>= 88–92%`**, closing the `8.0 pp` gap) + locked **899-item 9-subject General + VLM Held-Out Retention** (target **`>= 62.5%`**, zero forgetting) + **DFlash `τ` acceptance check**.
+
+
