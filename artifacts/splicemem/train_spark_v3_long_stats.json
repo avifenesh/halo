@@ -1,0 +1,15 @@
+{
+  "model": "meta-models/muse-spark-open",
+  "provider": "nebius_token_factory",
+  "source": "/Users/avifenesh/projects/halo-hq/self_distill/data/splicemem/train_spark_v3_long.jsonl",
+  "clean_out": "/Users/avifenesh/projects/halo-hq/self_distill/data/splicemem/train_spark_v3_long_clean.jsonl",
+  "processed": 600,
+  "verified_raw": 503,
+  "clean_passed": 503,
+  "dropped": 0,
+  "grounded_reasoning_pct": 100.0,
+  "issues": {},
+  "wall_seconds": 285.0,
+  "prompt_tokens": 6584102,
+  "completion_tokens": 320310
+}
