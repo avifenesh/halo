@@ -82,6 +82,26 @@ def make_synthetic_splice_cache(
 
 
 @torch.no_grad()
+def chunked_full_prefill(lm, lm_head, full_ids: torch.Tensor, chunk_size: int = 8192):
+    """Exact production chunked prefill (matches vLLM/SGLang) so 96K-128K Full 52L never falsely OOMs."""
+    total_len = full_ids.shape[1]
+    cache = DynamicCache(config=lm.config)
+    last_h = None
+    for start in range(0, total_len, chunk_size):
+        end = min(total_len, start + chunk_size)
+        chunk = full_ids[:, start:end]
+        pos = torch.arange(start, end, device=full_ids.device).unsqueeze(0)
+        cpos = torch.arange(start, end, device=full_ids.device)
+        out = lm(input_ids=chunk, position_ids=pos, cache_position=cpos, past_key_values=cache, use_cache=True)
+        cache = out.past_key_values
+        if end == total_len:
+            last_h = out.last_hidden_state[:, -1:, :]
+        del out
+    tok = lm_head(last_h).argmax(dim=-1)
+    return tok, cache
+
+
+@torch.no_grad()
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-path", type=str, default=MODEL_ID)
@@ -89,6 +109,7 @@ def main() -> None:
     parser.add_argument("--lengths", type=str, default="4096,8192,16384,32768,65536,98304,131072")
     parser.add_argument("--query-len", type=int, default=64)
     parser.add_argument("--prefix-len", type=int, default=64)
+    parser.add_argument("--prefill-chunk-size", type=int, default=8192, help="Chunk size for OOM-free Full 52L prefill")
     parser.add_argument("--out", type=str, required=True)
     args = parser.parse_args()
 
@@ -122,7 +143,7 @@ def main() -> None:
         h2d_52 = bench_h2d_ms(n_layers, n_kv, ctx_len, hd, iters=10)
         h2d_13 = bench_h2d_ms(len(global_layers), n_kv, ctx_len, hd, iters=10)
 
-        # 1. Measure Full Re-Prefill TTFT (ctx_len + query_len) without materializing [1, L, V] full logits
+        # 1. Measure Full 52-Layer Chunked Re-Prefill TTFT (ctx_len + query_len, OOM-free up to 128K!)
         full_ids = torch.randint(100, 10000, (1, ctx_len + args.query_len), device=device)
         full_times = []
         full_oom = False
@@ -132,17 +153,15 @@ def main() -> None:
                 torch.cuda.empty_cache()
                 torch.cuda.synchronize()
                 t0 = time.perf_counter()
-                out = lm(input_ids=full_ids, use_cache=True)
-                last_h = out.last_hidden_state[:, -1:, :]
-                _ = model.lm_head(last_h).argmax(dim=-1)
+                _, f_cache = chunked_full_prefill(lm, model.lm_head, full_ids, chunk_size=args.prefill_chunk_size)
                 torch.cuda.synchronize()
                 dt = (time.perf_counter() - t0) * 1000.0
                 if it > 0:
                     full_times.append(dt)
-                del out, last_h
+                del f_cache
         except torch.cuda.OutOfMemoryError:
             full_oom = True
-            print(f"  [OOM] Full 52-layer prefill OOMed at ctx={ctx_len}; continuing with 13L SpliceMem!", flush=True)
+            print(f"  [OOM] Full 52-layer chunked prefill OOMed at ctx={ctx_len}; continuing with 13L SpliceMem!", flush=True)
         del full_ids
         torch.cuda.empty_cache()
         full_ttft_ms = round(statistics.median(full_times), 2) if (full_times and not full_oom) else None

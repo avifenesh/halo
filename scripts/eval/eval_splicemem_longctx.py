@@ -349,7 +349,9 @@ def main() -> None:
     parser.add_argument("--revision", type=str, default="")
     parser.add_argument("--target-lengths", type=str, default="32768,65536,98304,131072")
     parser.add_argument("--n-per-length", type=int, default=8, help="Multiple of 4 (1 per pillar per cycle)")
-    parser.add_argument("--max-full-len", type=int, default=65536, help="Run Full-Context baseline up to this ctx len (0=skip)")
+    parser.add_argument("--max-full-len", type=int, default=131072, help="Run chunked Full-Context baseline up to this ctx len (0=skip)")
+    parser.add_argument("--prefill-chunk-size", type=int, default=8192, help="Chunk size for OOM-free Full 52L prefill up to 128K+")
+    parser.add_argument("--full-only", action="store_true", help="Run ONLY fair chunked Full-Context baseline (skip Raw Splice)")
     parser.add_argument("--max-new-tokens", type=int, default=512)
     parser.add_argument("--encode-batch-size", type=int, default=8)
     parser.add_argument("--seed", type=int, default=2026)
@@ -400,47 +402,59 @@ def main() -> None:
             q_text = f"\nQuestion: {item['question']}<|eot|><|start|>assistant"
             q_ids = tok(q_text, add_special_tokens=False, return_tensors="pt").input_ids.to(device)
 
-            # 1. SpliceMem Order A (forward) & Order B (reversed)
-            prefix_cache, per_blk = encode_blocks_fast(
-                lm, prefix_ids, block_ids, global_layers, batch_size=args.encode_batch_size
-            )
-            order_a = list(range(len(block_ids)))
-            order_b = list(reversed(order_a))
+            # 1. SpliceMem Order A (forward) & Order B (reversed) (skipped if --full-only)
+            if args.full_only:
+                ok_a, pred_a, ttft_a, ok_b, pred_b, perm_same = False, "", 0.0, False, "", False
+            else:
+                prefix_cache, per_blk = encode_blocks_fast(
+                    lm, prefix_ids, block_ids, global_layers, batch_size=args.encode_batch_size
+                )
+                order_a = list(range(len(block_ids)))
+                order_b = list(reversed(order_a))
 
-            cache_a = splice_blocks(prefix_cache, per_blk, global_layers, order_a)
-            gen_a, ttft_a = greedy_decode_from_cache(
-                model, lm, q_ids, cache_a, p_len, args.max_new_tokens, stop_ids, is_spliced=True
-            )
-            del cache_a
-            raw_a = tok.decode(gen_a, skip_special_tokens=False)
-            ok_a, pred_a = verify_long(item, raw_a)
+                cache_a = splice_blocks(prefix_cache, per_blk, global_layers, order_a)
+                gen_a, ttft_a = greedy_decode_from_cache(
+                    model, lm, q_ids, cache_a, p_len, args.max_new_tokens, stop_ids, is_spliced=True
+                )
+                del cache_a
+                raw_a = tok.decode(gen_a, skip_special_tokens=False)
+                ok_a, pred_a = verify_long(item, raw_a)
 
-            cache_b = splice_blocks(prefix_cache, per_blk, global_layers, order_b)
-            gen_b, ttft_b = greedy_decode_from_cache(
-                model, lm, q_ids, cache_b, p_len, args.max_new_tokens, stop_ids, is_spliced=True
-            )
-            del cache_b, prefix_cache, per_blk
-            raw_b = tok.decode(gen_b, skip_special_tokens=False)
-            ok_b, pred_b = verify_long(item, raw_b)
-            perm_same = normalize_ans(pred_a) == normalize_ans(pred_b)
+                cache_b = splice_blocks(prefix_cache, per_blk, global_layers, order_b)
+                gen_b, ttft_b = greedy_decode_from_cache(
+                    model, lm, q_ids, cache_b, p_len, args.max_new_tokens, stop_ids, is_spliced=True
+                )
+                del cache_b, prefix_cache, per_blk
+                raw_b = tok.decode(gen_b, skip_special_tokens=False)
+                ok_b, pred_b = verify_long(item, raw_b)
+                perm_same = normalize_ans(pred_a) == normalize_ans(pred_b)
 
-            # 2. Optional Full-Context comparison (only when <= max_full_len and first 4 items per length to stay fast)
+            # 2. Fair Chunked Full-Context comparison (OOM-free up to 128K+ via chunked prefill!)
             ok_full, pred_full, ttft_full, full_oom = None, None, None, False
-            if args.max_full_len > 0 and target_len <= args.max_full_len and i < 4:
+            if args.max_full_len > 0 and target_len <= args.max_full_len and (args.full_only or i < 4):
                 full_ids = torch.cat([prefix_ids] + block_ids + [q_ids], dim=1)
                 try:
                     torch.cuda.empty_cache()
                     torch.cuda.synchronize()
                     t0 = time.perf_counter()
-                    out_f = lm(input_ids=full_ids, use_cache=True)
-                    h_f = out_f.last_hidden_state[:, -1:, :]
+                    f_cache = DynamicCache(config=lm.config)
+                    h_f = None
+                    tot_f = full_ids.shape[1]
+                    for c_s in range(0, tot_f, args.prefill_chunk_size):
+                        c_e = min(tot_f, c_s + args.prefill_chunk_size)
+                        c_pos = torch.arange(c_s, c_e, device=device).unsqueeze(0)
+                        c_cpos = torch.arange(c_s, c_e, device=device)
+                        out_f = lm(input_ids=full_ids[:, c_s:c_e], position_ids=c_pos, cache_position=c_cpos, past_key_values=f_cache, use_cache=True)
+                        f_cache = out_f.past_key_values
+                        if c_e == tot_f:
+                            h_f = out_f.last_hidden_state[:, -1:, :]
+                        del out_f
                     lg_f = model.lm_head(h_f) * lm.config.output_multiplier
                     lg_f = lm.config.final_logit_softcapping * torch.tanh(lg_f / lm.config.final_logit_softcapping)
                     torch.cuda.synchronize()
                     ttft_full = (time.perf_counter() - t0) * 1000.0
                     # Decode greedily from full cache
                     tok_id = int(lg_f[0, 0].argmax(dim=-1).item())
-                    f_cache = out_f.past_key_values
                     f_pos = full_ids.shape[1]
                     gen_f = []
                     for _ in range(args.max_new_tokens):
@@ -458,7 +472,7 @@ def main() -> None:
                         f_pos += 1
                     raw_f = tok.decode(gen_f, skip_special_tokens=False)
                     ok_full, pred_full = verify_long(item, raw_f)
-                    del out_f, f_cache
+                    del f_cache
                 except torch.cuda.OutOfMemoryError:
                     full_oom = True
                 del full_ids
