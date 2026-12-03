@@ -352,6 +352,7 @@ def main() -> None:
     parser.add_argument("--max-full-len", type=int, default=131072, help="Run chunked Full-Context baseline up to this ctx len (0=skip)")
     parser.add_argument("--prefill-chunk-size", type=int, default=8192, help="Chunk size for OOM-free Full 52L prefill up to 128K+")
     parser.add_argument("--full-only", action="store_true", help="Run ONLY fair chunked Full-Context baseline (skip Raw Splice)")
+    parser.add_argument("--max-full-per-length", type=int, default=4, help="Run Full-Context on first K items per length (preserves exact RNG alignment with n-per-length=8)")
     parser.add_argument("--max-new-tokens", type=int, default=512)
     parser.add_argument("--encode-batch-size", type=int, default=8)
     parser.add_argument("--seed", type=int, default=2026)
@@ -404,6 +405,8 @@ def main() -> None:
 
             # 1. SpliceMem Order A (forward) & Order B (reversed) (skipped if --full-only)
             if args.full_only:
+                if i >= args.max_full_per_length:
+                    continue
                 ok_a, pred_a, ttft_a, ok_b, pred_b, perm_same = False, "", 0.0, False, "", False
             else:
                 prefix_cache, per_blk = encode_blocks_fast(
@@ -431,7 +434,7 @@ def main() -> None:
 
             # 2. Fair Chunked Full-Context comparison (OOM-free up to 128K+ via chunked prefill!)
             ok_full, pred_full, ttft_full, full_oom = None, None, None, False
-            if args.max_full_len > 0 and target_len <= args.max_full_len and (args.full_only or i < 4):
+            if args.max_full_len > 0 and target_len <= args.max_full_len and i < args.max_full_per_length:
                 full_ids = torch.cat([prefix_ids] + block_ids + [q_ids], dim=1)
                 try:
                     torch.cuda.empty_cache()
