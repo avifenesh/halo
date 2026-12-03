@@ -182,6 +182,9 @@ def register_splicemem_flex_attention() -> None:
     compiled_flex = torch.compile(flex_attention, dynamic=True)
 
     def splicemem_flex_forward(module, query, key, value, attention_mask, scaling=None, **kwargs):
+        if query.shape[2] <= 256:
+            out = F.scaled_dot_product_attention(query, key, value, is_causal=True, enable_gqa=True, scale=scaling)
+            return out.transpose(1, 2).contiguous(), None
         out = compiled_flex(
             query,
             key,

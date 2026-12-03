@@ -90,6 +90,9 @@ def register_splicemem_flex() -> None:
     compiled_flex = torch.compile(flex_attention, dynamic=True)
 
     def fwd(module, query, key, value, attention_mask, scaling=None, **kwargs):
+        if query.shape[2] <= 256:
+            out = F.scaled_dot_product_attention(query, key, value, is_causal=True, enable_gqa=True, scale=scaling)
+            return out.transpose(1, 2).contiguous(), None
         out = compiled_flex(query, key, value, score_mod=None, block_mask=attention_mask, enable_gqa=True, scale=scaling)
         return out.transpose(1, 2).contiguous(), None
 
