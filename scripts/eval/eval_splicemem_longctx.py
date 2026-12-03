@@ -342,6 +342,7 @@ def greedy_decode_from_cache(model, lm, query_ids, cache, p_len, max_new_tokens,
     return gen_ids, ttft_ms
 
 
+@torch.no_grad()
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-path", type=str, required=True)

@@ -271,6 +271,7 @@ def dflash_speculative_decode(
     }
 
 
+@torch.no_grad()
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-path", type=str, required=True)
