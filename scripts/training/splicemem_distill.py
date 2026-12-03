@@ -32,7 +32,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import torch
 import torch.distributed as dist
 import torch.nn.functional as F
-from peft import LoraConfig, get_peft_model
+from peft import LoraConfig, PeftModel, get_peft_model
+from torch._utils import _flatten_dense_tensors, _unflatten_dense_tensors
 from transformers import AutoModelForImageTextToText, AutoTokenizer
 
 MODEL_ID = "meta-models/Muse-Glimmer-30B"
@@ -112,6 +113,62 @@ def build_full_causal_masks(
     m_local = torch.full((1, 1, seq_len, seq_len), neg_inf, device=device, dtype=dtype)
     m_local[0, 0].masked_fill_((diff >= 0) & (diff < sliding_window), 0.0)
     return {"full_attention": m_global, "sliding_attention": m_local}
+
+
+def build_splice_flex_masks(
+    p_len: int,
+    block_lens: List[int],
+    qc_len: int,
+    sliding_window: int,
+    device: torch.device,
+) -> Tuple[Dict[str, Any], torch.Tensor]:
+    """Bit-exact PyTorch FlexAttention BlockMask equivalent of Gate-A SpliceMem dual mask."""
+    from torch.nn.attention.flex_attention import create_block_mask
+
+    total = p_len + sum(block_lens) + qc_len
+    block_id_list = [0] * p_len
+    pos_list = list(range(p_len))
+    for bi, blen in enumerate(block_lens, start=1):
+        block_id_list.extend([bi] * blen)
+        pos_list.extend(range(p_len, p_len + blen))
+    q_bid = len(block_lens) + 1
+    block_id_list.extend([q_bid] * qc_len)
+    pos_list.extend(range(p_len, p_len + qc_len))
+
+    block_id = torch.tensor(block_id_list, device=device, dtype=torch.int32)
+    pos_1d = torch.tensor(pos_list, device=device, dtype=torch.int32)
+    pos = pos_1d.to(torch.long).unsqueeze(0)
+
+    def global_mask_mod(b, h, q_idx, kv_idx):
+        return (q_idx >= kv_idx) & (
+            (block_id[kv_idx] == 0)
+            | (block_id[q_idx] == block_id[kv_idx])
+            | (block_id[q_idx] == q_bid)
+        )
+
+    def local_mask_mod(b, h, q_idx, kv_idx):
+        return (
+            (q_idx >= kv_idx)
+            & ((pos_1d[q_idx] - pos_1d[kv_idx]) < sliding_window)
+            & ((block_id[kv_idx] == 0) | (block_id[q_idx] == block_id[kv_idx]))
+        )
+
+    bm_global = create_block_mask(global_mask_mod, B=1, H=None, Q_LEN=total, KV_LEN=total, device=device)
+    bm_local = create_block_mask(local_mask_mod, B=1, H=None, Q_LEN=total, KV_LEN=total, device=device)
+    return {"full_attention": bm_global, "sliding_attention": bm_local}, pos
+
+
+def approx_row_len(row: Dict[str, Any]) -> int:
+    if row.get("train_branch", "splicemem") == "splicemem":
+        return (
+            len(row.get("prefix", ""))
+            + sum(len(b) for b in (row.get("blocks") or []))
+            + len(row.get("question", ""))
+            + len(row.get("raw_completion", ""))
+        )
+    if row.get("prompt"):
+        return len(row.get("prompt", "")) + len(row.get("raw_completion", ""))
+    return sum(len(str(m.get("content", ""))) + len(str(m.get("reasoning_content", ""))) for m in (row.get("messages") or []))
 
 
 def render_replay_pair(row: Dict[str, Any]) -> Tuple[str, str]:
@@ -229,6 +286,10 @@ def main() -> None:
     parser.add_argument("--no-perm-aug", action="store_true", help="Disable dynamic block-order permutation augmentation")
     parser.add_argument("--no-replay", action="store_true", help="Filter dataset to splicemem branch only (no replay)")
     parser.add_argument("--rescue-opd-scale", type=float, default=0.25, help="Scale OPD beta on muse_spark_open_* rows so base Glimmer doesn't pull back toward mistakes")
+    parser.add_argument("--attn-impl", type=str, default="flex_attention", choices=["flex_attention", "sdpa"])
+    parser.add_argument("--resume-lora", type=str, default="", help="Optional PEFT adapter checkpoint to resume from")
+    parser.add_argument("--start-step", type=int, default=0, help="Optimizer step already completed when resuming")
+    parser.add_argument("--chunk-size", type=int, default=256, help="Chunk size for lm_head projection")
     args = parser.parse_args()
 
     world_size = int(os.environ.get("WORLD_SIZE", "1"))
@@ -254,9 +315,9 @@ def main() -> None:
 
     if is_main:
         print(
-            f"Loading {MODEL_ID} ({REV}) in bf16 + sdpa | world_size={world_size} "
+            f"Loading {MODEL_ID} ({REV}) in bf16 + {args.attn_impl} | world_size={world_size} "
             f"gate_proj={not args.no_gate_proj} perm_aug={not args.no_perm_aug} replay={not args.no_replay} "
-            f"opd_beta={args.opd_beta} ref_kl={args.ref_kl_coef}",
+            f"opd_beta={args.opd_beta} ref_kl={args.ref_kl_coef} resume={args.resume_lora or 'none'} start={args.start_step}",
             flush=True,
         )
     t_load = time.perf_counter()
@@ -265,22 +326,25 @@ def main() -> None:
         MODEL_ID,
         revision=REV,
         dtype=torch.bfloat16,
-        attn_implementation="sdpa",
+        attn_implementation=args.attn_impl,
         device_map={"": f"cuda:{local_rank}"},
         local_files_only=True,
     )
     base_model.config.use_cache = False
     base_model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
 
-    target_regex = LORA_TARGET_NO_GATE if args.no_gate_proj else LORA_TARGET_WITH_GATE
-    lora_cfg = LoraConfig(
-        r=args.lora_r,
-        lora_alpha=args.lora_alpha,
-        lora_dropout=0.05,
-        bias="none",
-        target_modules=target_regex,
-    )
-    model = get_peft_model(base_model, lora_cfg)
+    if args.resume_lora:
+        model = PeftModel.from_pretrained(base_model, args.resume_lora, is_trainable=True)
+    else:
+        target_regex = LORA_TARGET_NO_GATE if args.no_gate_proj else LORA_TARGET_WITH_GATE
+        lora_cfg = LoraConfig(
+            r=args.lora_r,
+            lora_alpha=args.lora_alpha,
+            lora_dropout=0.05,
+            bias="none",
+            target_modules=target_regex,
+        )
+        model = get_peft_model(base_model, lora_cfg)
     model.enable_input_require_grads()
 
     # Verify parameter targeting (0 vision_tower params; gate_proj matches flag!)
@@ -330,16 +394,33 @@ def main() -> None:
     # Snapshot initial gate_proj lora_B norm to confirm real updates
     gate_b_params = [p for n, p in model.named_parameters() if "self_attn.gate_proj" in n and "lora_B" in n]
 
+    # Length-bucketed DDP sampler: match branch + sequence length across all ranks per microbatch
+    sp_indices = [i for i, r in enumerate(rows) if r.get("train_branch", "splicemem") == "splicemem"]
+    rp_indices = [i for i, r in enumerate(rows) if r.get("train_branch", "splicemem") != "splicemem"]
+    sp_indices.sort(key=lambda i: approx_row_len(rows[i]))
+    rp_indices.sort(key=lambda i: approx_row_len(rows[i]))
+
+    base_groups: List[List[int]] = []
+    for bucket in (sp_indices, rp_indices):
+        n_full_g = len(bucket) // world_size
+        for g in range(n_full_g):
+            base_groups.append(bucket[g * world_size : (g + 1) * world_size])
+
+    epoch_num = 0
     row_cursor = 0
-    order = list(range(len(rows)))
-    random.Random(args.seed).shuffle(order)
-    if world_size > 1:
-        order = order[rank::world_size]
+
+    def make_epoch_order(ep: int) -> List[int]:
+        g_order = list(range(len(base_groups)))
+        random.Random(args.seed + args.start_step * 17 + ep * 997).shuffle(g_order)
+        return [base_groups[gi][rank] for gi in g_order]
+
+    order = make_epoch_order(epoch_num)
 
     def next_row() -> Dict[str, Any]:
-        nonlocal row_cursor
+        nonlocal row_cursor, epoch_num, order
         if row_cursor >= len(order):
-            rng.shuffle(order)
+            epoch_num += 1
+            order = make_epoch_order(epoch_num)
             row_cursor = 0
         r = rows[order[row_cursor]]
         row_cursor += 1
@@ -348,7 +429,7 @@ def main() -> None:
     model.train()
     t_train_start = time.perf_counter()
 
-    for opt_step in range(1, args.max_steps + 1):
+    for opt_step in range(args.start_step + 1, args.max_steps + 1):
         t_step = time.perf_counter()
         torch.cuda.reset_peak_memory_stats(device)
         optimizer.zero_grad(set_to_none=True)
@@ -398,7 +479,10 @@ def main() -> None:
                     continue
 
                 full_ids = torch.cat([prefix_ids] + b_ids_list + [q_ids, c_ids], dim=1)
-                stu_masks, stu_pos = build_splice_masks(p_len, b_lens, q_len + c_len, sw, device, torch.bfloat16)
+                if args.attn_impl == "flex_attention":
+                    stu_masks, stu_pos = build_splice_flex_masks(p_len, b_lens, q_len + c_len, sw, device)
+                else:
+                    stu_masks, stu_pos = build_splice_masks(p_len, b_lens, q_len + c_len, sw, device, torch.bfloat16)
 
                 comp_start = p_len + sum(b_lens) + q_len
                 targets = full_ids[0, comp_start:total_len]
@@ -408,7 +492,7 @@ def main() -> None:
                 eff_beta = beta_now * (args.rescue_opd_scale if is_spark_teacher else 1.0)
                 h_tea = None
                 if eff_beta > 0.0:
-                    tea_masks = build_full_causal_masks(total_len, sw, device, torch.bfloat16)
+                    tea_masks = None if args.attn_impl == "flex_attention" else build_full_causal_masks(total_len, sw, device, torch.bfloat16)
                     tea_pos = torch.arange(total_len, device=device).unsqueeze(0)
                     with model.disable_adapter(), torch.no_grad():
                         tea_out = lm(input_ids=full_ids, attention_mask=tea_masks, position_ids=tea_pos, use_cache=False)
@@ -421,7 +505,7 @@ def main() -> None:
                 del stu_out, stu_masks, stu_pos
 
                 sft_loss, opd_loss, t_acc = chunked_sft_and_rkl(
-                    lm_head, h_stu, h_tea, targets, out_mult, softcap, chunk_size=64, exclude_last_eos_from_kl=True
+                    lm_head, h_stu, h_tea, targets, out_mult, softcap, chunk_size=args.chunk_size, exclude_last_eos_from_kl=True
                 )
                 micro_loss = (sft_loss + eff_beta * opd_loss) / args.grad_accum
                 micro_loss.backward()
@@ -448,7 +532,7 @@ def main() -> None:
                     continue
 
                 full_ids = torch.cat([p_ids, c_ids], dim=1)
-                causal_masks = build_full_causal_masks(total_len, sw, device, torch.bfloat16)
+                causal_masks = None if args.attn_impl == "flex_attention" else build_full_causal_masks(total_len, sw, device, torch.bfloat16)
                 pos_ids = torch.arange(total_len, device=device).unsqueeze(0)
                 targets = full_ids[0, p_len:total_len]
 
@@ -464,7 +548,7 @@ def main() -> None:
                 del stu_out, causal_masks, pos_ids
 
                 sft_loss, ref_kl, t_acc = chunked_sft_and_rkl(
-                    lm_head, h_stu, h_ref, targets, out_mult, softcap, chunk_size=64, exclude_last_eos_from_kl=False
+                    lm_head, h_stu, h_ref, targets, out_mult, softcap, chunk_size=args.chunk_size, exclude_last_eos_from_kl=False
                 )
                 micro_loss = (sft_loss + args.ref_kl_coef * ref_kl) / args.grad_accum
                 micro_loss.backward()
@@ -482,10 +566,15 @@ def main() -> None:
                     torch.cuda.empty_cache()
 
         if world_size > 1:
+            grads = []
             for p in trainable_params:
                 if p.grad is None:
                     p.grad = torch.zeros_like(p.data)
-                dist.all_reduce(p.grad, op=dist.ReduceOp.AVG)
+                grads.append(p.grad)
+            flat = _flatten_dense_tensors(grads)
+            dist.all_reduce(flat, op=dist.ReduceOp.AVG)
+            for g, ug in zip(grads, _unflatten_dense_tensors(flat, grads)):
+                g.copy_(ug)
 
         grad_norm = float(torch.nn.utils.clip_grad_norm_(trainable_params, max_norm=1.0).item())
         optimizer.step()
