@@ -104,7 +104,7 @@ def load_pool_lookup() -> Dict[str, Dict[str, Any]]:
                 if not line.strip():
                     continue
                 r = json.loads(line)
-                if "id" in r and "prompt" in r and "verifier" in r:
+                if "id" in r and "prompt" in r and ("verifier_type" in r or "verifier" in r):
                     lookup[r["id"]] = r
         except Exception:
             continue
