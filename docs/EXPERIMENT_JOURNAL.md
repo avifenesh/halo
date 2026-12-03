@@ -146,3 +146,19 @@
   4. `scripts/eval/eval_dflash_splicemem.py` — measures **`τ_full`** & **`τ_splice`** (`block_size=16`), decode speedup, and `100%` greedy lossless token identity.
   5. `scripts/training/train_dflash_splicemem.py` — 4-GPU DDP **Splice-Aware DFlash** trainer on 50%/65% SpliceMem + Full dual-mask tapped hidden states.
 - **Live Wave 2 Check**: `SpliceMem-v2` 4-GPU DDP (`task-2157`) passed `step-100` checkpoint cleanly and is at **step `109 / 300`** (`loss=0.2356`, `acc=93.1%`, `vram=73.0G/GPU`).
+
+---
+
+## Entry 11 — Proactive Zero-Conflict Prep: `splicemem_flex` Verified (0 Recompiles), Wave 3 12–20 Block Reserve Launched & Halo 1.3.0 Native FSDP2 Blueprint (Dec 3, 17:19 GMT+2)
+
+1. **Move 1 — Zero-Recompile `splicemem_flex` Verified on Blackwell RTX 5090 (`linux`):**
+   - Diagnosed Transformers 5.24's `flex_attention_forward` bottleneck: it creates a fresh local `score_mod` closure per call, hitting Dynamo's `cache_size_limit=8` and falling back to unfused FlexAttention inside gradient checkpointing.
+   - Registered `ALL_ATTENTION_FUNCTIONS["splicemem_flex"]` (`torch.compile(flex_attention, dynamic=True)` + `score_mod=None` + `cache_size_limit=64`).
+   - Verified on Blackwell RTX 5090 inside `torch.utils.checkpoint.checkpoint(..., use_reentrant=False)` across 6 arbitrary sequence lengths (`2048, 3333, 4111, 5117, 6001, 2500`): **`0` warnings, `0` recompiles after warmup**, `10.6–30.3 ms/layer` fwd+ckpt+bwd (both Global-NoPE + SWA-dropped `BlockMask`s!).
+   - Wired `--attn-impl splicemem_flex` + length-bucketed DDP into both `scripts/training/splicemem_distill.py` and `scripts/training/train_dflash_splicemem.py` (`py_compile` OK, synced to `wrx`).
+2. **Move 2 — Wave 3 Hard Long-Block Reserve (`600` 12–20 Block Items, 0 Local GPU):**
+   - Built `scripts/data/build_splicemem_v3_long.py` → `train_v3_long_raw.jsonl` (`600` items: `200` MuSiQue, `150` HotpotQA, `150` Temporal Conflict, `100` Ledger Agg; blocks `{12: 224, 16: 231, 20: 145}`; avg `9,464` tok, max `14,302` tok; **`0` overlaps** vs all `5,295` v1+v2+dev+heldout hashes, **`0` missing gold**).
+   - Launched Nebius Token Factory `meta-models/muse-spark-open` (816B-A42B) distillation (`16` workers, `task-2525`) — 5-layer audit & `wrx` sync queued automatically on completion.
+3. **Move 3 — Halo 1.3.0 Native FSDP2 Integration (`AGENTS.md` L204 Compliance):**
+   - Created `docs/HALO_NATIVE_INTEGRATION.md` + `competition/configs/splicemem_halo_fsdp2.yaml` mapping our 3 surgical SpliceMem components onto Halo's `DistributedSelfDistillationTrainer` + FSDP2 ZeRO-3 (`fsdp_reshard_after_forward: true`, sharding 60.4 GB → `15.1 GB/GPU`, freeing `45 GB/GPU`).
+- **Live Fleet:** `wrx` `SpliceMem-v2` (`task-2440`) at **step `134 / 300`** (`~26s/step`, ETA `~18:30`); Dual Sparks (`task-2486`) active; Nebius Spark-816B (`task-2525`) distilling `600` Wave-3 items.

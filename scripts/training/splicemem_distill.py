@@ -158,6 +158,44 @@ def build_splice_flex_masks(
     return {"full_attention": bm_global, "sliding_attention": bm_local}, pos
 
 
+def build_full_flex_masks(seq_len: int, sliding_window: int, device: torch.device) -> Dict[str, Any]:
+    """Bit-exact FlexAttention BlockMask for standard Full Causal + Sliding Window (zero dense 4D tensor)."""
+    from torch.nn.attention.flex_attention import create_block_mask
+
+    def causal_mod(b, h, q_idx, kv_idx):
+        return q_idx >= kv_idx
+
+    def swa_mod(b, h, q_idx, kv_idx):
+        return (q_idx >= kv_idx) & ((q_idx - kv_idx) < sliding_window)
+
+    bm_g = create_block_mask(causal_mod, B=1, H=None, Q_LEN=seq_len, KV_LEN=seq_len, device=device)
+    bm_l = create_block_mask(swa_mod, B=1, H=None, Q_LEN=seq_len, KV_LEN=seq_len, device=device)
+    return {"full_attention": bm_g, "sliding_attention": bm_l}
+
+
+def register_splicemem_flex_attention() -> None:
+    """Register zero-recompile dynamic compiled FlexAttention (score_mod=None) into Transformers."""
+    from torch.nn.attention.flex_attention import flex_attention
+    from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
+
+    torch._dynamo.config.cache_size_limit = 64
+    compiled_flex = torch.compile(flex_attention, dynamic=True)
+
+    def splicemem_flex_forward(module, query, key, value, attention_mask, scaling=None, **kwargs):
+        out = compiled_flex(
+            query,
+            key,
+            value,
+            score_mod=None,
+            block_mask=attention_mask,
+            enable_gqa=True,
+            scale=scaling,
+        )
+        return out.transpose(1, 2).contiguous(), None
+
+    ALL_ATTENTION_FUNCTIONS["splicemem_flex"] = splicemem_flex_forward
+
+
 def approx_row_len(row: Dict[str, Any]) -> int:
     if row.get("train_branch", "splicemem") == "splicemem":
         return (
@@ -286,7 +324,7 @@ def main() -> None:
     parser.add_argument("--no-perm-aug", action="store_true", help="Disable dynamic block-order permutation augmentation")
     parser.add_argument("--no-replay", action="store_true", help="Filter dataset to splicemem branch only (no replay)")
     parser.add_argument("--rescue-opd-scale", type=float, default=0.25, help="Scale OPD beta on muse_spark_open_* rows so base Glimmer doesn't pull back toward mistakes")
-    parser.add_argument("--attn-impl", type=str, default="flex_attention", choices=["flex_attention", "sdpa"])
+    parser.add_argument("--attn-impl", type=str, default="splicemem_flex", choices=["splicemem_flex", "flex_attention", "sdpa"])
     parser.add_argument("--resume-lora", type=str, default="", help="Optional PEFT adapter checkpoint to resume from")
     parser.add_argument("--start-step", type=int, default=0, help="Optimizer step already completed when resuming")
     parser.add_argument("--chunk-size", type=int, default=256, help="Chunk size for lm_head projection")
@@ -321,6 +359,8 @@ def main() -> None:
             flush=True,
         )
     t_load = time.perf_counter()
+    if args.attn_impl == "splicemem_flex":
+        register_splicemem_flex_attention()
     tok = AutoTokenizer.from_pretrained(MODEL_ID, revision=REV, local_files_only=True)
     base_model = AutoModelForImageTextToText.from_pretrained(
         MODEL_ID,
@@ -479,7 +519,8 @@ def main() -> None:
                     continue
 
                 full_ids = torch.cat([prefix_ids] + b_ids_list + [q_ids, c_ids], dim=1)
-                if args.attn_impl == "flex_attention":
+                use_flex = args.attn_impl in ("splicemem_flex", "flex_attention")
+                if use_flex:
                     stu_masks, stu_pos = build_splice_flex_masks(p_len, b_lens, q_len + c_len, sw, device)
                 else:
                     stu_masks, stu_pos = build_splice_masks(p_len, b_lens, q_len + c_len, sw, device, torch.bfloat16)
@@ -492,7 +533,12 @@ def main() -> None:
                 eff_beta = beta_now * (args.rescue_opd_scale if is_spark_teacher else 1.0)
                 h_tea = None
                 if eff_beta > 0.0:
-                    tea_masks = None if args.attn_impl == "flex_attention" else build_full_causal_masks(total_len, sw, device, torch.bfloat16)
+                    if args.attn_impl == "splicemem_flex":
+                        tea_masks = build_full_flex_masks(total_len, sw, device)
+                    elif args.attn_impl == "flex_attention":
+                        tea_masks = None
+                    else:
+                        tea_masks = build_full_causal_masks(total_len, sw, device, torch.bfloat16)
                     tea_pos = torch.arange(total_len, device=device).unsqueeze(0)
                     with model.disable_adapter(), torch.no_grad():
                         tea_out = lm(input_ids=full_ids, attention_mask=tea_masks, position_ids=tea_pos, use_cache=False)
@@ -532,7 +578,12 @@ def main() -> None:
                     continue
 
                 full_ids = torch.cat([p_ids, c_ids], dim=1)
-                causal_masks = None if args.attn_impl == "flex_attention" else build_full_causal_masks(total_len, sw, device, torch.bfloat16)
+                if args.attn_impl == "splicemem_flex":
+                    causal_masks = build_full_flex_masks(total_len, sw, device)
+                elif args.attn_impl == "flex_attention":
+                    causal_masks = None
+                else:
+                    causal_masks = build_full_causal_masks(total_len, sw, device, torch.bfloat16)
                 pos_ids = torch.arange(total_len, device=device).unsqueeze(0)
                 targets = full_ids[0, p_len:total_len]
 

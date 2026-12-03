@@ -38,6 +38,64 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from splicemem_dflash import MuseGlimmerDFlash, capture_target_features, project_glimmer_logits
 
 
+def build_splice_flex_masks(
+    prefix_len: int,
+    block_lens: List[int],
+    total_len: int,
+    sw: int,
+    device: torch.device,
+) -> Dict[str, Any]:
+    """Zero-recompile FlexAttention BlockMask for SpliceMem dual-mask frozen target forward."""
+    from torch.nn.attention.flex_attention import create_block_mask
+
+    block_id_list = [0] * prefix_len
+    pos_list = list(range(prefix_len))
+    for bi, blen in enumerate(block_lens, start=1):
+        block_id_list.extend([bi] * blen)
+        pos_list.extend(range(prefix_len, prefix_len + blen))
+    qc_len = total_len - len(block_id_list)
+    q_bid = len(block_lens) + 1
+    block_id_list.extend([q_bid] * qc_len)
+    pos_list.extend(range(prefix_len, prefix_len + qc_len))
+
+    block_id = torch.tensor(block_id_list, device=device, dtype=torch.int32)
+    pos_1d = torch.tensor(pos_list, device=device, dtype=torch.int32)
+
+    def g_mod(b, h, q_idx, kv_idx):
+        return (q_idx >= kv_idx) & ((block_id[kv_idx] == 0) | (block_id[q_idx] == block_id[kv_idx]) | (block_id[q_idx] == q_bid))
+
+    def l_mod(b, h, q_idx, kv_idx):
+        return (q_idx >= kv_idx) & ((pos_1d[q_idx] - pos_1d[kv_idx]) < sw) & ((block_id[kv_idx] == 0) | (block_id[q_idx] == block_id[kv_idx]))
+
+    return {
+        "full_attention": create_block_mask(g_mod, B=1, H=None, Q_LEN=total_len, KV_LEN=total_len, device=device),
+        "sliding_attention": create_block_mask(l_mod, B=1, H=None, Q_LEN=total_len, KV_LEN=total_len, device=device),
+    }
+
+
+def build_full_flex_masks(seq_len: int, sw: int, device: torch.device) -> Dict[str, Any]:
+    from torch.nn.attention.flex_attention import create_block_mask
+
+    return {
+        "full_attention": create_block_mask(lambda b, h, q, k: q >= k, B=1, H=None, Q_LEN=seq_len, KV_LEN=seq_len, device=device),
+        "sliding_attention": create_block_mask(lambda b, h, q, k: (q >= k) & ((q - k) < sw), B=1, H=None, Q_LEN=seq_len, KV_LEN=seq_len, device=device),
+    }
+
+
+def register_splicemem_flex() -> None:
+    from torch.nn.attention.flex_attention import flex_attention
+    from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
+
+    torch._dynamo.config.cache_size_limit = 64
+    compiled_flex = torch.compile(flex_attention, dynamic=True)
+
+    def fwd(module, query, key, value, attention_mask, scaling=None, **kwargs):
+        out = compiled_flex(query, key, value, score_mod=None, block_mask=attention_mask, enable_gqa=True, scale=scaling)
+        return out.transpose(1, 2).contiguous(), None
+
+    ALL_ATTENTION_FUNCTIONS["splicemem_flex"] = fwd
+
+
 def build_splice_dual_masks(
     prefix_len: int,
     block_lens: List[int],
@@ -129,6 +187,7 @@ def main() -> None:
     parser.add_argument("--decay-gamma", type=float, default=7.0)
     parser.add_argument("--splice-prob", type=float, default=0.65, help="Probability of SpliceMem mask on block rows")
     parser.add_argument("--max-seq-len", type=int, default=6144)
+    parser.add_argument("--attn-impl", type=str, default="splicemem_flex", choices=["splicemem_flex", "sdpa"])
     parser.add_argument("--save-every", type=int, default=200)
     parser.add_argument("--seed", type=int, default=2026)
     args = parser.parse_args()
@@ -150,11 +209,13 @@ def main() -> None:
     if rank == 0:
         print(f"Splice-Aware DFlash DDP: world_size={world_size}, target={args.target_model}, init={args.dflash_init}", flush=True)
 
+    if args.attn_impl == "splicemem_flex":
+        register_splicemem_flex()
     tok = AutoTokenizer.from_pretrained(args.target_model, local_files_only=True)
     target = AutoModelForImageTextToText.from_pretrained(
         args.target_model,
         dtype=torch.bfloat16,
-        attn_implementation="sdpa",
+        attn_implementation=args.attn_impl,
         device_map={"": device},
         local_files_only=True,
     )
@@ -172,8 +233,28 @@ def main() -> None:
     mod: MuseGlimmerDFlash = dflash.module if ddp else dflash
 
     rows = [json.loads(l) for l in open(args.data, encoding="utf-8") if l.strip()]
+    # Length-bucketed DDP sampling (matched branch + sequence length across ranks per microbatch)
+    def _approx_len(r: Dict[str, Any]) -> int:
+        if r.get("blocks"):
+            return len(r.get("prefix", "")) + sum(len(b) for b in r["blocks"]) + len(r.get("question", "")) + len(r.get("assistant_response", ""))
+        return len(r.get("prompt", "")) + len(r.get("assistant_response", "") or r.get("completion", ""))
+
+    sp_idx = sorted([i for i, r in enumerate(rows) if r.get("blocks")], key=lambda i: _approx_len(rows[i]))
+    rp_idx = sorted([i for i, r in enumerate(rows) if not r.get("blocks")], key=lambda i: _approx_len(rows[i]))
+    groups: List[List[int]] = []
+    for bkt in (sp_idx, rp_idx):
+        for g in range(len(bkt) // world_size):
+            groups.append(bkt[g * world_size : (g + 1) * world_size])
+    ep_num = 0
+    row_cur = 0
+    def _make_order(ep: int) -> List[int]:
+        go = list(range(len(groups)))
+        random.Random(args.seed + ep * 997).shuffle(go)
+        return [groups[gi][rank] for gi in go]
+    order = _make_order(ep_num)
+
     if rank == 0:
-        print(f"Loaded {len(rows)} training rows; trainable DFlash params={sum(p.numel() for p in mod.parameters()):,}", flush=True)
+        print(f"Loaded {len(rows)} training rows ({len(groups)} matched-length DDP groups); trainable DFlash params={sum(p.numel() for p in mod.parameters()):,}", flush=True)
 
     opt = torch.optim.AdamW(dflash.parameters(), lr=args.lr, weight_decay=0.01, betas=(0.9, 0.95))
     blk = mod.block_size
@@ -206,9 +287,14 @@ def main() -> None:
         n_full = 0
 
         for _ in range(args.grad_accum):
-            # Sample a row with enough assistant tokens for at least 1 full block
+            # Sample a length-matched row with enough assistant tokens for at least 1 full block
             for _retry in range(20):
-                row = rows[random.randrange(len(rows))]
+                if row_cur >= len(order):
+                    ep_num += 1
+                    order = _make_order(ep_num)
+                    row_cur = 0
+                row = rows[order[row_cur]]
+                row_cur += 1
                 all_ids, prompt_len, prefix_len, block_lens, is_sp_row = tokenize_row(row, tok, args.max_seq_len)
                 if len(all_ids) - prompt_len >= blk + 4:
                     break
@@ -225,7 +311,10 @@ def main() -> None:
             with torch.no_grad():
                 if use_splice:
                     pos_ids = build_position_ids_splice(prefix_len, block_lens, seq_len, device)
-                    masks = build_splice_dual_masks(prefix_len, block_lens, seq_len, sw, device, torch.bfloat16)
+                    if args.attn_impl == "splicemem_flex":
+                        masks = build_splice_flex_masks(prefix_len, block_lens, seq_len, sw, device)
+                    else:
+                        masks = build_splice_dual_masks(prefix_len, block_lens, seq_len, sw, device, torch.bfloat16)
                     out_t = lm(
                         input_ids=inp_t,
                         position_ids=pos_ids,
@@ -238,9 +327,11 @@ def main() -> None:
                     ctx_slice_start = q_start
                 else:
                     pos_ids = torch.arange(seq_len, device=device, dtype=torch.long).unsqueeze(0)
+                    f_masks = build_full_flex_masks(seq_len, sw, device) if args.attn_impl == "splicemem_flex" else None
                     out_t = lm(
                         input_ids=inp_t,
                         position_ids=pos_ids,
+                        attention_mask=f_masks,
                         use_cache=False,
                         output_hidden_states=True,
                     )
