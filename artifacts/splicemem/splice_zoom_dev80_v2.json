@@ -1,0 +1,1476 @@
+{
+  "summary": {
+    "mode": "jsonl",
+    "model_path": "/mnt/Data/models/muse-glimmer-30b-splicemem-v2-final",
+    "data": "/mnt/Data/splicemem_data/dev_fast.jsonl",
+    "k1": 3,
+    "k2": 2,
+    "total_items": 80,
+    "overall_zoom_acc": 82.5,
+    "avg_gen_tokens": 192.1,
+    "by_pillar": {
+      "code_and_abstention": {
+        "n": 16,
+        "zoom_acc": 100.0
+      },
+      "multi_hop_ledger_agg": {
+        "n": 16,
+        "zoom_acc": 93.75
+      },
+      "order_free_temporal_conflict": {
+        "n": 16,
+        "zoom_acc": 100.0
+      },
+      "real_hotpot_multihop": {
+        "n": 16,
+        "zoom_acc": 62.5
+      },
+      "real_musique_multihop": {
+        "n": 16,
+        "zoom_acc": 56.25
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "hotpot_val_0000",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "Greenwich Village, New York City",
+      "pred": "New York City",
+      "ok": false,
+      "gen_tokens": 285,
+      "ttft_ms": 768.1,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "hotpot_val_0001",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 8,
+      "selected": [
+        4,
+        1,
+        6,
+        3,
+        2
+      ],
+      "gold": "YG Entertainment",
+      "pred": "YG Entertainment",
+      "ok": true,
+      "gen_tokens": 107,
+      "ttft_ms": 694.6,
+      "zoom_ms": 643.6
+    },
+    {
+      "id": "hotpot_val_0002",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 6,
+      "selected": [
+        1,
+        3,
+        4,
+        0,
+        5
+      ],
+      "gold": "Eenasul Fateh",
+      "pred": "Eenasul Fateh",
+      "ok": true,
+      "gen_tokens": 209,
+      "ttft_ms": 165.5,
+      "zoom_ms": 114.0
+    },
+    {
+      "id": "hotpot_val_0003",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 8,
+      "selected": [
+        4,
+        0,
+        2,
+        5,
+        7
+      ],
+      "gold": "3,677 seated",
+      "pred": "3,677",
+      "ok": false,
+      "gen_tokens": 227,
+      "ttft_ms": 172.5,
+      "zoom_ms": 119.9
+    },
+    {
+      "id": "hotpot_val_0004",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "Terry Richardson",
+      "pred": "Terry Richardson",
+      "ok": true,
+      "gen_tokens": 107,
+      "ttft_ms": 53.5,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "hotpot_val_0005",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "Kansas Song",
+      "pred": "Kansas Song (We\u2019re From Kansas)",
+      "ok": false,
+      "gen_tokens": 176,
+      "ttft_ms": 54.7,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "hotpot_val_0006",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 8,
+      "selected": [
+        1,
+        2,
+        4,
+        0,
+        3
+      ],
+      "gold": "David Weissman",
+      "pred": "David Weissman",
+      "ok": true,
+      "gen_tokens": 132,
+      "ttft_ms": 171.3,
+      "zoom_ms": 119.0
+    },
+    {
+      "id": "hotpot_val_0007",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 8,
+      "selected": [
+        1,
+        2,
+        0,
+        6,
+        7
+      ],
+      "gold": "1999",
+      "pred": "1999",
+      "ok": true,
+      "gen_tokens": 185,
+      "ttft_ms": 171.3,
+      "zoom_ms": 118.9
+    },
+    {
+      "id": "hotpot_val_0008",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 8,
+      "selected": [
+        6,
+        1,
+        0,
+        4,
+        5
+      ],
+      "gold": "from 1986 to 2013",
+      "pred": "1986 to 2013",
+      "ok": true,
+      "gen_tokens": 234,
+      "ttft_ms": 172.0,
+      "zoom_ms": 119.5
+    },
+    {
+      "id": "hotpot_val_0009",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "9,984",
+      "pred": "?",
+      "ok": false,
+      "gen_tokens": 384,
+      "ttft_ms": 52.3,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "hotpot_val_0010",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "the North Atlantic Conference",
+      "pred": "North Atlantic Conference",
+      "ok": true,
+      "gen_tokens": 134,
+      "ttft_ms": 54.3,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "hotpot_val_0011",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 6,
+      "selected": [
+        4,
+        5,
+        0,
+        2,
+        1
+      ],
+      "gold": "1969 until 1974",
+      "pred": "1969\u20131974",
+      "ok": false,
+      "gen_tokens": 227,
+      "ttft_ms": 169.3,
+      "zoom_ms": 116.4
+    },
+    {
+      "id": "hotpot_val_0012",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 6,
+      "selected": [
+        1,
+        0,
+        3,
+        2,
+        5
+      ],
+      "gold": "Robert Erskine Childers DSC",
+      "pred": "Robert Erskine Childers",
+      "ok": true,
+      "gen_tokens": 179,
+      "ttft_ms": 169.8,
+      "zoom_ms": 117.0
+    },
+    {
+      "id": "hotpot_val_0013",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 6,
+      "selected": [
+        4,
+        5,
+        0,
+        1,
+        2
+      ],
+      "gold": "Pedro Rodr\u00edguez",
+      "pred": "Pedro Rodr\u00edguez",
+      "ok": true,
+      "gen_tokens": 174,
+      "ttft_ms": 169.4,
+      "zoom_ms": 116.7
+    },
+    {
+      "id": "hotpot_val_0014",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "Sonic",
+      "pred": "...",
+      "ok": false,
+      "gen_tokens": 384,
+      "ttft_ms": 52.5,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "hotpot_val_0015",
+      "pillar": "real_hotpot_multihop",
+      "num_blocks": 8,
+      "selected": [
+        0,
+        7,
+        1,
+        3,
+        4
+      ],
+      "gold": "keyboard function keys",
+      "pred": "keyboard function keys",
+      "ok": true,
+      "gen_tokens": 265,
+      "ttft_ms": 172.7,
+      "zoom_ms": 119.9
+    },
+    {
+      "id": "musique_val_0000",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 6,
+      "selected": [
+        5,
+        4,
+        0,
+        3,
+        2
+      ],
+      "gold": "Toronto Coach Terminal",
+      "pred": "Toronto Coach Terminal",
+      "ok": true,
+      "gen_tokens": 347,
+      "ttft_ms": 168.2,
+      "zoom_ms": 115.9
+    },
+    {
+      "id": "musique_val_0001",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "Miller County",
+      "pred": "Miller County",
+      "ok": true,
+      "gen_tokens": 158,
+      "ttft_ms": 51.3,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "musique_val_0002",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 8,
+      "selected": [
+        2,
+        5,
+        6,
+        0,
+        1
+      ],
+      "gold": "John D. Loudermilk",
+      "pred": "John D. Loudermilk",
+      "ok": true,
+      "gen_tokens": 170,
+      "ttft_ms": 171.9,
+      "zoom_ms": 119.6
+    },
+    {
+      "id": "musique_val_0003",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 8,
+      "selected": [
+        2,
+        4,
+        1,
+        5,
+        0
+      ],
+      "gold": "Fred O'Bannion",
+      "pred": "Fred O'Bannion",
+      "ok": true,
+      "gen_tokens": 280,
+      "ttft_ms": 170.2,
+      "zoom_ms": 118.2
+    },
+    {
+      "id": "musique_val_0004",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 8,
+      "selected": [
+        2,
+        1,
+        4,
+        6,
+        3
+      ],
+      "gold": "Green Bay",
+      "pred": "...",
+      "ok": false,
+      "gen_tokens": 384,
+      "ttft_ms": 172.6,
+      "zoom_ms": 119.9
+    },
+    {
+      "id": "musique_val_0005",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 6,
+      "selected": [
+        2,
+        0,
+        1,
+        3,
+        5
+      ],
+      "gold": "Kanine Records",
+      "pred": "Sire Records",
+      "ok": false,
+      "gen_tokens": 109,
+      "ttft_ms": 166.5,
+      "zoom_ms": 114.8
+    },
+    {
+      "id": "musique_val_0006",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 6,
+      "selected": [
+        0,
+        3,
+        1,
+        5,
+        2
+      ],
+      "gold": "Medieval Latin",
+      "pred": "Medieval Latin",
+      "ok": true,
+      "gen_tokens": 265,
+      "ttft_ms": 175.4,
+      "zoom_ms": 122.4
+    },
+    {
+      "id": "musique_val_0007",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 8,
+      "selected": [
+        4,
+        2,
+        0,
+        1,
+        6
+      ],
+      "gold": "Claudia Wells",
+      "pred": "Claudia Wells",
+      "ok": true,
+      "gen_tokens": 239,
+      "ttft_ms": 170.0,
+      "zoom_ms": 118.1
+    },
+    {
+      "id": "musique_val_0008",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "1932",
+      "pred": "...",
+      "ok": false,
+      "gen_tokens": 384,
+      "ttft_ms": 53.8,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "musique_val_0009",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 8,
+      "selected": [
+        7,
+        6,
+        0,
+        4,
+        5
+      ],
+      "gold": "Saxony-Anhalt",
+      "pred": "Saxony-Anhalt",
+      "ok": true,
+      "gen_tokens": 228,
+      "ttft_ms": 176.5,
+      "zoom_ms": 122.5
+    },
+    {
+      "id": "musique_val_0010",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 8,
+      "selected": [
+        5,
+        2,
+        1,
+        4,
+        0
+      ],
+      "gold": "Karen Fairchild",
+      "pred": "Karen Fairchild",
+      "ok": true,
+      "gen_tokens": 111,
+      "ttft_ms": 171.7,
+      "zoom_ms": 119.4
+    },
+    {
+      "id": "musique_val_0011",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 6,
+      "selected": [
+        3,
+        1,
+        0,
+        4,
+        2
+      ],
+      "gold": "about 400 years",
+      "pred": "to=self<|message|>How long was the city the Qing lost in 1853 the capital of the",
+      "ok": false,
+      "gen_tokens": 384,
+      "ttft_ms": 170.3,
+      "zoom_ms": 117.4
+    },
+    {
+      "id": "musique_val_0012",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "Alfred Gough",
+      "pred": "Alfred Gough and Miles Millar",
+      "ok": false,
+      "gen_tokens": 364,
+      "ttft_ms": 51.8,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "musique_val_0013",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "New York City FC",
+      "pred": "New York City FC",
+      "ok": true,
+      "gen_tokens": 282,
+      "ttft_ms": 53.7,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "musique_val_0014",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 6,
+      "selected": [
+        5,
+        2,
+        1,
+        0,
+        3
+      ],
+      "gold": "406",
+      "pred": "to=self<|message|>At the end of which year did the tribes in the area where the ",
+      "ok": false,
+      "gen_tokens": 384,
+      "ttft_ms": 174.6,
+      "zoom_ms": 120.7
+    },
+    {
+      "id": "musique_val_0015",
+      "pillar": "real_musique_multihop",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "Jennifer Connelly",
+      "pred": "...",
+      "ok": false,
+      "gen_tokens": 384,
+      "ttft_ms": 52.3,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "ledger_dev_0000",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "217",
+      "pred": "217",
+      "ok": true,
+      "gen_tokens": 156,
+      "ttft_ms": 53.5,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "ledger_dev_0001",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "103",
+      "pred": "103",
+      "ok": true,
+      "gen_tokens": 152,
+      "ttft_ms": 52.8,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "ledger_dev_0002",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 6,
+      "selected": [
+        0,
+        4,
+        5,
+        2,
+        3
+      ],
+      "gold": "84",
+      "pred": "84",
+      "ok": true,
+      "gen_tokens": 126,
+      "ttft_ms": 170.6,
+      "zoom_ms": 117.6
+    },
+    {
+      "id": "ledger_dev_0003",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 6,
+      "selected": [
+        5,
+        4,
+        1,
+        0,
+        3
+      ],
+      "gold": "230",
+      "pred": "230",
+      "ok": true,
+      "gen_tokens": 256,
+      "ttft_ms": 172.5,
+      "zoom_ms": 118.6
+    },
+    {
+      "id": "ledger_dev_0004",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 6,
+      "selected": [
+        1,
+        0,
+        3,
+        2,
+        5
+      ],
+      "gold": "58",
+      "pred": "58",
+      "ok": true,
+      "gen_tokens": 157,
+      "ttft_ms": 171.4,
+      "zoom_ms": 118.0
+    },
+    {
+      "id": "ledger_dev_0005",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "86",
+      "pred": "86",
+      "ok": true,
+      "gen_tokens": 118,
+      "ttft_ms": 53.4,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "ledger_dev_0006",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 6,
+      "selected": [
+        0,
+        5,
+        3,
+        1,
+        4
+      ],
+      "gold": "139",
+      "pred": "139",
+      "ok": true,
+      "gen_tokens": 187,
+      "ttft_ms": 173.4,
+      "zoom_ms": 119.4
+    },
+    {
+      "id": "ledger_dev_0007",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 6,
+      "selected": [
+        5,
+        0,
+        2,
+        1,
+        3
+      ],
+      "gold": "190",
+      "pred": "190",
+      "ok": true,
+      "gen_tokens": 180,
+      "ttft_ms": 172.4,
+      "zoom_ms": 118.8
+    },
+    {
+      "id": "ledger_dev_0008",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "216",
+      "pred": "216",
+      "ok": true,
+      "gen_tokens": 151,
+      "ttft_ms": 53.4,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "ledger_dev_0009",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "120",
+      "pred": "120",
+      "ok": true,
+      "gen_tokens": 153,
+      "ttft_ms": 54.2,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "ledger_dev_0010",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "129",
+      "pred": "129",
+      "ok": true,
+      "gen_tokens": 128,
+      "ttft_ms": 53.7,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "ledger_dev_0011",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 6,
+      "selected": [
+        2,
+        1,
+        4,
+        0,
+        3
+      ],
+      "gold": "240",
+      "pred": "240",
+      "ok": true,
+      "gen_tokens": 253,
+      "ttft_ms": 173.8,
+      "zoom_ms": 119.7
+    },
+    {
+      "id": "ledger_dev_0012",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "140",
+      "pred": "140",
+      "ok": true,
+      "gen_tokens": 156,
+      "ttft_ms": 54.4,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "ledger_dev_0013",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "84",
+      "pred": "84",
+      "ok": true,
+      "gen_tokens": 124,
+      "ttft_ms": 53.6,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "ledger_dev_0014",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 6,
+      "selected": [
+        0,
+        4,
+        3,
+        1,
+        2
+      ],
+      "gold": "169",
+      "pred": "169",
+      "ok": true,
+      "gen_tokens": 226,
+      "ttft_ms": 171.3,
+      "zoom_ms": 117.9
+    },
+    {
+      "id": "ledger_dev_0015",
+      "pillar": "multi_hop_ledger_agg",
+      "num_blocks": 6,
+      "selected": [
+        2,
+        5,
+        4,
+        0,
+        3
+      ],
+      "gold": "227",
+      "pred": "221",
+      "ok": false,
+      "gen_tokens": 234,
+      "ttft_ms": 171.6,
+      "zoom_ms": 118.1
+    },
+    {
+      "id": "temp_dev_0000",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 6,
+      "selected": [
+        3,
+        4,
+        2,
+        1,
+        0
+      ],
+      "gold": "535",
+      "pred": "535",
+      "ok": true,
+      "gen_tokens": 169,
+      "ttft_ms": 169.7,
+      "zoom_ms": 117.0
+    },
+    {
+      "id": "temp_dev_0001",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 6,
+      "selected": [
+        1,
+        5,
+        4,
+        2,
+        0
+      ],
+      "gold": "459",
+      "pred": "459",
+      "ok": true,
+      "gen_tokens": 147,
+      "ttft_ms": 170.2,
+      "zoom_ms": 117.4
+    },
+    {
+      "id": "temp_dev_0002",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "895",
+      "pred": "895",
+      "ok": true,
+      "gen_tokens": 152,
+      "ttft_ms": 53.2,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "temp_dev_0003",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 6,
+      "selected": [
+        5,
+        3,
+        1,
+        0,
+        2
+      ],
+      "gold": "859",
+      "pred": "859",
+      "ok": true,
+      "gen_tokens": 153,
+      "ttft_ms": 169.6,
+      "zoom_ms": 117.1
+    },
+    {
+      "id": "temp_dev_0004",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 6,
+      "selected": [
+        5,
+        0,
+        2,
+        1,
+        4
+      ],
+      "gold": "249",
+      "pred": "249",
+      "ok": true,
+      "gen_tokens": 198,
+      "ttft_ms": 169.7,
+      "zoom_ms": 117.0
+    },
+    {
+      "id": "temp_dev_0005",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 6,
+      "selected": [
+        5,
+        3,
+        4,
+        2,
+        0
+      ],
+      "gold": "832",
+      "pred": "832",
+      "ok": true,
+      "gen_tokens": 175,
+      "ttft_ms": 169.7,
+      "zoom_ms": 117.2
+    },
+    {
+      "id": "temp_dev_0006",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 6,
+      "selected": [
+        1,
+        5,
+        4,
+        2,
+        0
+      ],
+      "gold": "435",
+      "pred": "435",
+      "ok": true,
+      "gen_tokens": 169,
+      "ttft_ms": 170.0,
+      "zoom_ms": 117.4
+    },
+    {
+      "id": "temp_dev_0007",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 6,
+      "selected": [
+        0,
+        5,
+        4,
+        1,
+        2
+      ],
+      "gold": "490",
+      "pred": "490",
+      "ok": true,
+      "gen_tokens": 175,
+      "ttft_ms": 170.3,
+      "zoom_ms": 117.6
+    },
+    {
+      "id": "temp_dev_0008",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "126",
+      "pred": "126",
+      "ok": true,
+      "gen_tokens": 145,
+      "ttft_ms": 53.3,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "temp_dev_0009",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "268",
+      "pred": "268",
+      "ok": true,
+      "gen_tokens": 152,
+      "ttft_ms": 53.1,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "temp_dev_0010",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "157",
+      "pred": "157",
+      "ok": true,
+      "gen_tokens": 157,
+      "ttft_ms": 53.1,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "temp_dev_0011",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 6,
+      "selected": [
+        1,
+        0,
+        4,
+        2,
+        5
+      ],
+      "gold": "517",
+      "pred": "517",
+      "ok": true,
+      "gen_tokens": 175,
+      "ttft_ms": 169.2,
+      "zoom_ms": 116.7
+    },
+    {
+      "id": "temp_dev_0012",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 6,
+      "selected": [
+        1,
+        0,
+        5,
+        2,
+        3
+      ],
+      "gold": "232",
+      "pred": "232",
+      "ok": true,
+      "gen_tokens": 187,
+      "ttft_ms": 169.4,
+      "zoom_ms": 117.0
+    },
+    {
+      "id": "temp_dev_0013",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 6,
+      "selected": [
+        0,
+        1,
+        5,
+        3,
+        2
+      ],
+      "gold": "595",
+      "pred": "595",
+      "ok": true,
+      "gen_tokens": 201,
+      "ttft_ms": 168.6,
+      "zoom_ms": 116.4
+    },
+    {
+      "id": "temp_dev_0014",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "664",
+      "pred": "664",
+      "ok": true,
+      "gen_tokens": 147,
+      "ttft_ms": 53.1,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "temp_dev_0015",
+      "pillar": "order_free_temporal_conflict",
+      "num_blocks": 6,
+      "selected": [
+        1,
+        5,
+        3,
+        0,
+        2
+      ],
+      "gold": "356",
+      "pred": "356",
+      "ok": true,
+      "gen_tokens": 200,
+      "ttft_ms": 169.5,
+      "zoom_ms": 116.8
+    },
+    {
+      "id": "code_dev_0000",
+      "pillar": "code_and_abstention",
+      "num_blocks": 6,
+      "selected": [
+        4,
+        5,
+        0,
+        1,
+        2
+      ],
+      "gold": "80",
+      "pred": "80",
+      "ok": true,
+      "gen_tokens": 121,
+      "ttft_ms": 168.3,
+      "zoom_ms": 116.2
+    },
+    {
+      "id": "code_dev_0001",
+      "pillar": "code_and_abstention",
+      "num_blocks": 6,
+      "selected": [
+        2,
+        1,
+        5,
+        4,
+        0
+      ],
+      "gold": "146",
+      "pred": "146",
+      "ok": true,
+      "gen_tokens": 126,
+      "ttft_ms": 167.2,
+      "zoom_ms": 115.3
+    },
+    {
+      "id": "code_dev_0002",
+      "pillar": "code_and_abstention",
+      "num_blocks": 6,
+      "selected": [
+        2,
+        5,
+        1,
+        0,
+        4
+      ],
+      "gold": "57",
+      "pred": "57",
+      "ok": true,
+      "gen_tokens": 115,
+      "ttft_ms": 167.6,
+      "zoom_ms": 115.6
+    },
+    {
+      "id": "code_dev_0003",
+      "pillar": "code_and_abstention",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "85",
+      "pred": "85",
+      "ok": true,
+      "gen_tokens": 139,
+      "ttft_ms": 52.7,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "code_dev_0004",
+      "pillar": "code_and_abstention",
+      "num_blocks": 6,
+      "selected": [
+        1,
+        5,
+        0,
+        2,
+        4
+      ],
+      "gold": "40",
+      "pred": "40",
+      "ok": true,
+      "gen_tokens": 191,
+      "ttft_ms": 168.0,
+      "zoom_ms": 115.9
+    },
+    {
+      "id": "code_dev_0005",
+      "pillar": "code_and_abstention",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "134",
+      "pred": "134",
+      "ok": true,
+      "gen_tokens": 132,
+      "ttft_ms": 52.7,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "code_dev_0006",
+      "pillar": "code_and_abstention",
+      "num_blocks": 6,
+      "selected": [
+        1,
+        4,
+        3,
+        2,
+        5
+      ],
+      "gold": "246",
+      "pred": "246",
+      "ok": true,
+      "gen_tokens": 113,
+      "ttft_ms": 168.0,
+      "zoom_ms": 116.0
+    },
+    {
+      "id": "code_dev_0007",
+      "pillar": "code_and_abstention",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "186",
+      "pred": "186",
+      "ok": true,
+      "gen_tokens": 120,
+      "ttft_ms": 52.1,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "code_dev_0008",
+      "pillar": "code_and_abstention",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "125",
+      "pred": "125",
+      "ok": true,
+      "gen_tokens": 129,
+      "ttft_ms": 52.6,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "code_dev_0009",
+      "pillar": "code_and_abstention",
+      "num_blocks": 6,
+      "selected": [
+        0,
+        5,
+        1,
+        2,
+        3
+      ],
+      "gold": "307",
+      "pred": "307",
+      "ok": true,
+      "gen_tokens": 163,
+      "ttft_ms": 167.9,
+      "zoom_ms": 115.9
+    },
+    {
+      "id": "code_dev_0010",
+      "pillar": "code_and_abstention",
+      "num_blocks": 6,
+      "selected": [
+        5,
+        0,
+        1,
+        2,
+        4
+      ],
+      "gold": "231",
+      "pred": "231",
+      "ok": true,
+      "gen_tokens": 113,
+      "ttft_ms": 168.1,
+      "zoom_ms": 116.0
+    },
+    {
+      "id": "absent_dev_0000",
+      "pillar": "code_and_abstention",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "NOT_FOUND",
+      "pred": "NOT_FOUND",
+      "ok": true,
+      "gen_tokens": 112,
+      "ttft_ms": 53.7,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "absent_dev_0001",
+      "pillar": "code_and_abstention",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "NOT_FOUND",
+      "pred": "NOT_FOUND",
+      "ok": true,
+      "gen_tokens": 114,
+      "ttft_ms": 53.6,
+      "zoom_ms": 0.0
+    },
+    {
+      "id": "absent_dev_0002",
+      "pillar": "code_and_abstention",
+      "num_blocks": 6,
+      "selected": [
+        5,
+        0,
+        2,
+        4,
+        3
+      ],
+      "gold": "NOT_FOUND",
+      "pred": "NOT_FOUND",
+      "ok": true,
+      "gen_tokens": 111,
+      "ttft_ms": 170.7,
+      "zoom_ms": 117.6
+    },
+    {
+      "id": "absent_dev_0003",
+      "pillar": "code_and_abstention",
+      "num_blocks": 6,
+      "selected": [
+        0,
+        4,
+        5,
+        3,
+        2
+      ],
+      "gold": "NOT_FOUND",
+      "pred": "NOT_FOUND",
+      "ok": true,
+      "gen_tokens": 113,
+      "ttft_ms": 170.1,
+      "zoom_ms": 117.1
+    },
+    {
+      "id": "absent_dev_0004",
+      "pillar": "code_and_abstention",
+      "num_blocks": 5,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "gold": "NOT_FOUND",
+      "pred": "NOT_FOUND",
+      "ok": true,
+      "gen_tokens": 113,
+      "ttft_ms": 52.7,
+      "zoom_ms": 0.0
+    }
+  ]
+}
