@@ -27,9 +27,10 @@ import os
 import pathlib
 import random
 import time
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import torch
+import torch.distributed as dist
 import torch.nn.functional as F
 from peft import LoraConfig, get_peft_model
 from transformers import AutoModelForImageTextToText, AutoTokenizer
@@ -37,9 +38,13 @@ from transformers import AutoModelForImageTextToText, AutoTokenizer
 MODEL_ID = "meta-models/Muse-Glimmer-30B"
 REV = "1297fd7dfeac4598948a5d15886968435c81c2b7"
 
-LORA_TARGET_REGEX = (
+LORA_TARGET_WITH_GATE = (
     r".*language_model\.layers\.\d+\."
     r"(self_attn\.(q_proj|k_proj|v_proj|o_proj|gate_proj)|mlp\.(gate_proj|up_proj|down_proj))"
+)
+LORA_TARGET_NO_GATE = (
+    r".*language_model\.layers\.\d+\."
+    r"(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))"
 )
 
 
@@ -152,7 +157,7 @@ def render_replay_pair(row: Dict[str, Any]) -> Tuple[str, str]:
 def chunked_sft_and_rkl(
     lm_head: torch.nn.Module,
     h_stu: torch.Tensor,
-    h_tea: torch.Tensor,
+    h_tea: Optional[torch.Tensor],
     targets: torch.Tensor,
     output_multiplier: float,
     softcap: float,
@@ -161,6 +166,7 @@ def chunked_sft_and_rkl(
 ) -> Tuple[torch.Tensor, torch.Tensor, float]:
     """
     Exact MuseHeadTransform projection over ONLY supervised completion tokens [N, H] in chunks of 64.
+    When h_tea is None, skips teacher projection & Reverse-KL (fast pure-SFT ablation path).
     Returns (sft_loss, reverse_kl_loss, token_acc).
     """
     n_tok = h_stu.shape[0]
@@ -172,16 +178,10 @@ def chunked_sft_and_rkl(
     for start in range(0, n_tok, chunk_size):
         end = min(n_tok, start + chunk_size)
         hs = h_stu[start:end]
-        ht = h_tea[start:end]
         tgt = targets[start:end]
 
         zs = lm_head(hs).float() * output_multiplier
         zs = softcap * torch.tanh(zs / softcap)
-
-        with torch.no_grad():
-            zt = lm_head(ht).float() * output_multiplier
-            zt = softcap * torch.tanh(zt / softcap)
-            log_pt = F.log_softmax(zt, dim=-1)
 
         sft_chunk = F.cross_entropy(zs, tgt, reduction="sum")
         sft_sum = sft_sum + sft_chunk
@@ -189,16 +189,22 @@ def chunked_sft_and_rkl(
         with torch.no_grad():
             correct += int((zs.argmax(dim=-1) == tgt).sum().item())
 
-        log_ps = F.log_softmax(zs, dim=-1)
-        ps = log_ps.exp()
-        rkl_vec = (ps * (log_ps - log_pt)).sum(dim=-1)
-        if exclude_last_eos_from_kl and end == n_tok and rkl_vec.shape[0] > 1:
-            rkl_vec = rkl_vec[:-1]
-        kl_sum = kl_sum + rkl_vec.sum()
-        kl_count += rkl_vec.shape[0]
+        if h_tea is not None:
+            ht = h_tea[start:end]
+            with torch.no_grad():
+                zt = lm_head(ht).float() * output_multiplier
+                zt = softcap * torch.tanh(zt / softcap)
+                log_pt = F.log_softmax(zt, dim=-1)
+            log_ps = F.log_softmax(zs, dim=-1)
+            ps = log_ps.exp()
+            rkl_vec = (ps * (log_ps - log_pt)).sum(dim=-1)
+            if exclude_last_eos_from_kl and end == n_tok and rkl_vec.shape[0] > 1:
+                rkl_vec = rkl_vec[:-1]
+            kl_sum = kl_sum + rkl_vec.sum()
+            kl_count += rkl_vec.shape[0]
 
     sft_loss = sft_sum / max(1, n_tok)
-    rkl_loss = kl_sum / max(1, kl_count)
+    rkl_loss = (kl_sum / max(1, kl_count)) if h_tea is not None else torch.zeros((), device=h_stu.device, dtype=torch.float32)
     acc = correct / max(1, n_tok)
     return sft_loss, rkl_loss, acc
 
@@ -219,17 +225,39 @@ def main() -> None:
     parser.add_argument("--lora-alpha", type=int, default=128)
     parser.add_argument("--save-every", type=int, default=50)
     parser.add_argument("--seed", type=int, default=2026)
+    parser.add_argument("--no-gate-proj", action="store_true", help="Exclude self_attn.gate_proj from LoRA (Halo default regex)")
+    parser.add_argument("--no-perm-aug", action="store_true", help="Disable dynamic block-order permutation augmentation")
+    parser.add_argument("--no-replay", action="store_true", help="Filter dataset to splicemem branch only (no replay)")
     args = parser.parse_args()
 
+    world_size = int(os.environ.get("WORLD_SIZE", "1"))
+    rank = int(os.environ.get("RANK", "0"))
+    local_rank = int(os.environ.get("LOCAL_RANK", "0"))
+    is_main = rank == 0
+
+    if world_size > 1:
+        torch.cuda.set_device(local_rank)
+        dist.init_process_group(backend="nccl")
+    device = torch.device(f"cuda:{local_rank}")
+
     out_dir = pathlib.Path(args.output_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if is_main:
+        out_dir.mkdir(parents=True, exist_ok=True)
+    if world_size > 1:
+        dist.barrier()
     metrics_path = out_dir / "metrics.jsonl"
 
-    random.seed(args.seed)
-    torch.manual_seed(args.seed)
-    rng = random.Random(args.seed)
+    random.seed(args.seed + rank * 9973)
+    torch.manual_seed(args.seed + rank * 9973)
+    rng = random.Random(args.seed + rank * 9973)
 
-    print(f"Loading {MODEL_ID} ({REV}) in bf16 + sdpa for SpliceMem Self-Distillation...", flush=True)
+    if is_main:
+        print(
+            f"Loading {MODEL_ID} ({REV}) in bf16 + sdpa | world_size={world_size} "
+            f"gate_proj={not args.no_gate_proj} perm_aug={not args.no_perm_aug} replay={not args.no_replay} "
+            f"opd_beta={args.opd_beta} ref_kl={args.ref_kl_coef}",
+            flush=True,
+        )
     t_load = time.perf_counter()
     tok = AutoTokenizer.from_pretrained(MODEL_ID, revision=REV, local_files_only=True)
     base_model = AutoModelForImageTextToText.from_pretrained(
@@ -237,35 +265,44 @@ def main() -> None:
         revision=REV,
         dtype=torch.bfloat16,
         attn_implementation="sdpa",
-        device_map="cuda:0",
+        device_map={"": f"cuda:{local_rank}"},
         local_files_only=True,
     )
     base_model.config.use_cache = False
     base_model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
 
+    target_regex = LORA_TARGET_NO_GATE if args.no_gate_proj else LORA_TARGET_WITH_GATE
     lora_cfg = LoraConfig(
         r=args.lora_r,
         lora_alpha=args.lora_alpha,
         lora_dropout=0.05,
         bias="none",
-        target_modules=LORA_TARGET_REGEX,
+        target_modules=target_regex,
     )
     model = get_peft_model(base_model, lora_cfg)
     model.enable_input_require_grads()
 
-    # Verify parameter targeting (must include self_attn.gate_proj, 0 vision_tower params!)
+    # Verify parameter targeting (0 vision_tower params; gate_proj matches flag!)
     total_params = sum(p.numel() for p in model.parameters())
     trainable_params = [p for p in model.parameters() if p.requires_grad]
     trainable_count = sum(p.numel() for p in trainable_params)
     vision_trainable = sum(p.numel() for n, p in model.named_parameters() if p.requires_grad and "vision" in n)
     gate_trainable = sum(p.numel() for n, p in model.named_parameters() if p.requires_grad and "self_attn.gate_proj" in n)
-    print(
-        f"Loaded in {time.perf_counter() - t_load:.1f}s | trainable={trainable_count/1e6:.2f}M / {total_params/1e9:.2f}B "
-        f"({100*trainable_count/total_params:.2f}%) | self_attn.gate_proj={gate_trainable/1e6:.2f}M | vision_trainable={vision_trainable}",
-        flush=True,
-    )
+    if world_size > 1:
+        for p in trainable_params:
+            dist.broadcast(p.data, src=0)
+        dist.barrier()
+    if is_main:
+        print(
+            f"Loaded in {time.perf_counter() - t_load:.1f}s | trainable={trainable_count/1e6:.2f}M / {total_params/1e9:.2f}B "
+            f"({100*trainable_count/total_params:.2f}%) | self_attn.gate_proj={gate_trainable/1e6:.2f}M | vision_trainable={vision_trainable}",
+            flush=True,
+        )
     assert vision_trainable == 0, f"Unexpected vision trainable params: {vision_trainable}"
-    assert gate_trainable > 0, "self_attn.gate_proj was NOT targeted by LoRA!"
+    if args.no_gate_proj:
+        assert gate_trainable == 0, f"Expected 0 self_attn.gate_proj params with --no-gate-proj, got {gate_trainable}"
+    else:
+        assert gate_trainable > 0, "self_attn.gate_proj was NOT targeted by LoRA!"
 
     # Access inner language_model and lm_head cleanly through PEFT wrapper
     base_unwrapped = model.get_base_model()
@@ -276,7 +313,10 @@ def main() -> None:
     softcap = lm.config.final_logit_softcapping
 
     rows = [json.loads(l) for l in pathlib.Path(args.data).read_text(encoding="utf-8").splitlines() if l.strip()]
-    print(f"Loaded {len(rows)} training rows from {args.data}", flush=True)
+    if args.no_replay:
+        rows = [r for r in rows if r.get("train_branch", "splicemem") == "splicemem"]
+    if is_main:
+        print(f"Loaded {len(rows)} training rows from {args.data} (world_size={world_size})", flush=True)
 
     optimizer = torch.optim.AdamW(trainable_params, lr=args.lr, weight_decay=0.01, fused=True)
 
@@ -291,7 +331,9 @@ def main() -> None:
 
     row_cursor = 0
     order = list(range(len(rows)))
-    rng.shuffle(order)
+    random.Random(args.seed).shuffle(order)
+    if world_size > 1:
+        order = order[rank::world_size]
 
     def next_row() -> Dict[str, Any]:
         nonlocal row_cursor
@@ -303,7 +345,6 @@ def main() -> None:
         return r
 
     model.train()
-    device = torch.device("cuda:0")
     t_train_start = time.perf_counter()
 
     for opt_step in range(1, args.max_steps + 1):
@@ -336,7 +377,8 @@ def main() -> None:
 
             if branch == "splicemem":
                 blocks = list(row["blocks"])
-                rng.shuffle(blocks)  # Dynamic order-free permutation augmentation!
+                if not args.no_perm_aug:
+                    rng.shuffle(blocks)  # Dynamic order-free permutation augmentation!
                 prefix_ids = tok(row["prefix"], return_tensors="pt", add_special_tokens=False).input_ids.to(device)
                 b_ids_list = [tok(b, return_tensors="pt", add_special_tokens=False).input_ids.to(device) for b in blocks]
                 q_txt = f"\nQuestion: {row['question']}<|eot|><|start|>assistant"
@@ -356,17 +398,19 @@ def main() -> None:
 
                 full_ids = torch.cat([prefix_ids] + b_ids_list + [q_ids, c_ids], dim=1)
                 stu_masks, stu_pos = build_splice_masks(p_len, b_lens, q_len + c_len, sw, device, torch.bfloat16)
-                tea_masks = build_full_causal_masks(total_len, sw, device, torch.bfloat16)
-                tea_pos = torch.arange(total_len, device=device).unsqueeze(0)
 
                 comp_start = p_len + sum(b_lens) + q_len
                 targets = full_ids[0, comp_start:total_len]
 
-                # Teacher pass (Full Causal Attention, frozen base via disable_adapter())
-                with model.disable_adapter(), torch.no_grad():
-                    tea_out = lm(input_ids=full_ids, attention_mask=tea_masks, position_ids=tea_pos, use_cache=False)
-                    h_tea = tea_out.last_hidden_state[0, comp_start - 1 : total_len - 1].detach()
-                del tea_out, tea_masks, tea_pos
+                # Teacher pass (Full Causal Attention, frozen base via disable_adapter()) — skipped if beta_now == 0!
+                h_tea = None
+                if beta_now > 0.0:
+                    tea_masks = build_full_causal_masks(total_len, sw, device, torch.bfloat16)
+                    tea_pos = torch.arange(total_len, device=device).unsqueeze(0)
+                    with model.disable_adapter(), torch.no_grad():
+                        tea_out = lm(input_ids=full_ids, attention_mask=tea_masks, position_ids=tea_pos, use_cache=False)
+                        h_tea = tea_out.last_hidden_state[0, comp_start - 1 : total_len - 1].detach()
+                    del tea_out, tea_masks, tea_pos
 
                 # Student pass (SpliceMem dual mask + restarted per-block pos, LoRA ON)
                 stu_out = lm(input_ids=full_ids, attention_mask=stu_masks, position_ids=stu_pos, use_cache=False)
@@ -388,6 +432,8 @@ def main() -> None:
                 n_splice += 1
                 micro_done += 1
                 del h_stu, h_tea, full_ids, targets, sft_loss, opd_loss, micro_loss
+                if total_len > 6500:
+                    torch.cuda.empty_cache()
             else:
                 prompt_txt, comp_txt = render_replay_pair(row)
                 p_ids = tok(prompt_txt, return_tensors="pt", add_special_tokens=False).input_ids.to(device)
@@ -403,10 +449,12 @@ def main() -> None:
                 pos_ids = torch.arange(total_len, device=device).unsqueeze(0)
                 targets = full_ids[0, p_len:total_len]
 
-                with model.disable_adapter(), torch.no_grad():
-                    ref_out = lm(input_ids=full_ids, attention_mask=causal_masks, position_ids=pos_ids, use_cache=False)
-                    h_ref = ref_out.last_hidden_state[0, p_len - 1 : total_len - 1].detach()
-                del ref_out
+                h_ref = None
+                if args.ref_kl_coef > 0.0:
+                    with model.disable_adapter(), torch.no_grad():
+                        ref_out = lm(input_ids=full_ids, attention_mask=causal_masks, position_ids=pos_ids, use_cache=False)
+                        h_ref = ref_out.last_hidden_state[0, p_len - 1 : total_len - 1].detach()
+                    del ref_out
 
                 stu_out = lm(input_ids=full_ids, attention_mask=causal_masks, position_ids=pos_ids, use_cache=False)
                 h_stu = stu_out.last_hidden_state[0, p_len - 1 : total_len - 1]
@@ -427,22 +475,31 @@ def main() -> None:
                 n_replay += 1
                 micro_done += 1
                 del h_stu, h_ref, full_ids, targets, sft_loss, ref_kl, micro_loss
+                if total_len > 6500:
+                    torch.cuda.empty_cache()
+
+        if world_size > 1:
+            for p in trainable_params:
+                if p.grad is None:
+                    p.grad = torch.zeros_like(p.data)
+                dist.all_reduce(p.grad, op=dist.ReduceOp.AVG)
 
         grad_norm = float(torch.nn.utils.clip_grad_norm_(trainable_params, max_norm=1.0).item())
         optimizer.step()
-        torch.cuda.synchronize()
+        torch.cuda.synchronize(device)
 
         dt = time.perf_counter() - t_step
         peak_gb = torch.cuda.max_memory_allocated(device) / (1024 ** 3)
-        gate_b_norm = math.sqrt(sum(float(p.detach().float().pow(2).sum().item()) for p in gate_b_params))
+        gate_b_norm = math.sqrt(sum(float(p.detach().float().pow(2).sum().item()) for p in gate_b_params)) if gate_b_params else 0.0
 
         rec = {
             "step": opt_step,
             "max_steps": args.max_steps,
+            "world_size": world_size,
             "loss_total": round(acc_loss / max(1, micro_done), 4),
             "loss_sft": round(acc_sft / max(1, micro_done), 4),
-            "loss_opd": round(acc_opd / max(1, n_splice), 4) if n_splice else None,
-            "loss_ref_kl": round(acc_ref / max(1, n_replay), 4) if n_replay else None,
+            "loss_opd": round(acc_opd / max(1, n_splice), 4) if (n_splice and beta_now > 0.0) else None,
+            "loss_ref_kl": round(acc_ref / max(1, n_replay), 4) if (n_replay and args.ref_kl_coef > 0.0) else None,
             "splice_sft": round(sum(splice_sfts) / len(splice_sfts), 4) if splice_sfts else None,
             "replay_sft": round(sum(replay_sfts) / len(replay_sfts), 4) if replay_sfts else None,
             "token_acc": round(100.0 * acc_tok_acc / max(1, micro_done), 2),
@@ -457,29 +514,40 @@ def main() -> None:
             "step_time_s": round(dt, 2),
             "elapsed_s": round(time.perf_counter() - t_train_start, 1),
         }
-        with metrics_path.open("a", encoding="utf-8") as mf:
-            mf.write(json.dumps(rec) + "\n")
+        if is_main:
+            with metrics_path.open("a", encoding="utf-8") as mf:
+                mf.write(json.dumps(rec) + "\n")
 
-        print(
-            f"[step {opt_step:3d}/{args.max_steps}] loss={rec['loss_total']:.4f} sft={rec['loss_sft']:.4f} "
-            f"opd={rec['loss_opd'] if rec['loss_opd'] is not None else -1:.4f} "
-            f"ref={rec['loss_ref_kl'] if rec['loss_ref_kl'] is not None else -1:.4f} | "
-            f"acc={rec['token_acc']:.1f}% gnorm={rec['grad_norm']:.3f} gateB={rec['gate_proj_loraB_norm']:.4f} | "
-            f"sp/rep={n_splice}/{n_replay} seq={rec['avg_seq_len']:.0f} vram={peak_gb:.1f}G dt={dt:.1f}s",
-            flush=True,
-        )
+            print(
+                f"[step {opt_step:3d}/{args.max_steps}] loss={rec['loss_total']:.4f} sft={rec['loss_sft']:.4f} "
+                f"opd={rec['loss_opd'] if rec['loss_opd'] is not None else -1:.4f} "
+                f"ref={rec['loss_ref_kl'] if rec['loss_ref_kl'] is not None else -1:.4f} | "
+                f"acc={rec['token_acc']:.1f}% gnorm={rec['grad_norm']:.3f} gateB={rec['gate_proj_loraB_norm']:.4f} | "
+                f"sp/rep={n_splice}/{n_replay} seq={rec['avg_seq_len']:.0f} vram={peak_gb:.1f}G dt={dt:.1f}s",
+                flush=True,
+            )
 
         if not math.isfinite(rec["loss_total"]) or not math.isfinite(rec["grad_norm"]):
             raise RuntimeError(f"Non-finite loss or grad_norm at step {opt_step}: {rec}")
 
         if args.save_every > 0 and opt_step % args.save_every == 0 and opt_step < args.max_steps:
-            ckpt = out_dir / f"step_{opt_step:03d}"
-            model.save_pretrained(ckpt)
-            print(f"Saved checkpoint -> {ckpt}", flush=True)
+            if world_size > 1:
+                dist.barrier()
+            if is_main:
+                ckpt = out_dir / f"step_{opt_step:03d}"
+                model.save_pretrained(ckpt)
+                print(f"Saved checkpoint -> {ckpt}", flush=True)
+            if world_size > 1:
+                dist.barrier()
 
-    final_dir = out_dir / "final"
-    model.save_pretrained(final_dir)
-    print(f"=== TRAINING COMPLETE ({args.max_steps} steps in {time.perf_counter() - t_train_start:.1f}s) -> {final_dir} ===", flush=True)
+    if world_size > 1:
+        dist.barrier()
+    if is_main:
+        final_dir = out_dir / "final"
+        model.save_pretrained(final_dir)
+        print(f"=== TRAINING COMPLETE ({args.max_steps} steps in {time.perf_counter() - t_train_start:.1f}s) -> {final_dir} ===", flush=True)
+    if world_size > 1:
+        dist.destroy_process_group()
 
 
 if __name__ == "__main__":
