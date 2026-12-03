@@ -327,6 +327,7 @@ def main() -> None:
     parser.add_argument("--no-perm-aug", action="store_true", help="Disable dynamic block-order permutation augmentation")
     parser.add_argument("--no-replay", action="store_true", help="Filter dataset to splicemem branch only (no replay)")
     parser.add_argument("--rescue-opd-scale", type=float, default=0.25, help="Scale OPD beta on muse_spark_open_* rows so base Glimmer doesn't pull back toward mistakes")
+    parser.add_argument("--concise-opd-scale", type=float, default=1.0, help="Scale OPD beta on concise_compressed or Hotpot/MuSiQue rows (0.0 removes Full verbosity ceiling)")
     parser.add_argument("--attn-impl", type=str, default="splicemem_flex", choices=["splicemem_flex", "flex_attention", "sdpa"])
     parser.add_argument("--resume-lora", type=str, default="", help="Optional PEFT adapter checkpoint to resume from")
     parser.add_argument("--start-step", type=int, default=0, help="Optimizer step already completed when resuming")
@@ -533,7 +534,13 @@ def main() -> None:
 
                 # Teacher pass (Full Causal Attention, frozen base via disable_adapter()) — skipped if eff_beta == 0!
                 is_spark_teacher = str(row.get("teacher_source", "")).startswith("muse_spark_open")
-                eff_beta = beta_now * (args.rescue_opd_scale if is_spark_teacher else 1.0)
+                is_concise_mh = bool(row.get("concise_compressed")) or row.get("pillar") in ("real_hotpot_multihop", "real_musique_multihop")
+                if is_concise_mh and args.concise_opd_scale != 1.0:
+                    eff_beta = beta_now * args.concise_opd_scale
+                elif is_spark_teacher:
+                    eff_beta = beta_now * args.rescue_opd_scale
+                else:
+                    eff_beta = beta_now
                 h_tea = None
                 if eff_beta > 0.0:
                     if args.attn_impl == "splicemem_flex":
