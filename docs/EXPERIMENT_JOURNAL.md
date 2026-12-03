@@ -162,3 +162,48 @@
 3. **Move 3 — Halo 1.3.0 Native FSDP2 Integration (`AGENTS.md` L204 Compliance):**
    - Created `docs/HALO_NATIVE_INTEGRATION.md` + `competition/configs/splicemem_halo_fsdp2.yaml` mapping our 3 surgical SpliceMem components onto Halo's `DistributedSelfDistillationTrainer` + FSDP2 ZeRO-3 (`fsdp_reshard_after_forward: true`, sharding 60.4 GB → `15.1 GB/GPU`, freeing `45 GB/GPU`).
 - **Live Fleet:** `wrx` `SpliceMem-v2` (`task-2440`) at **step `134 / 300`** (`~26s/step`, ETA `~18:30`); Dual Sparks (`task-2486`) active; Nebius Spark-816B (`task-2525`) distilling `600` Wave-3 items.
+
+---
+
+## Entry 12 — Wave 2 Complete Verification, Two-Hop `Splice-Zoom` (`158K` Tokens / `225` Blocks!), Verbosity Autopsy & Wave 3 (`Splice > Full`) Launched (Dec 3, 22:16 GMT+2)
+
+1. **`SpliceMem-v2` 4-GPU DDP Completed (`300 / 300` steps) & Dev-80 Checkpoint Sweep (`05222003`):**
+   - `splicemem_flex` (`torch.compile(flex_attention, dynamic=True)` + SDPA fast-path `<=256` tokens) completed steps `150→300` with `0` OOMs and `0` errors.
+   - 4-GPU parallel `Dev-80` sweep across `{step_150, step_200, step_250, step_300 (final)}`:
+     - `step_150`: `Full 85.00%` | `Splice A 83.75% / B 82.50%` (`Avg 83.12%`, `Perm 97.50%`, `OOD8 Splice 83.3% > Full 75.0%`, `OOD8 Perm 100.0%`).
+     - `step_250`: `Full 87.50%` | `Splice A 85.00% / B 81.25%` (`Avg 83.12%`, `Perm 92.50%`, `OOD8 Rev 58.3%`).
+     - **`step_300 (final)` — Selected (zero cherry-picking)**: **`Full 86.25%` | `Splice A 83.75% / B 83.75%` (`Avg 83.75%` peak, `0.00 pp` A/B bias, `Perm 93.75%`, `BothAB 82.5%`, `100%` on all 3 structured pillars, `91.7%` Full / `83.3%` Splice on OOD8)**.
+   - Merged to VLM-safe BF16 (`/mnt/Data/models/muse-glimmer-30b-splicemem-v2-final`, 13 shards + processor/tokenizer intact).
+
+2. **Locked 250-Item 5-Pillar Held-Out (`artifacts/splicemem/splicemem_ho250_v2_final.json`, `885db900`):**
+   - **Overall (`n=250`)**: **`82.0%` Splice (`Rev 81.6%`, `Perm 96.4%`, `30.15×` TTFT `1,635.7ms → 54.3ms`, `4.0×` KV)** — **`+58.0 pp` vs Base (`24.0%`, `151–6` Paired McNemar, `p = 2.15e-37`, 95% CI `[+51.2, +64.4]`)** and `+2.0 pp` / `+2.4 pp` Perm over Wave 1 `pilot_100` (`80.0%`).
+   - **150 / 150 (`100.0%`, `0.00 pp` gap!) across all 3 structured pillars**: `code_and_abstention 100%` (`Perm 100%`), `multi_hop_ledger_agg 100%` (`+10pp` vs `pilot_100`, `Perm 98%`), `order_free_temporal_conflict 100%` (`+16pp` vs `pilot_100`, `p=0.0078`, `Perm 100%`).
+   - **6-block slice (`n=90`)**: **`85.56%` Splice > `83.33%` Own-Full (`-2.22 pp` gap, `53–0` vs Base, `p=2.2e-16`)**.
+   - `real_hotpot_multihop`: `64.0%` (`Perm 94%`); `real_musique_multihop`: `46.0%` (`Perm 90%`).
+
+3. **General + VLM 9-Subject Zero-Forgetting Gate (`Dev9`, `n=180`, `0` train overlap, `351de13b`):**
+   - **Medium effort (`v2_final_dev9_seed17`)**: **`62.78% → 70.00%` (`+7.22 pp`, `18–5` Paired McNemar, `p = 0.0106`, 95% CI `[+2.22, +12.22]`, `avg_tok 1,227.8 → 1,215.9`)**!
+   - **VLM `visual_reasoning` (ViT-G/14)**: **`85.0% → 85.0%` (`0–0`, 100% preserved)**; `world_physics` `40% → 80%` (`p=0.021`), `hallucination_abstention` `65% → 75%`, `supergpqa_stem` `55% → 65%`, `instruction_following` `85% → 90%`, `zebralogic_hard` `75% → 80%`, `doc_extraction` `100%`.
+   - **Low effort (`v2_final_dev9_low_seed17`)**: `63.89%` (`821` avg tok — still beats Base Medium `62.78%` with `33%` fewer tokens; VLM `85.0%`).
+
+4. **Complete `4K → 128K` Systems Pareto (`artifacts/splicemem/pareto_4k_to_128k_v2_final.json`, `7da317a8`):**
+   - `4K`: `1,167.1 ms → 51.3 ms` (`22.7×` GPU / `22.2×` E2E PCIe); `16K`: `6,353.8 ms → 63.6 ms` (`99.9×` GPU / `94.2×` E2E); `32K`: `17,904.4 ms → 80.2 ms` (`223.2×` GPU / `203.8×` E2E); **`64K`: `54,072.5 ms → 112.9 ms` (`478.8×` GPU / `128.3 ms` = `421.6×` E2E PCIe, `3,328 → 832 MB` KV)**.
+   - **`96K` & `128K`**: **Full 52L OOMs (>96 GB Blackwell)** while SpliceMem 13L serves **`96K` in `146.5 ms` (`169.5 ms` E2E)** and **`128K` in `179.5 ms` (`210.1 ms` E2E, `1.66 GB` KV vs `6.66 GB`)**.
+
+5. **New Algorithmic Breakthrough — `Two-Hop Iterative Splice-Zoom` (`39K → 158K`, `56 → 225` Blocks, `7428accf`):**
+   - Uses gate-weighted (`sigmoid(gate_proj)`) 13-layer NoPE query-key attention + short Hop-1 `to=self` bridge pass to prune `56–225` blocks down to `8` (`k1=4, k2=4`) with **zero block re-encoding** and **zero extra training** (`scripts/eval/eval_splice_zoom.py`).
+   - **Exact apples-to-apples vs Full 52L & Raw SpliceMem (`v2_final`)**:
+     - `32K` (`~39.4K` tok, `56→8` blks): Full `4/4` in `24.4s` | Raw Splice `3/8 (37.5%)` in `89.6ms` | **`Splice-Zoom` `8/8 (100.0%)`, `Perm 100%`, `sel_match 100%` in `253ms` (`96×` faster than Full!)**.
+     - `64K` (`~78.6K` tok, `112→8` blks): Full `3/4` OOM + `1/4` FAIL (`75.2s`) | Raw Splice `0/8` | **`Splice-Zoom` `6/8 (75.0%)`, `Perm 100%`, `sel_match 100%` in `362ms`**.
+     - `96K` (`~118.5K` tok, `169→8` blks): Full OOM | Raw Splice `0/2` | **`Splice-Zoom` `8/8 (100.0%)`, `Perm 100%`, `sel_match 100%` in `475ms`**.
+     - **`128K` (`~157.8K` tok — `1.2×` past native 128K!, `225→8` blks)**: Full OOM | **`Splice-Zoom` `7/8 (87.5%)`, `Perm 100%`, `sel_match 100%` in `585ms`**.
+     - **Overall (`n=32`)**: **`90.62%` Order A / `90.62%` Order B, `100.0%` Perm Agree (`32/32`), `100.0%` bit-identical `sel_match`** (`100%` on `multi_hop_needle`, `ledger_agg_long`, `abstention_long`).
+
+6. **Stock DFlash Speculative Decoding Baselines (`7da317a8`):**
+   - Base Glimmer: `tau_full = 5.257` (`81.7 tok/s`), `tau_splice = 2.309` (`40.1 tok/s`, `1.87×`).
+   - `SpliceMem-v2 final`: `tau_full = 4.926` (`77.2 tok/s`, `93.7%` preserved), **`tau_splice = 2.676` (`45.7 tok/s`, `2.26×`, `+15.9%` over Base)** — leaving `~2.25`-tok/step headroom for **Splice-Aware DFlash** (`train_dflash_splicemem.py`).
+
+7. **Smoking-Gun Verbosity Autopsy → Wave 3 (`Splice > Full`) Launched (`0a7ad3f7`, `task-3040`):**
+   - Autopsy of locked `ho250` proved **`10 / 10` (`100%`)** of `v2_final`'s losses vs `pilot_100` on HotpotQA+MuSiQue and **`29 / 45` (`64.4%`)** of its Hotpot+MuSiQue failures (and `21 / 36` of `Base Full`'s!) were **`384`-token `to=self` budget cutoffs** — caused by Spark-816B's `v2` MuSiQue traces averaging `p50=298w / p90=858w`!
+   - Compressed all verbose verified traces (`5–20` blocks) via Nebius Spark-816B (`scripts/data/compress_concise_v3.py`, zero gold leakage, deterministic re-verification) → `2,465` zero-overlap ultra-concise SpliceMem rows (`p50=53w, p90=115w, max=145w ≈ 190 tok`) + `528` general replay + `528` 9-subject (`3,521` rows).
+   - Added `--concise-opd-scale 0.0` to `splicemem_distill.py` to remove the `Full`-OPD verbosity ceiling on HotpotQA/MuSiQue, and launched 4-GPU DDP Wave 3 (`lr=1.2e-5` gentle cosine, `150` steps, `splicemem_flex`) resuming from `v2_final` (`task-3040`).
