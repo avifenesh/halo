@@ -93,7 +93,7 @@ def register_splicemem_flex() -> None:
         out = compiled_flex(query, key, value, score_mod=None, block_mask=attention_mask, enable_gqa=True, scale=scaling)
         return out.transpose(1, 2).contiguous(), None
 
-    ALL_ATTENTION_FUNCTIONS["splicemem_flex"] = fwd
+    ALL_ATTENTION_FUNCTIONS.register("splicemem_flex", fwd)
 
 
 def build_splice_dual_masks(

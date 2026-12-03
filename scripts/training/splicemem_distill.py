@@ -193,7 +193,7 @@ def register_splicemem_flex_attention() -> None:
         )
         return out.transpose(1, 2).contiguous(), None
 
-    ALL_ATTENTION_FUNCTIONS["splicemem_flex"] = splicemem_flex_forward
+    ALL_ATTENTION_FUNCTIONS.register("splicemem_flex", splicemem_flex_forward)
 
 
 def approx_row_len(row: Dict[str, Any]) -> int:
