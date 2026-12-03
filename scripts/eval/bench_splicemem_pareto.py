@@ -2,7 +2,7 @@
 """
 Systems Pareto Benchmark for #3 SpliceMem on Muse-Glimmer-30B (RTX PRO 6000 Blackwell).
 
-Directly compares across context lengths {4096, 8192, 16384, 32768}:
+Directly compares across context lengths {4096, 8192, 16384, 32768, 65536, 98304, 131072}:
   1. Full Re-Prefill (no KV cache reuse)
   2. 52-Layer Full-KV Cache (traditional Block-Attention / TurboRAG caching all 52 layers)
   3. SpliceMem 13-Layer SWA-Dropped Global-NoPE (caching ONLY 13 global NoPE layers = 75% / 4.0x reduction)
@@ -86,7 +86,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-path", type=str, default=MODEL_ID)
     parser.add_argument("--revision", type=str, default=REV)
-    parser.add_argument("--lengths", type=str, default="4096,8192,16384,32768")
+    parser.add_argument("--lengths", type=str, default="4096,8192,16384,32768,65536,98304,131072")
     parser.add_argument("--query-len", type=int, default=64)
     parser.add_argument("--prefix-len", type=int, default=64)
     parser.add_argument("--out", type=str, required=True)
@@ -122,23 +122,30 @@ def main() -> None:
         h2d_52 = bench_h2d_ms(n_layers, n_kv, ctx_len, hd, iters=10)
         h2d_13 = bench_h2d_ms(len(global_layers), n_kv, ctx_len, hd, iters=10)
 
-        # 1. Measure Full Re-Prefill TTFT (ctx_len + query_len)
+        # 1. Measure Full Re-Prefill TTFT (ctx_len + query_len) without materializing [1, L, V] full logits
         full_ids = torch.randint(100, 10000, (1, ctx_len + args.query_len), device=device)
         full_times = []
-        for it in range(3):
-            torch.cuda.empty_cache()
-            torch.cuda.synchronize()
-            t0 = time.perf_counter()
-            out = model(input_ids=full_ids, use_cache=True)
-            _ = out.logits[:, -1, :].argmax(dim=-1)
-            torch.cuda.synchronize()
-            dt = (time.perf_counter() - t0) * 1000.0
-            if it > 0:
-                full_times.append(dt)
-            del out
+        full_oom = False
+        n_full_iters = 2 if ctx_len >= 65536 else 3
+        try:
+            for it in range(n_full_iters):
+                torch.cuda.empty_cache()
+                torch.cuda.synchronize()
+                t0 = time.perf_counter()
+                out = lm(input_ids=full_ids, use_cache=True)
+                last_h = out.last_hidden_state[:, -1:, :]
+                _ = model.lm_head(last_h).argmax(dim=-1)
+                torch.cuda.synchronize()
+                dt = (time.perf_counter() - t0) * 1000.0
+                if it > 0:
+                    full_times.append(dt)
+                del out, last_h
+        except torch.cuda.OutOfMemoryError:
+            full_oom = True
+            print(f"  [OOM] Full 52-layer prefill OOMed at ctx={ctx_len}; continuing with 13L SpliceMem!", flush=True)
         del full_ids
         torch.cuda.empty_cache()
-        full_ttft_ms = round(statistics.median(full_times), 2)
+        full_ttft_ms = round(statistics.median(full_times), 2) if (full_times and not full_oom) else None
 
         # 2. Measure SpliceMem Query-Only TTFT (13 global NoPE cached at ctx_len, 39 local SWA at prefix_len)
         splice_times = []
@@ -147,13 +154,14 @@ def main() -> None:
             cache = make_synthetic_splice_cache(lm_cfg, global_layers, args.prefix_len, ctx_len, device)
             torch.cuda.synchronize()
             t0 = time.perf_counter()
-            out = model(input_ids=q_ids, past_key_values=cache, position_ids=pos_q, use_cache=True)
-            _ = out.logits[:, -1, :].argmax(dim=-1)
+            out = lm(input_ids=q_ids, past_key_values=cache, position_ids=pos_q, use_cache=True)
+            last_h = out.last_hidden_state[:, -1:, :]
+            _ = model.lm_head(last_h).argmax(dim=-1)
             torch.cuda.synchronize()
             dt = (time.perf_counter() - t0) * 1000.0
             if it > 0:
                 splice_times.append(dt)
-            del out, cache
+            del out, last_h, cache
         torch.cuda.empty_cache()
         splice_ttft_ms = round(statistics.median(splice_times), 2)
 
@@ -161,12 +169,16 @@ def main() -> None:
         e2e_13_ms = round(splice_ttft_ms + h2d_13["h2d_ms_median"], 2)
         e2e_52_ms = round(splice_ttft_ms + h2d_52["h2d_ms_median"], 2)
 
+        gpu_speedup = round(full_ttft_ms / max(0.1, splice_ttft_ms), 2) if full_ttft_ms is not None else None
+        e2e_speedup = round(full_ttft_ms / max(0.1, e2e_13_ms), 2) if full_ttft_ms is not None else None
+
         rec = {
             "ctx_len": ctx_len,
             "query_len": args.query_len,
             "full_prefill_ttft_ms": full_ttft_ms,
+            "full_prefill_oom": full_oom,
             "splice_gpu_ttft_ms": splice_ttft_ms,
-            "splice_gpu_speedup_x": round(full_ttft_ms / max(0.1, splice_ttft_ms), 2),
+            "splice_gpu_speedup_x": gpu_speedup,
             "kv_52L_mb": h2d_52["kv_mb"],
             "kv_13L_mb": h2d_13["kv_mb"],
             "kv_reduction_x": round(h2d_52["kv_mb"] / max(0.01, h2d_13["kv_mb"]), 2),
@@ -176,13 +188,16 @@ def main() -> None:
             "h2d_13L_ms": h2d_13["h2d_ms_median"],
             "e2e_pcie_52L_ms": e2e_52_ms,
             "e2e_pcie_13L_ms": e2e_13_ms,
-            "e2e_pcie_13L_speedup_x": round(full_ttft_ms / max(0.1, e2e_13_ms), 2),
+            "e2e_pcie_13L_speedup_x": e2e_speedup,
         }
         rows.append(rec)
+        full_str = f"{full_ttft_ms:8.1f}ms" if full_ttft_ms is not None else "     OOM"
+        sp_str = f"{gpu_speedup:6.1f}x" if gpu_speedup is not None else "   OOM"
+        e2e_str = f"{e2e_speedup:6.1f}x" if e2e_speedup is not None else "   OOM"
         print(
-            f"  ctx={ctx_len:5d} | Full={full_ttft_ms:7.1f}ms | Splice(GPU)={splice_ttft_ms:5.1f}ms ({rec['splice_gpu_speedup_x']:5.1f}x) | "
-            f"KV 52L={rec['kv_52L_mb']:6.1f}MB vs 13L={rec['kv_13L_mb']:5.1f}MB (4.0x) | "
-            f"H2D 52L={rec['h2d_52L_ms']:5.1f}ms vs 13L={rec['h2d_13L_ms']:4.1f}ms | E2E(PCIe 13L)={e2e_13_ms:5.1f}ms ({rec['e2e_pcie_13L_speedup_x']:5.1f}x)",
+            f"  ctx={ctx_len:6d} | Full={full_str} | Splice(GPU)={splice_ttft_ms:5.1f}ms ({sp_str}) | "
+            f"KV 52L={rec['kv_52L_mb']:6.1f}MB vs 13L={rec['kv_13L_mb']:6.1f}MB (4.0x) | "
+            f"H2D 52L={rec['h2d_52L_ms']:5.1f}ms vs 13L={rec['h2d_13L_ms']:4.1f}ms | E2E(PCIe 13L)={e2e_13_ms:5.1f}ms ({e2e_str})",
             flush=True,
         )
 

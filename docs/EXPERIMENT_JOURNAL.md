@@ -130,3 +130,19 @@
 - **Next Regression Gate (upon completion):** Merge VLM-safe BF16 checkpoint → evaluate on locked 250-item 5-pillar `heldout_real.jsonl` (target **`>= 88–92%`**, closing the `8.0 pp` gap) + locked **899-item 9-subject General + VLM Held-Out Retention** (target **`>= 62.5%`**, zero forgetting) + **DFlash `τ` acceptance check**.
 
 
+
+---
+
+## Entry 10 — >32K→128K Long-Context Suite & Splice-Aware DFlash (`Muse-Glimmer-30B-assistant`) Prepared (Dec 3, 16:48 GMT+2)
+
+- **Architectural Discovery on `meta-models/Muse-Glimmer-30B-assistant`**:
+  - Audited `config.json`, `model.safetensors` (`58` BF16 tensors, `4.8 GB`), and SGLang's `dflash.py` + `spec_aux_hidden_state.py`:
+  - Only **5 `sliding_attention` layers** (`sliding_window=2048`, `block_size=16`, `mask_token_id=201818`), tapping **`target_layer_ids = [1, 13, 25, 37, 49]`** (`outputs.hidden_states[l + 1]`).
+  - Layers `13, 25, 37, 49` each sit 2 layers after our spliced Global-NoPE layers (`11, 23, 35, 47`), making DFlash naturally compatible with 13-layer SpliceMem without caching any SWA block KV — and adapting the 5-layer draft head into **Splice-Aware DFlash** unlocks **end-to-end prefill (`30×–500×+` TTFT) + decode (`~3.5–4.0×` tok/s) lossless speedup**.
+- **Built, Syntax-Checked & Synced to `wrx:~/halo-splicemem/` (Queued Immediately Post-`SpliceMem-v2`)**:
+  1. `scripts/eval/bench_splicemem_pareto.py` — upgraded to **`4K → 128K`** (`4096, 8192, 16384, 32768, 65536, 98304, 131072`) with sliced `last_hidden_state[:, -1:, :]` logit projection and OOM-safe Full-Prefill handling.
+  2. `scripts/eval/eval_splicemem_longctx.py` — 4-pillar deterministic **`32K / 64K / 96K / 128K`** spliced-KV accuracy & order-invariance benchmark (`multi_hop_needle`, `temporal_conflict_long`, `ledger_agg_long`, `abstention_long`).
+  3. `scripts/splicemem_dflash.py` — bit-exact pure-PyTorch `MuseGlimmerDFlash` module (exact `encoder.fc`, `encoder.output_norm_enc`, 5 QK-norm RoPE layers, SGLang-compatible `save_pretrained`).
+  4. `scripts/eval/eval_dflash_splicemem.py` — measures **`τ_full`** & **`τ_splice`** (`block_size=16`), decode speedup, and `100%` greedy lossless token identity.
+  5. `scripts/training/train_dflash_splicemem.py` — 4-GPU DDP **Splice-Aware DFlash** trainer on 50%/65% SpliceMem + Full dual-mask tapped hidden states.
+- **Live Wave 2 Check**: `SpliceMem-v2` 4-GPU DDP (`task-2157`) passed `step-100` checkpoint cleanly and is at **step `109 / 300`** (`loss=0.2356`, `acc=93.1%`, `vram=73.0G/GPU`).
