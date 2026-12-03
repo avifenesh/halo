@@ -192,6 +192,7 @@ def splice_zoom_decode(
     max_new_tokens: int,
     stop_ids: set,
     order_indices: List[int],
+    always_hop2: bool = False,
 ) -> Tuple[List[int], float, List[int], float]:
     """
     Order-free (1-hop if k2==0, or 2-hop iterative if k2>0) Splice-Zoom decode.
@@ -220,8 +221,8 @@ def splice_zoom_decode(
         cache1 = splice_blocks(prefix_cache, per_blk, global_layers, selected)
         bridge_ids, _ = greedy_decode_from_cache(model, lm, q_ids, cache1, p_len, bridge_tokens, stop_ids, True)
         del cache1
-        # If the model already finished answering on Hop-1 blocks, don't even need Hop-2!
-        if bridge_ids and bridge_ids[-1] in stop_ids:
+        # If the model already finished answering on Hop-1 blocks, early-exit unless --always-hop2
+        if (not always_hop2) and bridge_ids and bridge_ids[-1] in stop_ids:
             return bridge_ids, zoom_ms, selected, zoom_ms
 
         remaining = [bi for bi in order_indices if bi not in set(selected)]
@@ -258,6 +259,7 @@ def main() -> None:
     parser.add_argument("--k1", type=int, default=4, help="Hop-1 top-K blocks")
     parser.add_argument("--k2", type=int, default=4, help="Hop-2 iterative zoom blocks (0=single-hop)")
     parser.add_argument("--bridge-tokens", type=int, default=64)
+    parser.add_argument("--always-hop2", action="store_true", help="Always run Hop-2 scan (prevents premature exit on multi-update temporal conflicts)")
     parser.add_argument("--max-new-tokens", type=int, default=512)
     parser.add_argument("--encode-batch-size", type=int, default=8)
     parser.add_argument("--seed", type=int, default=2026)
@@ -303,14 +305,16 @@ def main() -> None:
 
                 gen_a, ttft_a, sel_a, zms_a = splice_zoom_decode(
                     model, lm, tok, prefix_cache, per_blk, q_ids, global_layers, p_len,
-                    args.k1, args.k2, args.bridge_tokens, args.max_new_tokens, stop_ids, order_a
+                    args.k1, args.k2, args.bridge_tokens, args.max_new_tokens, stop_ids, order_a,
+                    always_hop2=args.always_hop2,
                 )
                 raw_a = tok.decode(gen_a, skip_special_tokens=False)
                 ok_a, pred_a = verify_long(item, raw_a)
 
                 gen_b, ttft_b, sel_b, zms_b = splice_zoom_decode(
                     model, lm, tok, prefix_cache, per_blk, q_ids, global_layers, p_len,
-                    args.k1, args.k2, args.bridge_tokens, args.max_new_tokens, stop_ids, order_b
+                    args.k1, args.k2, args.bridge_tokens, args.max_new_tokens, stop_ids, order_b,
+                    always_hop2=args.always_hop2,
                 )
                 raw_b = tok.decode(gen_b, skip_special_tokens=False)
                 ok_b, pred_b = verify_long(item, raw_b)
