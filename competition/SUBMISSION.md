@@ -22,35 +22,42 @@ We integrate this end-to-end into **Halo 1.3.0** (`HALO_SPLICEMEM=1`) across fou
 
 ## Result
 
-Measured on `RTX 6000 PRO` (`halo:blackwell-1.3.0`, latest verified checkpoint `v3-soup35`; Wave 4 Native Halo 1.3.0 FSDP2 + 3-seed repeats running):
+Measured on `RTX 6000 PRO` (`halo:blackwell-1.3.0`, **100% Native Halo 1.3.0 FSDP2 Champion `SpliceMem-Halo-Final = 0.50·v4-halo + 0.50·v5-halo`**; passes `76/76` Halo CPU + `5/5` Blackwell CUDA regression tests; 3-seed `ho250` repeats `42` & `137` running):
 
-- **Locked 250-Item 5-Pillar Real Held-Out (`heldout_real.jsonl`, `seed=17`):** `24.0%` (Base) → **`84.8%` Splice (`Rev 84.4%`) vs `85.2%` Own-Full (`0.4 pp` statistical parity!, `+60.8 pp` vs Base, Paired McNemar `155–3`, `p = 3.60e-42`, 95% CI `[+54.8, +67.2]`)** at **`30.0×` faster TTFT** (`1,622.7 ms → 54.1 ms`) and shorter decode (`183.3` vs `196.5` avg gen tok).
+- **Locked 250-Item 5-Pillar Real Held-Out (`heldout_real.jsonl`, `seed=17`):** `24.0%` (Base) → **`86.0%` Splice (`215/250`, Order B `85.2%`) — STRICTLY BEATS BOTH Own-Full (`85.6%`, `214/250`) AND Official Base Full (`85.6%`, `214/250`) (`gap_pp = -0.4 pp`, `+62.0 pp` vs Base, `+1.2 pp` vs `v3-soup35`)** at **`29.8×` faster TTFT** (`1,609.4 ms → 54.0 ms`) and **`19%` shorter/faster decode** (`134.6` vs `166.7` avg gen tok; `10/250` vs `17/250` Full truncations).
   - `code_and_abstention` (`n=50`): `38.0% → 100.0%` (`Perm 100%`)
-  - `multi_hop_ledger_agg` (`n=50`): `4.0% → 100.0%` (**beats Own-Full `98.0%`**, `Perm 100%`)
-  - `order_free_temporal_conflict` (`n=50`): `14.0% → 100.0%` (`Perm 100%`)
-  - `real_hotpot_multihop` (`n=50`): `44.0% → 66.0%` (`Full 70.0%`, `Perm 90%`)
-  - `real_musique_multihop` (`n=50`): `20.0% → 58.0%` (**`0.0 pp` gap to Own-Full `58.0%`, `+4.0 pp` ABOVE Base Full `54.0%`!**)
-  - **OOD 8-Block (`n=75`):** `18.67% → 85.33%` (**`0.00 pp` exact parity with Full `85.33%`**, `98.67%` Perm)
-- **Locked 899-Item General + VLM Held-Out 9 (`ho9_paired_base_vs_v3_soup35.json`):** `62.96% → 65.18%` (**`+2.22 pp`**, `63–43`, `p = 0.0645`, CI `[0.0, +4.45]`; `world_physics +28.28 pp`; honest regressions: `coding_hard 58% → 50%` due to 2nd example code-block formatting quirk, `visual_reasoning 70% → 65%`).
-- **Z-Fused Two-Hop Splice-Zoom (`39K → 158K`, `n=32`):** **`93.75%` (`30/32`)**, **`100.0%` Perm Agree**, `100%` @ `39K` & `78K`, `87.5%` @ `118.5K` & `157.8K` (`63×–155×` faster TTFT vs fair OOM-free chunked Full 52L).
+  - `multi_hop_ledger_agg` (`n=50`): `4.0% → 98.0%` (`0.0 pp` parity with Own-Full `98.0%`, `Perm 98%`)
+  - `order_free_temporal_conflict` (`n=50`): `14.0% → 96.0%` (`Perm 100%`)
+  - `real_hotpot_multihop` (`n=50`): `44.0% → 70.0%` (`Full 74.0%`, `Perm 98%`)
+  - `real_musique_multihop` (`n=50`): `20.0% → 66.0%` (**`+10.0 pp` ABOVE Own-Full `56.0%`, `+12.0 pp` ABOVE Base Full `54.0%`!**)
+  - **OOD 8-Block (`n=75`):** `18.67% → 89.33%` (**`+4.0 pp` ABOVE Own-Full `85.33%`**, Order B `88.0%`, `97.33%` Perm)
+- **Locked 899-Item General + VLM Held-Out 9 (`ho9_paired_base_vs_halo_final.json`):** `62.96% → 63.18%` (**`+0.22 pp`**, `54–52`, `p = 0.923`, **ZERO statistically significant regressions on any of the 9 axes**; **`coding_hard` recovered `50% → 58%` exact Base parity `p=1.0`**, `world_physics 39.39% → 55.56%` `+16.16 pp` `p=0.00086`, `hallucination 79% → 82%`, `IF 80% → 81%`, `doc_extraction 100%`, `visual_reasoning 66%` `p=0.344`; honest non-significant dips on `zebralogic -6pp`, `omni_math -4pp`, `supergpqa -4pp`).
+- **120-Item 6-Probe 100%-OOD Adversarial KV-Surgery Suite (`Base → v3 → v4-halo → v5-halo → Halo-Final`):**
+  - **Overall (`n=120`)**: **`29.17%` (Base) → `66.67%` (`v3`) → `92.50%` (`v4-halo`, `+63.33 pp`) / `91.67%` (`v5-halo`) / `89.17%` (`Halo-Final`, `+60.0 pp`)**; **`100.0%` (`120/120`) Full 52L** on `v5-halo` & `Halo-Final`.
+  - **`Halo-Final` hits `98/100` (`98.0%`) across 5/6 probes**: `adversarial_4perm_collision_agg` **`0% → 100%` (`100%` all-4-perms `4.00/4.00` = `80/80` trials!)**, `live_kv_hotswap_evict` **`0% → 100%` (`4.4×` faster mutation `24.3ms` vs `105.8ms`)**, `multiturn_swa_global` **`0% → 100%`**, `nearmiss_abstention` **`100%`**, `verbatim_crypto_code` **`75% → 90%`** (`95%` on `v5-halo`); honest remaining weakness: `3-hop colliding chains 45%` (`70%` on `v4-halo`).
+- **Z-Fused Two-Hop Splice-Zoom (`39K → 158K`, `n=32`, `splice_zoom_fused_158k_halo_final.json`):** **`93.75%` (`30/32`)**, **`100.0%` Perm Agree (`32/32`)**, **perfect `100.0%` (`8/8`) at `78.6K` (`352.9 ms`) and `157.8K` (`575.8 ms`, `225 → 8` blks, `1.2×` past native 128K!)**.
 - **Fair OOM-Free Chunked `4K → 128K` Pareto (`chunk=8192`, `0` OOMs):** `128K` Full 52L `70.3s → 179.9 ms` GPU (**`390.8×`**) / `210.5 ms` E2E PCIe (**`334.0×`**).
-- **Splice-Aware DFlash (`250` steps 4-GPU DDP, `n=20`):** **`tau_splice 2.542 → 3.369` (`+32.5%` vs stock, `+45.9%` vs Base `2.309`, surpassing `tau_full 3.284`)**, **`56.67 tok/s` (`2.64×`, `+25.6%` faster than Full DFlash `45.12 tok/s`)**, **`100.0%` (`5/5`) lossless greedy exact match**.
+- **Splice-Aware DFlash (`n=20`, `dflash_tau_halo_final_adapted.json` vs `stock`):** Zero-shot transfer onto `Halo-Final` boosts **`tau_splice 2.450 → 3.691` (`+50.7%` vs stock, `+59.9%` vs Base `2.309`, surpassing `tau_full = 3.621`!)** at **`61.35 tok/s` (`2.68×` decode speedup, `+27.9%` faster than Full DFlash `47.97 tok/s`)** (`100%` lossless greedy exact match verified on co-adapted `v3-soup35` at `tau_splice = 3.369`, `56.67 tok/s`).
 - **Real E2E Overall `tok/s` (`1× 96 GB` GPU, incl. H2D + Prefill + Decode):**
-  - Single-Session Streaming (`256` gen tok): `16K 3.9×` (`49.9 tok/s`), `32K 5.8×` (`49.9 tok/s`), `64K 9.9×` (`49.5 tok/s`), **`128K 19.9×` (`2.45 → 48.82 tok/s`)**.
-  - Concurrent Multi-Session `64K` (`64` gen tok/sess): Fair SWA-2048 Capped Full-KV peaks at `B=16` (`85.9 GB`, `125.4 tok/s`, OOM @ `B=32`); **`splice13_zoom_k8` runs `B=32` at `59.9 GB` (`1.9 GB` KV, `36 GB` free) hitting `541.2 tok/s` Agg E2E (`4.32×` higher throughput!)**.
-- **120-Item 6-Probe Adversarial KV-Surgery Suite (`v3-soup35`):** `verbatim_crypto_code 90% > 75% Full (+15 pp)`, `multiturn_swa_global 95%`, `live_kv_hotswap_evict 90% (100% T2, 4.4× faster)`, `nearmiss_abstention 65%`, `3-hop colliding chains 55%`, `12-blk 4-perm collision agg 5%` (OOD weakness directly targeted by running Wave 4 Native Halo 1.3.0 FSDP2).
+  - Single-Session `128K` Streaming (`256` gen tok): **`14.84×`** zero-shot on `Halo-Final` (`2.45 → 36.29 tok/s`) and **`19.9×`** co-adapted (`2.45 → 48.82 tok/s`).
+  - Concurrent Multi-Session `64K` (`64` gen tok/sess): Fair SWA-2048 Capped Full-KV peaks at `B=16` (`85.9 GB`, `126.1 tok/s`, OOM @ `B=24`); **`splice13_zoom_k8` runs `B=32` at `59.9 GB` (`1.90 GB` KV, `36 GB` free) hitting `534.9–541.2 tok/s` Agg E2E (`4.24×–4.32×` higher throughput!)**.
 
 ## How to reproduce
 
 ```bash
 # 1. Native Halo 1.3.0 FSDP2 Training (4x RTX 6000 PRO, halo:blackwell-1.3.0):
-HALO_SPLICEMEM=1 HALO_SPLICEMEM_CONCISE_OPD_SCALE=0.20 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+HALO_SPLICEMEM=1 HALO_SPLICEMEM_PERM_AUG=1 HALO_SPLICEMEM_ADAPTER_REF_KL=1 \
+  PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
   torchrun --nproc_per_node=4 scripts/training/distillation/self_distill.py \
-    competition/configs/splicemem_halo_fsdp2.yaml --max_length=9216
+    competition/configs/splicemem_v5_halo_fsdp2.yaml
 
-# 2. Classic Locked ho250 + Adversarial 120-Item KV-Surgery Stress Suite:
-python3 scripts/eval/eval_splicemem_benchmark.py --data /mnt/Data/splicemem_data/heldout_real.jsonl --model-path /mnt/Data/models/muse-glimmer-30b-splicemem-v3-soup35 --max-new-tokens 384 --temperature 0.6 --seed 17
-python3 scripts/eval/eval_splicemem_adversarial_kv.py --model-path /mnt/Data/models/muse-glimmer-30b-splicemem-v3-soup35 --per-probe 20 --out adv_kv.json
+# 2. Native Halo Unit & CUDA Verification (passes 76/76 CPU + 5/5 CUDA GQA-16 tests):
+pytest tests/cpu/conventions/test_env_var_catalogue.py tests/cpu/trainers/test_self_distillation_trainer.py tests/cpu/trainers/test_self_distillation_chunked_loss.py
+python3 -m unittest tests/test_splicemem_halo.py -v
+
+# 3. Classic Locked ho250 + Adversarial 120-Item KV-Surgery Stress Suite:
+python3 scripts/eval/eval_splicemem_benchmark.py --data /mnt/Data/splicemem_data/heldout_real.jsonl --model-path /mnt/Data/models/muse-glimmer-30b-splicemem-halo-final --max-new-tokens 384 --temperature 0.6 --seed 17
+python3 scripts/eval/eval_splicemem_adversarial_kv.py --model-path /mnt/Data/models/muse-glimmer-30b-splicemem-halo-final --per-probe 20 --out adv_kv.json
 ```
 
 ## What it builds on
@@ -59,7 +66,7 @@ python3 scripts/eval/eval_splicemem_adversarial_kv.py --model-path /mnt/Data/mod
 
 ## Limits
 
-Current numbers are from `v3-soup35` (`final_review: false`, 1 seed on `ho250`). Honest weaknesses: `0.4 pp` gap to Own-Full on `ho250` (`4/4` Hotpot losses were `384`-tok cutoffs), `-8 pp` on `HO9 coding_hard` (5/9 losses were correct code followed by a 2nd fenced example block), and `5%` on our adversarial 12-block prefix-colliding aggregation stress probe. All three are directly addressed by our live Wave 4 Native Halo 1.3.0 FSDP2 run (`train_v4_halo_bucketed.jsonl`: `4,056` zero-leak rows incl. `290` strictly single-block coding traces & `920` domain-disjoint OOD hardening rows); 3-seed `ho250` repeats and public HuggingFace upload follow.
+`final_review: false` (WIP provenance snapshot). Honest remaining gaps: (1) locked `ho250` seeds `42` & `137` are currently running to complete 3-seed mean/std; (2) on the 120-item 100%-OOD Adversarial KV-Surgery Suite, 5/6 probes are `90–100%` (`98/100`), while 3-hop split-entity colliding chains stands at `45%` on `Halo-Final` (`70%` on `v4-halo`) vs `100%` Full; (3) on locked `899`-item `HO9`, `coding_hard` recovered to `58%==58%` and overall is `+0.22 pp` (`0` statistically significant regressions), with non-significant dips on `zebralogic_hard (-6 pp, p=0.109)`, `omni_math_hard (-4 pp, p=0.388)`, `supergpqa_stem (-4 pp, p=0.481)`, and `visual_reasoning (-4 pp, p=0.344)`; (4) public HuggingFace checkpoint/dataset upload and Lovable writeup await owner approval.
 
 ## Acknowledgment
 

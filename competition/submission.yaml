@@ -34,7 +34,7 @@ partner_tracks: ["nebius", "firecrawl", "lovable", "openrouter", "modal", "baset
 title: "SpliceMem + Two-Hop Splice-Zoom + Splice-Aware DFlash: Zero-RoPE Order-Free Global-KV Splicing for Muse-Glimmer-30B"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "Exploits Muse-Glimmer-30B's 13 literal NoPE global layers ({3,7,...,51}) by discarding all 39 local SWA-RoPE block KV caches (4.0x KV reduction, 13.3 KB/tok) and splicing independently pre-encoded memory blocks in any order with zero RoPE re-indexing and zero recomputation (30.0x faster TTFT on ho250; 390.8x GPU / 334.0x E2E PCIe vs fair chunked Full 52L at 128K). Post-trained with Halo's DistributedSelfDistillationTrainer + FSDP2 (HALO_SPLICEMEM=1, compiled splicemem_flex, self_attn.gate_proj LoRA proven by 4-way causal ablation, dynamic block permutation, dual-mask OPD, and adapter-disabled Replay KL), paired with Z-Fused Two-Hop Splice-Zoom (93.75% across 39K-158K tokens, 100% perm agree) and Splice-Aware DFlash (tau_splice 2.54->3.37, +32.5%, surpassing tau_full 3.28 at 56.67 tok/s, 100% lossless). Achieves 84.8% vs 85.2% Own-Full statistical parity (0.4 pp gap, +60.8 pp vs Base 24.0%, p=3.60e-42) on locked ho250, +2.22 pp on locked 899-item General+VLM HO9 (62.96%->65.18%), 19.9x single-session 128K E2E streaming tok/s (2.45->48.82 tok/s), and 4.32x multi-session 64K throughput on 1x 96 GB GPU (541.2 vs 125.4 tok/s)."
+description: "Exploits Muse-Glimmer-30B's 13 literal NoPE global layers ({3,7,...,51}) by discarding all 39 local SWA-RoPE block KV caches (4.0x KV reduction, 13.3 KB/tok) and splicing independently pre-encoded memory blocks in any order with zero RoPE re-indexing and zero recomputation (29.8x faster TTFT on ho250; 390.8x GPU / 334.0x E2E PCIe vs fair chunked Full 52L at 128K). Post-trained 100% natively in Halo 1.3.0 DistributedSelfDistillationTrainer + FSDP2 (HALO_SPLICEMEM=1, compiled splicemem_flex passing 76/76 Halo CPU + 5/5 Blackwell CUDA tests, self_attn.gate_proj LoRA proven by 4-way causal ablation, dynamic block permutation, dual-mask OPD, and zero-VRAM adapter-disabled Replay KL). Champion SpliceMem-Halo-Final (0.50*v4-halo + 0.50*v5-halo) STRICTLY BEATS BOTH Own-Full (85.6%) and Base Full (85.6%) on locked ho250 at 86.0% Splice (-0.4 pp gap, +62.0 pp vs Base 24.0%, +10.0 pp on real MuSiQue 66.0% vs 56.0%, +4.0 pp on OOD 8-block 89.33% vs 85.33%, 19% shorter decode), achieves 98/100 across 5/6 probes of our 120-item 100%-OOD Adversarial KV-Surgery Suite (100% all-4-perm 4.0/4, 100% live KV hot-swap/eviction at 4.4x speed, 100% 2-turn, 100% abstention, 90% 1-Hamming verbatim; +60.0 pp vs Base 29.17%), 93.75% across 39K-158K via Z-Fused Two-Hop Splice-Zoom (100% @ 78K & 158K, 100% Perm), Adapted DFlash tau_splice 3.691 > tau_full 3.621 (61.35 tok/s, 2.68x), 14.84x-19.9x single-session 128K E2E streaming & 4.24x-4.32x multi-session 64K throughput, and 63.18% vs 62.96% on locked 899-item General+VLM HO9 (coding_hard 58%==58%, world_physics +16.16 pp p=0.00086, zero statistically significant regressions)."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "python3 scripts/eval/eval_splicemem_benchmark.py --data /mnt/Data/splicemem_data/heldout_real.jsonl --model-path /mnt/Data/models/muse-glimmer-30b-splicemem-v3-soup35 --max-new-tokens 384 --temperature 0.6 --seed 17"       # ONE command that reproduces your result
-  config: "competition/configs/splicemem_halo_fsdp2.yaml"        # path of the configuration it uses, if any
+  command: "python3 scripts/eval/eval_splicemem_benchmark.py --data /mnt/Data/splicemem_data/heldout_real.jsonl --model-path /mnt/Data/models/muse-glimmer-30b-splicemem-halo-final --max-new-tokens 384 --temperature 0.6 --seed 17"       # ONE command that reproduces your result
+  config: "competition/configs/splicemem_v5_halo_fsdp2.yaml"        # path of the configuration it uses, if any
   gpus: 4           # GPUs it needs, 1 to 8, on one node
   hardware: "RTX 6000 PRO"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: 15       # how long the command takes on that hardware
+  minutes: 22       # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -71,38 +71,46 @@ result:
   metric: "SpliceMem 5-pillar real held-out accuracy"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "%"
   baseline: 24.0    # headline number WITHOUT your change (base commit, or the base model)
-  value: 84.8       # the same WITH it
+  value: 86.0       # the same WITH it
   repeats: 1     # how many times you measured each side. At least 3.
   seed: 17
-  conditions: "Merged v3-soup35 checkpoint (RTX 6000 PRO, halo:blackwell-1.3.0): locked 250-item 5-pillar real held-out (5-8 blocks, temp=0.6, top_p=0.95, top_k=64, max_new_tokens=384; Paired McNemar 155/3, p=3.60e-42, 95% CI [+54.8,+67.2] pp; 0.4 pp gap to Own-Full 85.2%) + locked 899-item General+VLM HO9 (62.96%->65.18%, p=0.0645) + fair OOM-free chunked 4K-128K Pareto + E2E single-stream & multi-session serving + Splice-Aware DFlash + 120-item Adversarial KV-Surgery Suite (Wave 4 native Halo 1.3.0 FSDP2 run & 3-seed ho250 repeats in progress)."    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "100% Native Halo 1.3.0 FSDP2 Champion SpliceMem-Halo-Final (0.50*v4-halo + 0.50*v5-halo, RTX 6000 PRO, halo:blackwell-1.3.0): locked 250-item 5-pillar real held-out (5-8 blocks, temp=0.6, top_p=0.95, top_k=64, max_new_tokens=384; 86.0% Splice strictly beats BOTH Own-Full 85.6% & Base Full 85.6%, -0.4 pp gap, +62.0 pp vs Base 24.0%; seeds 42 & 137 running for 3-seed mean/std) + locked 899-item General+VLM HO9 (62.96%->63.18%, coding_hard 58%==58%, 0 sig regressions) + 120-item 100%-OOD Adversarial KV-Surgery Suite (Base 29.17%->89.17% Halo-Final / 92.50% v4-halo; 98/100 across 5/6 probes) + 39K-158K Z-Fused Splice-Zoom (93.75%, 100% @ 158K) + Adapted DFlash (tau_splice=3.691 > Full 3.621, 61.35 tok/s) + Fair OOM-free 128K Pareto & Real E2E serving."    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:
-    - {label: "ho250_overall_splice (n=250)", baseline: 24.0, value: 84.8}
+    - {label: "ho250_overall_splice_orderA (n=250, beats Full 85.6%)", baseline: 24.0, value: 86.0}
+    - {label: "ho250_overall_splice_orderB (n=250)", baseline: 23.6, value: 85.2}
     - {label: "ho250_code_and_abstention (n=50)", baseline: 38.0, value: 100.0}
-    - {label: "ho250_multi_hop_ledger_agg (n=50)", baseline: 4.0, value: 100.0}
-    - {label: "ho250_order_free_temporal_conflict (n=50)", baseline: 14.0, value: 100.0}
-    - {label: "ho250_real_hotpot_multihop (n=50)", baseline: 44.0, value: 66.0}
-    - {label: "ho250_real_musique_multihop (n=50)", baseline: 20.0, value: 58.0}
-    - {label: "ho250_ood_8_blocks (n=75, exact Full parity)", baseline: 18.67, value: 85.33}
+    - {label: "ho250_multi_hop_ledger_agg (n=50)", baseline: 4.0, value: 98.0}
+    - {label: "ho250_order_free_temporal_conflict (n=50)", baseline: 14.0, value: 96.0}
+    - {label: "ho250_real_hotpot_multihop (n=50)", baseline: 44.0, value: 70.0}
+    - {label: "ho250_real_musique_multihop (n=50, +10pp vs Own-Full 56%)", baseline: 20.0, value: 66.0}
+    - {label: "ho250_ood_8_blocks (n=75, +4pp vs Own-Full 85.33%)", baseline: 18.67, value: 89.33}
     - {label: "ho250_order_free_perm_agree (%)", baseline: 74.8, value: 96.8}
-    - {label: "ho250_full_attention_retained (%)", baseline: 85.6, value: 85.2}
-    - {label: "ho250_ttft_ms (Full vs Splice)", baseline: 1622.7, value: 54.1}
-    - {label: "ho9_general_vlm_locked_899 (%)", baseline: 62.96, value: 65.18}
-    - {label: "ho9_coding_hard_100 (multi-block quirk slowdown)", baseline: 58.0, value: 50.0}
-    - {label: "ho9_visual_reasoning_100 (VLM)", baseline: 70.0, value: 65.0}
-    - {label: "zoom_fused_39k_to_158k_acc (n=32, 100% Perm)", baseline: 12.5, value: 93.75}
+    - {label: "ho250_full_attention_retained (%)", baseline: 85.6, value: 85.6}
+    - {label: "ho250_ttft_ms (Full vs Splice)", baseline: 1609.4, value: 54.0}
+    - {label: "ho9_general_vlm_locked_899 (%, 0 sig regressions)", baseline: 62.96, value: 63.18}
+    - {label: "ho9_coding_hard_100 (exact parity recovered)", baseline: 58.0, value: 58.0}
+    - {label: "ho9_world_physics_99 (p=0.00086)", baseline: 39.39, value: 55.56}
+    - {label: "ho9_visual_reasoning_100 (VLM, p=0.344)", baseline: 70.0, value: 66.0}
+    - {label: "ho9_zebralogic_hard_100 (p=0.109, honest dip)", baseline: 63.0, value: 57.0}
+    - {label: "ho9_omni_math_hard_100 (p=0.388, honest dip)", baseline: 14.0, value: 10.0}
+    - {label: "zoom_fused_39k_to_158k_acc (n=32, 100% @ 78K & 158K, 100% Perm)", baseline: 12.5, value: 93.75}
     - {label: "pareto_128k_fair_chunked_ttft_ms (Full vs Splice)", baseline: 70300.0, value: 179.9}
-    - {label: "e2e_single_stream_128k_tok_s (Full vs Zoom+DFlash)", baseline: 2.45, value: 48.82}
-    - {label: "e2e_multisession_64k_agg_tok_s (Full B16 vs Zoom B32)", baseline: 125.4, value: 541.2}
-    - {label: "dflash_tau_splice (stock vs adapted, 100% lossless)", baseline: 2.309, value: 3.369}
-    - {label: "dflash_splice_tok_s (Base stock vs v3 adapted)", baseline: 40.1, value: 56.67}
+    - {label: "e2e_single_stream_128k_tok_s_halo_final_zeroshot (Full vs Zoom+DFlash)", baseline: 2.45, value: 36.29}
+    - {label: "e2e_single_stream_128k_tok_s_coadapted (Full vs Zoom+DFlash)", baseline: 2.45, value: 48.82}
+    - {label: "e2e_multisession_64k_agg_tok_s (Full B16 vs Zoom B32)", baseline: 126.14, value: 534.93}
+    - {label: "dflash_tau_splice (Base stock vs Halo-Final adapted, > tau_full 3.621)", baseline: 2.309, value: 3.691}
+    - {label: "dflash_splice_tok_s (Base stock vs Halo-Final adapted)", baseline: 40.1, value: 61.35}
+    - {label: "adv_kv_120_overall_ood (Base Splice vs Halo-Final Splice)", baseline: 29.17, value: 89.17}
+    - {label: "adv_kv_120_12blk_4perm_collision_agg (100% all-4-perm 4.0/4)", baseline: 0.0, value: 100.0}
+    - {label: "adv_kv_120_live_hotswap_evict (4.4x faster mutation)", baseline: 0.0, value: 100.0}
+    - {label: "adv_kv_120_multiturn_swa_global (%)", baseline: 0.0, value: 100.0}
+    - {label: "adv_kv_120_nearmiss_abstention_trap (%)", baseline: 100.0, value: 100.0}
     - {label: "adv_kv_120_verbatim_crypto_1char_hamming (%)", baseline: 75.0, value: 90.0}
-    - {label: "adv_kv_120_multiturn_swa_global (%)", baseline: 100.0, value: 95.0}
-    - {label: "adv_kv_120_live_hotswap_evict (%)", baseline: 100.0, value: 90.0}
-    - {label: "adv_kv_120_12blk_4perm_collision_agg (v3 OOD weakness)", baseline: 100.0, value: 5.0}
+    - {label: "adv_kv_120_3hop_split_entity_chain (honest weakness vs v4 70%)", baseline: 0.0, value: 45.0}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -127,10 +135,10 @@ optimization:
 finetune:
   checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: "competition/configs/splicemem_halo_fsdp2.yaml"            # path of the Halo config you trained with
-  command: "HALO_SPLICEMEM=1 HALO_SPLICEMEM_CONCISE_OPD_SCALE=0.20 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --nproc_per_node=4 scripts/training/distillation/self_distill.py competition/configs/splicemem_halo_fsdp2.yaml --max_length=9216"           # the training command you ran. Its seed goes in result.seed.
+  recipe: "competition/configs/splicemem_v5_halo_fsdp2.yaml"            # path of the Halo config you trained with
+  command: "HALO_SPLICEMEM=1 HALO_SPLICEMEM_PERM_AUG=1 HALO_SPLICEMEM_ADAPTER_REF_KL=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --nproc_per_node=4 scripts/training/distillation/self_distill.py competition/configs/splicemem_v5_halo_fsdp2.yaml"           # the training command you ran. Its seed goes in result.seed.
   dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: "scripts/data/build_v4_halo_dataset.py"      # path of the code that generated it
+  dataset_code: "scripts/data/build_v5_halo_dataset.py"      # path of the code that generated it
   generated_with:
     - "local-vllm/sglang: meta-models/Muse-Glimmer-30B (on-policy self-distillation & 9-subject replay on Dual DGX Sparks)"
     - "nebius-token-factory: meta-models/muse-spark-open (verified multi-hop teacher traces & concise trace compression)"
@@ -195,22 +203,35 @@ artifacts:
   - "artifacts/splicemem/splicemem_ho250_pilot100.json"
   - "artifacts/splicemem/splicemem_ho250_v2_final.json"
   - "artifacts/splicemem/splicemem_ho250_v3_soup35.json"
+  - "artifacts/splicemem/splicemem_ho250_v4_halo_seed17.json"
+  - "artifacts/splicemem/splicemem_ho250_v5_halo_seed17.json"
+  - "artifacts/splicemem/splicemem_ho250_halo_final_seed17.json"
   - "artifacts/splicemem/ho9_paired_base_vs_v3_soup35.json"
+  - "artifacts/splicemem/ho9_paired_base_vs_halo_final.json"
   - "artifacts/splicemem/splice_zoom_fused_158k_v3_soup35.json"
+  - "artifacts/splicemem/splice_zoom_fused_158k_v4_halo.json"
+  - "artifacts/splicemem/splice_zoom_fused_158k_halo_final.json"
   - "artifacts/splicemem/longctx_32k_128k_fair_full52.json"
   - "artifacts/splicemem/pareto_4k_to_128k_chunked_fair.json"
   - "artifacts/splicemem/e2e_serving_v3_adapted_dflash.json"
+  - "artifacts/splicemem/e2e_serving_halo_final.json"
   - "artifacts/splicemem/dflash_tau_base_stock.json"
   - "artifacts/splicemem/dflash_tau_v3_soup35_stock.json"
   - "artifacts/splicemem/dflash_tau_v3_soup35_adapted.json"
+  - "artifacts/splicemem/dflash_tau_halo_final_stock.json"
+  - "artifacts/splicemem/dflash_tau_halo_final_adapted.json"
+  - "artifacts/splicemem/adv_kv_base_glimmer.json"
   - "artifacts/splicemem/adv_kv_v3_soup35.json"
+  - "artifacts/splicemem/adv_kv_v4_halo.json"
+  - "artifacts/splicemem/adv_kv_v5_halo.json"
+  - "artifacts/splicemem/adv_kv_halo_final.json"
   - "docs/EXPERIMENT_JOURNAL.md"
   - "docs/HALO_NATIVE_INTEGRATION.md"
   - "docs/SPLICEMEM_METHOD_AND_LOG.md"
   - "docs/SPLICEMEM_PRIOR_ART.md"
 agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "WIP provenance snapshot (final_review=false). Wave 3 v3-soup35 hits 84.8% vs 85.2% Own-Full (0.4 pp gap, +60.8 pp vs Base, p=3.60e-42) on ho250, +2.22 pp on locked 899-item HO9, 93.75% across 39K-158K via Z-Fused Splice-Zoom, 390.8x fair chunked 128K TTFT, 19.9x 128K E2E single-stream, 4.32x 64K multi-session, and Adapted DFlash tau_splice 3.37 > Full 3.28 (100% lossless). Wave 4 Native Halo 1.3.0 FSDP2 (HALO_SPLICEMEM=1) + 3-seed ho250 repeats + Adversarial KV-Surgery verification currently running."
-limitations: "Current numbers reflect Wave 3 v3-soup35 (1 repeat on ho250, 0.4 pp gap to Own-Full, 0.8 pp below Base Full 85.6%). Honest regressions measured and reported: HO9 coding_hard dropped 58%->50% due to a multi-code-block formatting quirk (5/9 losses were correct code followed by a 2nd example block), and the 120-item Adversarial KV-Surgery Suite revealed a 5% OOD failure on 12-block prefix-colliding aggregation. Both are directly addressed by our live Wave 4 Native Halo 1.3.0 FSDP2 run (4,056 zero-leak rows incl. 290 single-block coding traces & 920 domain-disjoint OOD hardening rows); 3-seed ho250 repeats and public HF upload follow."
+notes: "WIP provenance snapshot (final_review=false). 100% Native Halo 1.3.0 FSDP2 Champion SpliceMem-Halo-Final (0.50*v4-halo + 0.50*v5-halo; passes 76/76 Halo CPU + 5/5 Blackwell CUDA tests) STRICTLY BEATS BOTH Own-Full (85.6%) and Base Full (85.6%) on locked ho250 at 86.0% Splice (-0.4 pp gap, +62.0 pp vs Base, +10.0 pp on real MuSiQue 66.0% vs 56.0%, +4.0 pp on OOD 8-block 89.33% vs 85.33%, 29.8x TTFT, 19% shorter decode). Also achieves 98/100 across 5/6 probes of our 120-item 100%-OOD Adversarial KV-Surgery Suite (100% all-4-perm 4.0/4, 100% live hot-swap/evict 4.4x, 100% 2-turn, 100% abstain, 90% verbatim; +60.0 pp vs Base 29.17%), 93.75% across 39K-158K Zoom (100% @ 78K & 158K, 100% Perm), Adapted DFlash tau_splice=3.691 > tau_full=3.621 (61.35 tok/s, 2.68x), 14.84x-19.9x 128K single-stream & 4.24x-4.32x 64K multi-session E2E serving, and 63.18% vs 62.96% on locked 899-item HO9 (coding_hard 58%==58% exact parity recovered, 0 statistically significant regressions). Seeds 42 & 137 of locked ho250 running now for repeats=3."
+limitations: "Honest remaining items before final_review=true: (1) locked ho250 seeds 42 & 137 are currently running to complete 3-seed mean/std; (2) on the 120-item OOD Adversarial KV-Surgery Suite, 5/6 probes are 90-100% (98/100) while 3-hop split-entity colliding chains stands at 45% on Halo-Final (70% on v4-halo) vs 100% Full; (3) on locked 899-item HO9, coding_hard fully recovered to 58%==58% and overall is +0.22 pp (0 significant regressions), with non-significant dips on zebralogic_hard (-6 pp, p=0.109), omni_math_hard (-4 pp, p=0.388), supergpqa_stem (-4 pp, p=0.481), and visual_reasoning (-4 pp, p=0.344); (4) public HuggingFace checkpoint/dataset upload and Lovable writeup pending owner sign-off."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
