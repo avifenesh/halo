@@ -251,6 +251,18 @@ class DistributedSelfDistillationTrainer(
         if confidence_weights is not None:
             confidence_weights = split_rows_head(confidence_weights, real)
 
+        opd_mult = float(splicemem_opd_scale.mean().item()) if splicemem_opd_scale is not None else 1.0
+        ref_mult = float(splicemem_ref_scale.mean().item()) if splicemem_ref_scale is not None else 1.0
+        if splicemem_meta is not None:
+            flags = torch.tensor([opd_mult, ref_mult], device=model_inputs["input_ids"].device, dtype=torch.float32)
+            if torch.distributed.is_available() and torch.distributed.is_initialized():
+                torch.distributed.all_reduce(flags, op=torch.distributed.ReduceOp.MAX)
+            self._splicemem_run_opd = bool(flags[0].item() > 0.0)
+            self._splicemem_run_ref = bool(flags[1].item() > 0.0)
+        else:
+            self._splicemem_run_opd = True
+            self._splicemem_run_ref = True
+
         reuse = self._install_vision_reuse(model)
         self._vision_cache = None
         if self.use_chunked_distillation_loss:
@@ -267,12 +279,10 @@ class DistributedSelfDistillationTrainer(
         metrics = {"sft_loss": sft_loss.detach()}
         if opd_loss is not None:
             beta = self._opd_beta()
-            opd_mult = float(splicemem_opd_scale.mean().item()) if splicemem_opd_scale is not None else 1.0
             eff_beta = beta * opd_mult
             loss = loss + eff_beta * opd_loss
             metrics.update(self._opd_metrics(opd_loss, eff_beta))
         if ref_loss is not None:
-            ref_mult = float(splicemem_ref_scale.mean().item()) if splicemem_ref_scale is not None else 1.0
             loss = loss + (self.reference_kl_coef * ref_mult) * ref_loss
             metrics["reference_kl"] = ref_loss.detach()
 
@@ -338,8 +348,10 @@ class DistributedSelfDistillationTrainer(
         positions = rows * labels.size(1) + columns
 
         teacher_inputs = teacher_positions = None
-        # The teacher forward is a collective: config-gated, never batch-gated, so every rank enters it.
-        if self.sdpg.sdpg_beta_base != 0.0:
+        run_opd = self.sdpg.sdpg_beta_base != 0.0 and getattr(self, "_splicemem_run_opd", True)
+        run_adapter_ref = self._adapter_reference_kl and getattr(self, "_splicemem_run_ref", True)
+        # The teacher forward is a collective: world-uniform across all ranks.
+        if run_opd or run_adapter_ref:
             teacher_supervised = teacher["labels"][:, 1:] != LABEL_IGNORE_INDEX
             teacher_supervised[real:] = False
             # The k-th supervised position of one branch pairs with the k-th of the other.
@@ -382,14 +394,16 @@ class DistributedSelfDistillationTrainer(
         labels, supervised = split_rows_head(labels, real), split_rows_head(supervised, real)
         sft_loss = masked_token_mean(per_token(terms[0]), supervised, confidence_weights)
         opd_loss = ref_loss = None
-        if teacher_inputs is not None:
+        t_idx = 1
+        if run_opd:
             opd_loss = masked_token_mean(
-                per_token(terms[1]),
+                per_token(terms[t_idx]),
                 self._opd_mask(labels),
                 confidence_weights if self.confidence_weight_opd else None,
             )
-        if reference is not None or self._adapter_reference_kl:
-            ref_loss = masked_token_mean(per_token(terms[-1]), supervised)
+            t_idx += 1
+        if reference is not None or run_adapter_ref:
+            ref_loss = masked_token_mean(per_token(terms[t_idx]), supervised)
         return sft_loss, opd_loss, ref_loss
 
     def _projected_student_terms(
@@ -415,7 +429,9 @@ class DistributedSelfDistillationTrainer(
         student_rows = head.head_inputs_at(hidden, positions)
 
         targets = []
-        if teacher_inputs is not None:
+        run_opd = self.sdpg.sdpg_beta_base != 0.0 and getattr(self, "_splicemem_run_opd", True)
+        run_adapter_ref = self._adapter_reference_kl and getattr(self, "_splicemem_run_ref", True)
+        if run_opd and teacher_inputs is not None:
             self._vision_replay = reuse
             # Eval mode turns the adapters' dropout off for the teacher's head inputs too.
             with privileged_teacher_pass(model):
@@ -426,7 +442,7 @@ class DistributedSelfDistillationTrainer(
             targets.append(ProjectedTarget(self.sdpg_loss_fn, head.project, teacher_rows))
         if reference is not None:
             targets.append(reference)
-        elif self._adapter_reference_kl:
+        elif run_adapter_ref:
             peft_m = find_peft_model(model)
             ref_in = teacher_inputs if teacher_inputs is not None else model_inputs
             ref_pos = teacher_positions if teacher_positions is not None else positions

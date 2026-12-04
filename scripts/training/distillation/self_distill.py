@@ -367,9 +367,36 @@ def main():
     hint_template = args.sdpg_hint_template if args.sdpg_beta_base > 0 else None
     num_proc = resolve_map_num_proc(sft_config.dataset_num_proc)
     if use_splicemem:
+        import random
         from halo.splicemem.collator import SpliceMemSelfDistillCollator
 
-        train_dataset = ds["train"]
+        raw_train = ds["train"]
+        dp_size = max(1, int(parallelism_config.data_parallel_size))
+        if dp_size > 1 and len(raw_train) >= dp_size:
+            # 4-rank length + branch bucketing: guarantees every FSDP2 rank gets matched row_type & sequence length!
+            buckets: dict[tuple, list[tuple[int, int]]] = {}
+            for idx, r in enumerate(raw_train):
+                blks = r.get("blocks") or []
+                is_sp = bool(blks)
+                c_flag = bool(r.get("concise_target", False))
+                approx_l = (
+                    len(str(r.get("prefix") or ""))
+                    + sum(len(str(b)) for b in blks)
+                    + len(str(r.get("question") or ""))
+                    + len(str(r.get("prompt") or ""))
+                    + len(str(r.get("raw_completion") or ""))
+                )
+                buckets.setdefault((is_sp, c_flag), []).append((approx_l, idx))
+            groups: list[list[int]] = []
+            for items in buckets.values():
+                items.sort(key=lambda x: x[0])
+                for g in range(0, len(items) - dp_size + 1, dp_size):
+                    groups.append([x[1] for x in items[g : g + dp_size]])
+            random.Random(sft_config.seed).shuffle(groups)
+            ordered_idx = [i for g in groups for i in g]
+            train_dataset = raw_train.select(ordered_idx)
+        else:
+            train_dataset = raw_train
         eval_dataset = ds.get("test") if sft_config.eval_strategy != "no" else None
         collator = SpliceMemSelfDistillCollator(
             tokenizer=tokenizer,

@@ -1,8 +1,9 @@
-# Halo 1.3.0 Native FSDP2 ZeRO-3 Configuration for #3 SpliceMem (Muse-Glimmer-30B)
-# Exploits 13 literal NoPE global layers ({3,7,...,51}) + self_attn.gate_proj LoRA + Dual-Mask OPD.
+# Halo 1.3.0 Native FSDP2 Configuration for #3 SpliceMem-v4-Halo (Muse-Glimmer-30B)
+# Single-command reproducible from official meta-models/Muse-Glimmer-30B via Halo's native
+# DistributedSelfDistillationTrainer + FSDP2 (SHARD_GRAD_OP + deferred grad sync) + AdamWBF16 + splicemem_flex.
 #
-# Launch (100% native Halo 1.3.0 DistributedSelfDistillationTrainer + FSDP2 ZeRO-3):
-#   HALO_SPLICEMEM=1 HALO_SPLICEMEM_CONCISE_OPD_SCALE=0.0 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+# Launch:
+#   HALO_SPLICEMEM=1 HALO_SPLICEMEM_CONCISE_OPD_SCALE=0.20 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
 #     torchrun --nproc_per_node=4 scripts/training/distillation/self_distill.py \
 #       competition/configs/splicemem_halo_fsdp2.yaml
 
@@ -13,8 +14,6 @@ attn_implementation: splicemem_flex
 use_liger_kernel: false
 
 # --- LoRA with causal self_attn.gate_proj unlocked ---
-# Halo's default Glimmer LoRA excludes self_attn.gate_proj; our 4-way causal ablation proved unlocking
-# self_attn.gate_proj halves the Full->Splice gap and lifts OOD 8-block permutation agreement to 100.0%.
 use_peft: true
 lora_r: 64
 lora_alpha: 128
@@ -24,7 +23,7 @@ lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_atten
 # --- Halo DistributedSelfDistillationTrainer (L = L_sft + beta(k)*L_OPD + alpha*L_ref) ---
 use_chunked_distillation_loss: true
 sdpg_beta_base: 0.5
-sdpg_beta_warmup_steps: 15
+sdpg_beta_warmup_steps: 20
 sdpg_loss: reverse_kl
 opd_exclude_eos: true
 reference_kl_coef: 0.15
@@ -32,13 +31,17 @@ reference_kl_loss: reverse_kl
 train_on_completions_only: true
 assistant_message_template: "<|start|>assistant"
 
-# --- Dataset (SpliceMem 5-20 block verified concise + single-block coding/general replay) ---
-dataset: /mnt/Data/splicemem_data/train_v4_halo_superhuman.jsonl
+# --- Dataset (4,056 length- & branch-bucketed zero-leak rows: classic concise + OOD KV-hardening + single-block coding replay) ---
+dataset: /mnt/Data/splicemem_data/train_v4_halo_bucketed.jsonl
 test_size: 0.01
 max_length: 13312
 remove_unused_columns: false
+train_sampling_strategy: sequential
 
-# --- FSDP2 Training Schedule (4x RTX PRO 6000 96 GB -> ~15 GB weights/GPU!) ---
+# --- FSDP2 PCIe-Tuned Schedule (4x RTX PRO 6000 96 GB: zero redundant all-gather/reduce-scatter across grad_accum!) ---
+fsdp_reshard_after_forward: false
+fsdp_reshard_after_backward: false
+fsdp_defer_grad_sync: true
 per_device_train_batch_size: 1
 per_device_eval_batch_size: 1
 gradient_accumulation_steps: 4
@@ -46,15 +49,15 @@ gradient_checkpointing: true
 gradient_checkpointing_kwargs:
   use_reentrant: false
 optim: adamw_torch_fused
-learning_rate: 1.5e-05
-warmup_steps: 15
+learning_rate: 3.0e-05
+warmup_steps: 20
 lr_scheduler_type: cosine
 weight_decay: 0.01
 max_grad_norm: 1.0
-max_steps: 180
+max_steps: 250
 eval_strategy: "no"
 save_strategy: steps
-save_steps: 60
+save_steps: 85
 save_only_model: true
 logging_steps: 1
 logging_first_step: true
