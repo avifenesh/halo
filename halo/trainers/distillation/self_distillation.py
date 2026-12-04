@@ -100,6 +100,7 @@ class DistributedSelfDistillationTrainer(
     # Its loss stores its terms through StoredMetricsMixin and records none of the SFT loss metrics.
     RECORDS_LOSS_METRICS = False
     _chunked_loss_modules: _ChunkedLossModules | None = None
+    _adapter_reference_kl: bool = False
     PP_REFUSAL = (
         "the privileged-teacher term needs a second, no-grad forward of the WHOLE model per batch on "
         "the hint-carrying sequence (and a third through the frozen reference when reference_kl_coef "
@@ -201,7 +202,7 @@ class DistributedSelfDistillationTrainer(
             return
         planes = 2 + (self.sdpg.sdpg_beta_base != 0.0) + (self.reference_kl_coef > 0)
         models = [self.accelerator.unwrap_model(self.model)]
-        if self.reference_kl_coef > 0 and not self._adapter_reference_kl:
+        if self.reference_kl_coef > 0 and not getattr(self, "_adapter_reference_kl", False):
             models.append(self._reference_model)
         warn_if_full_logits_large(
             args,
