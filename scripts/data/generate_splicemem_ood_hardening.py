@@ -144,16 +144,20 @@ def build_ood_hardening(seed: int = 44001) -> List[Dict[str, Any]]:
             "concise_target": False,  # Full Dual-Mask OPD active!
         })
 
-    # 2. 3-hop split-entity cross-block chains with lexically colliding decoy chains (n=260)
-    for i in range(260):
+    # 2. 3-hop split-entity cross-block chains with EXACT prefix-extension & intermediate collisions (n=360)
+    # 100% domain-disjoint from seed=9901 AdvKV (Grants/Charters/Museums vs Ops/Nodes/Regions).
+    _COL_SUFFIXES = ["ALT", "AUX", "EXT", "COPY", "BACKUP", "BETA"]
+    for i in range(360):
         mode = i % 3
+        col_kind = i % 2  # 0 = exact prefix-extension collision (X vs X-AUX); 1 = 1-digit + near-bridge collision
+        suf = _COL_SUFFIXES[i % len(_COL_SUFFIXES)]
         person = _SCHOLARS[i % len(_SCHOLARS)]
-        d_person = _SCHOLARS[(i + 5) % len(_SCHOLARS)]
+        d_person = _SCHOLARS[(i + 5) % len(_SCHOLARS)] if col_kind == 0 else f"{person} Jr."
         if mode == 0:
             code = f"GR-{_BATCHES[i % len(_BATCHES)]}-{300 + i}"
-            d_code = f"GR-{_BATCHES[i % len(_BATCHES)]}-{700 + i}"
+            d_code = f"{code}-{suf}" if col_kind == 0 else f"GR-{_BATCHES[i % len(_BATCHES)]}-{300 + i + 1}"
             unit = f"{_LABS[i % len(_LABS)]} #{10 + (i % 40)}"
-            d_unit = f"{_LABS[(i + 3) % len(_LABS)]} #{10 + (i % 40)}"
+            d_unit = f"{unit}-B" if col_kind == 0 else f"{_LABS[(i + 3) % len(_LABS)]} #{10 + (i % 40)}"
             ans = f"RM-{400 + i}"
             d_ans = f"RM-{800 + i}"
             blocks = [
@@ -165,12 +169,17 @@ def build_ood_hardening(seed: int = 44001) -> List[Dict[str, Any]]:
                 f"[Campus Map] {d_unit} is housed in room {d_ans}. {rng.choice(_FILLERS)}\n",
             ]
             q = f"Which room houses the facility directed by the Principal Investigator of Award {code}? Reply with ONLY the room ID."
-            rc = f"Award {code} -> PI {person} -> directs {unit} -> room {ans} (ignore colliding {d_code}/{d_ans})."
+            rc = (
+                f"Target exact Award {code} (strictly exclude colliding decoy {d_code}). "
+                f"Hop 1: {code} -> PI {person} (not {d_person}). "
+                f"Hop 2: {person} -> {unit} (not {d_unit}). "
+                f"Hop 3: {unit} -> room {ans} (ignore decoy {d_ans})."
+            )
         elif mode == 1:
             code = f"CH-{_BATCHES[i % len(_BATCHES)]}-{110 + i}"
-            d_code = f"CH-{_BATCHES[i % len(_BATCHES)]}-{510 + i}"
+            d_code = f"{code}-{suf}" if col_kind == 0 else f"CH-{_BATCHES[i % len(_BATCHES)]}-{110 + i + 1}"
             unit = f"N{200 + i}X"
-            d_unit = f"N{600 + i}X"
+            d_unit = f"{unit}-2" if col_kind == 0 else f"N{600 + i}X"
             ans = f"BAY-{11 + (i % 80)}"
             d_ans = f"BAY-{91 + (i % 80)}"
             blocks = [
@@ -182,12 +191,17 @@ def build_ood_hardening(seed: int = 44001) -> List[Dict[str, Any]]:
                 f"[Hangar Schedule] Airframe tail {d_unit} is berthed at {d_ans}. {rng.choice(_FILLERS)}\n",
             ]
             q = f"Which hangar bay berths the aircraft assigned to the Captain of Charter {code}? Reply with ONLY the bay ID."
-            rc = f"Charter {code} -> Captain {person} -> tail {unit} -> {ans} (ignore colliding {d_code}/{d_ans})."
+            rc = (
+                f"Target exact Charter {code} (strictly exclude colliding decoy {d_code}). "
+                f"Hop 1: {code} -> Captain {person} (not {d_person}). "
+                f"Hop 2: {person} -> tail {unit} (not {d_unit}). "
+                f"Hop 3: {unit} -> {ans} (ignore decoy {d_ans})."
+            )
         else:
             code = f"CAT-{_BATCHES[i % len(_BATCHES)]}-{200 + i}"
-            d_code = f"CAT-{_BATCHES[i % len(_BATCHES)]}-{600 + i}"
+            d_code = f"{code}-{suf}" if col_kind == 0 else f"CAT-{_BATCHES[i % len(_BATCHES)]}-{200 + i + 1}"
             unit = f"{_MUSEUM_WINGS[i % len(_MUSEUM_WINGS)]}"
-            d_unit = f"{_MUSEUM_WINGS[(i + 2) % len(_MUSEUM_WINGS)]}"
+            d_unit = f"{unit} Annex" if col_kind == 0 else f"{_MUSEUM_WINGS[(i + 2) % len(_MUSEUM_WINGS)]}"
             ans = f"CASE-{30 + (i % 60)}"
             d_ans = f"CASE-{95 + (i % 60)}"
             blocks = [
@@ -199,9 +213,14 @@ def build_ood_hardening(seed: int = 44001) -> List[Dict[str, Any]]:
                 f"[Display Registry] The {d_unit} climate showcase is {d_ans}. {rng.choice(_FILLERS)}\n",
             ]
             q = f"What climate showcase belongs to the wing overseen by the curator of Artifact {code}? Reply with ONLY the case ID."
-            rc = f"Artifact {code} -> curator {person} -> {unit} -> {ans} (ignore colliding {d_code}/{d_ans})."
+            rc = (
+                f"Target exact Artifact {code} (strictly exclude colliding decoy {d_code}). "
+                f"Hop 1: {code} -> curator {person} (not {d_person}). "
+                f"Hop 2: {person} -> {unit} (not {d_unit}). "
+                f"Hop 3: {unit} -> {ans} (ignore decoy {d_ans})."
+            )
 
-        for j in range(rng.randint(4, 7)):
+        for j in range(rng.randint(5, 8)):
             blocks.append(f"[Archive Note {j}] Auxiliary record {_BATCHES[(i + j + 9) % len(_BATCHES)]} ref {900 + j + i}. {rng.choice(_FILLERS)}\n")
         rng.shuffle(blocks)
         rows.append({
@@ -256,8 +275,8 @@ def build_ood_hardening(seed: int = 44001) -> List[Dict[str, Any]]:
             "concise_target": False,
         })
 
-    # 4. Exact case-sensitive verbatim serial extraction under 1-char Hamming decoys (n=140)
-    for i in range(140):
+    # 4. Exact case-sensitive verbatim serial extraction under 1-char Hamming decoys (n=180)
+    for i in range(180):
         board = f"Board-{_BATCHES[i % len(_BATCHES)]}"
         rev_tag = f"REV_{1 + (i % 9)}A"
         gold = _rand_serial(rng, 15)
