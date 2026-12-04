@@ -144,27 +144,40 @@ def build_ood_hardening(seed: int = 44001) -> List[Dict[str, Any]]:
             "concise_target": False,  # Full Dual-Mask OPD active!
         })
 
-    # 2. 3-hop split-entity cross-block chains with 1-digit swap & prefix collisions + shared neutral block headers (n=260)
-    # 100% domain-disjoint from seed=9901 AdvKV (Grants/Charters/Museums vs Ops/Nodes/Regions).
+    # 2. 3-hop split-entity cross-block chains (n=300, 10-12 blocks)
+    # 100% domain-disjoint from seed=9901 AdvKV (Grants/Charters/Museums/Libraries vs Ops/Nodes/Regions).
+    # Decoupled mode (i % 4) & collision kind ((i // 4) % 5): 80% pure bare neutral headers across ALL blocks
+    # + 80% 1-digit numeric swap (hundreds/tens/ones) so the model never relies on role headers!
     _COL_SUFFIXES = ["ALT", "AUX", "EXT", "COPY", "BACKUP", "BETA"]
-    _SHARED_HDRS = ["[RECORD]", "[ARCHIVE]", "[LOG_ENTRY]"]
-    for i in range(260):
-        mode = i % 3
-        col_kind = i % 3  # 0 = 1-digit swap w/ shared neutral header (X-100 vs X-200); 1 = prefix-ext (X vs X-AUX); 2 = 1-digit + near-bridge
+    _SHARED_HDRS = ["[RECORD]", "[ARCHIVE]", "[LOG_ENTRY]", "[DATA_SLOT]", "[INDEX_ITEM]"]
+    _WINGS_EXTRA = ["Botany Vault", "Folio Wing", "Map Stacks", "Herbarium", "Press Room", "Rare Folios", "Atlas Annex", "Seed Annex"]
+    for i in range(300):
+        mode = i % 4
+        ck = (i // 4) % 5  # 0,1,2,3 = pure bare neutral header + 1-digit swap (80%); 4 = domain header + prefix-ext (20%)
+        use_bare_neutral = ck < 4
+        use_digit_swap = ck < 4
         suf = _COL_SUFFIXES[i % len(_COL_SUFFIXES)]
         hdr = _SHARED_HDRS[i % len(_SHARED_HDRS)]
         person = _SCHOLARS[i % len(_SCHOLARS)]
-        d_person = _SCHOLARS[(i + 5) % len(_SCHOLARS)] if col_kind != 2 else f"{person} Jr."
-        base_num = 100 + (i % 70) * 10
-        alt_num = base_num + 100  # Exact 1-digit swap in hundreds place (e.g. 100 vs 200, 340 vs 440)
+        d_person = _SCHOLARS[(i + 5) % len(_SCHOLARS)] if ck != 3 else f"{person} Jr."
+        base_num = 100 + ((i * 7) % 70) * 10
+        if ck == 0:
+            alt_num = base_num + 100  # 1-digit swap in hundreds place
+        elif ck == 1:
+            alt_num = base_num + (10 if (base_num // 10) % 10 < 8 else -10)  # 1-digit swap in tens place
+        elif ck == 2:
+            alt_num = base_num + 200 if base_num < 700 else base_num - 100
+        else:
+            alt_num = base_num + 100
+
         if mode == 0:
             code = f"GR-{_BATCHES[i % len(_BATCHES)]}-{base_num}"
-            d_code = f"GR-{_BATCHES[i % len(_BATCHES)]}-{alt_num}" if col_kind != 1 else f"{code}-{suf}"
+            d_code = f"GR-{_BATCHES[i % len(_BATCHES)]}-{alt_num}" if use_digit_swap else f"{code}-{suf}"
             unit = f"{_LABS[i % len(_LABS)]} #{10 + (i % 40)}"
-            d_unit = f"{_LABS[(i + 3) % len(_LABS)]} #{10 + (i % 40)}" if col_kind != 1 else f"{unit}-B"
+            d_unit = f"{_LABS[(i + 3) % len(_LABS)]} #{10 + (i % 40)}" if use_digit_swap else f"{unit}-B"
             ans = f"RM-{400 + i}"
             d_ans = f"RM-{800 + i}"
-            h1, h2, h3 = (f"{hdr} Grant Roster:", f"{hdr} Faculty Registry:", f"{hdr} Campus Manifest:") if col_kind == 0 else ("[Grant Record]", "[Faculty Roster]", "[Campus Map]")
+            h1, h2, h3 = (hdr, hdr, hdr) if use_bare_neutral else ("[Grant Record]", "[Faculty Roster]", "[Campus Map]")
             blocks = [
                 f"{h1} Award {code} is led by Principal Investigator {person}. {rng.choice(_FILLERS)}\n",
                 f"{h2} {person} directs the {unit}. {rng.choice(_FILLERS)}\n",
@@ -182,12 +195,12 @@ def build_ood_hardening(seed: int = 44001) -> List[Dict[str, Any]]:
             )
         elif mode == 1:
             code = f"CH-{_BATCHES[i % len(_BATCHES)]}-{base_num}"
-            d_code = f"CH-{_BATCHES[i % len(_BATCHES)]}-{alt_num}" if col_kind != 1 else f"{code}-{suf}"
+            d_code = f"CH-{_BATCHES[i % len(_BATCHES)]}-{alt_num}" if use_digit_swap else f"{code}-{suf}"
             unit = f"N{200 + i}X"
-            d_unit = f"N{600 + i}X" if col_kind != 1 else f"{unit}-2"
+            d_unit = f"N{600 + i}X" if use_digit_swap else f"{unit}-2"
             ans = f"BAY-{11 + (i % 80)}"
             d_ans = f"BAY-{91 + (i % 80)}"
-            h1, h2, h3 = (f"{hdr} Flight Roster:", f"{hdr} Aircraft Registry:", f"{hdr} Hangar Manifest:") if col_kind == 0 else ("[Flight Dispatch]", "[Aircraft Log]", "[Hangar Schedule]")
+            h1, h2, h3 = (hdr, hdr, hdr) if use_bare_neutral else ("[Flight Dispatch]", "[Aircraft Log]", "[Hangar Schedule]")
             blocks = [
                 f"{h1} Charter {code} is commanded by Captain {person}. {rng.choice(_FILLERS)}\n",
                 f"{h2} Captain {person} is assigned to airframe tail {unit}. {rng.choice(_FILLERS)}\n",
@@ -203,14 +216,14 @@ def build_ood_hardening(seed: int = 44001) -> List[Dict[str, Any]]:
                 f"Hop 2: {person} -> tail {unit} (not {d_unit}). "
                 f"Hop 3: {unit} -> {ans} (ignore decoy {d_ans})."
             )
-        else:
+        elif mode == 2:
             code = f"CAT-{_BATCHES[i % len(_BATCHES)]}-{base_num}"
-            d_code = f"CAT-{_BATCHES[i % len(_BATCHES)]}-{alt_num}" if col_kind != 1 else f"{code}-{suf}"
+            d_code = f"CAT-{_BATCHES[i % len(_BATCHES)]}-{alt_num}" if use_digit_swap else f"{code}-{suf}"
             unit = f"{_MUSEUM_WINGS[i % len(_MUSEUM_WINGS)]}"
-            d_unit = f"{_MUSEUM_WINGS[(i + 2) % len(_MUSEUM_WINGS)]}" if col_kind != 1 else f"{unit} Annex"
+            d_unit = f"{_MUSEUM_WINGS[(i + 2) % len(_MUSEUM_WINGS)]}" if use_digit_swap else f"{unit} Annex"
             ans = f"CASE-{30 + (i % 60)}"
             d_ans = f"CASE-{95 + (i % 60)}"
-            h1, h2, h3 = (f"{hdr} Museum Roster:", f"{hdr} Curator Registry:", f"{hdr} Showcase Manifest:") if col_kind == 0 else ("[Museum Ledger]", "[Curator Index]", "[Display Registry]")
+            h1, h2, h3 = (hdr, hdr, hdr) if use_bare_neutral else ("[Museum Ledger]", "[Curator Index]", "[Display Registry]")
             blocks = [
                 f"{h1} Artifact {code} is curated by {person}. {rng.choice(_FILLERS)}\n",
                 f"{h2} {person} oversees the {unit}. {rng.choice(_FILLERS)}\n",
@@ -225,6 +238,30 @@ def build_ood_hardening(seed: int = 44001) -> List[Dict[str, Any]]:
                 f"Hop 1: {code} -> curator {person} (not {d_person} from {d_code}). "
                 f"Hop 2: {person} -> {unit} (not {d_unit}). "
                 f"Hop 3: {unit} -> {ans} (ignore decoy {d_ans})."
+            )
+        else:
+            # Mode 3: Pure 4-digit numeric answer across 3 hops & identical bare neutral headers!
+            code = f"LIB-{_BATCHES[i % len(_BATCHES)]}-{base_num}"
+            d_code = f"LIB-{_BATCHES[i % len(_BATCHES)]}-{alt_num}" if use_digit_swap else f"{code}-{suf}"
+            unit = f"{_WINGS_EXTRA[i % len(_WINGS_EXTRA)]}-{10 + (i % 30)}"
+            d_unit = f"{_WINGS_EXTRA[(i + 3) % len(_WINGS_EXTRA)]}-{10 + (i % 30)}" if use_digit_swap else f"{unit}-B"
+            ans = str(4100 + (i * 19) % 2700)
+            d_ans = str(7100 + (i * 23) % 2700)
+            h1, h2, h3 = (hdr, hdr, hdr) if use_bare_neutral else ("[Catalog Record]", "[Archivist Table]", "[Shelf Code]")
+            blocks = [
+                f"{h1} Collection {code} is managed by archivist {person}. {rng.choice(_FILLERS)}\n",
+                f"{h2} Archivist {person} is stationed at {unit}. {rng.choice(_FILLERS)}\n",
+                f"{h3} Station {unit} uses shelf access number {ans}. {rng.choice(_FILLERS)}\n",
+                f"{h1} Collection {d_code} is managed by archivist {d_person}. {rng.choice(_FILLERS)}\n",
+                f"{h2} Archivist {d_person} is stationed at {d_unit}. {rng.choice(_FILLERS)}\n",
+                f"{h3} Station {d_unit} uses shelf access number {d_ans}. {rng.choice(_FILLERS)}\n",
+            ]
+            q = f"What 4-digit shelf access number is used at the station of the archivist managing Collection {code}? Reply with ONLY the 4-digit number."
+            rc = (
+                f"Check exact digits of Collection {code} (do NOT confuse with decoy {d_code}). "
+                f"Hop 1: {code} -> archivist {person} (not {d_person} from {d_code}). "
+                f"Hop 2: {person} -> {unit} (not {d_unit}). "
+                f"Hop 3: {unit} -> shelf number {ans} (ignore decoy {d_ans})."
             )
 
         for j in range(rng.randint(4, 6)):
@@ -242,14 +279,14 @@ def build_ood_hardening(seed: int = 44001) -> List[Dict[str, Any]]:
             "concise_target": False,
         })
 
-    # 3. Near-miss qualifier-mismatch abstention traps (n=200)
+    # 3A. Near-miss qualifier-mismatch abstention traps (n=100)
     trap_templates = [
         ("Department", "Fall", "Spring", "enrollment", "budget", "students", "$M"),
         ("Clinic", "Week-2", "Week-4", "hemoglobin", "glucose", "g/dL", "mg/dL"),
         ("Station", "July", "August", "rainfall", "windspeed", "mm", "km/h"),
         ("Factory", "Shift-A", "Shift-B", "defect rate", "throughput", "%", "units/hr"),
     ]
-    for i in range(200):
+    for i in range(100):
         ent_noun, p1, p2, m1, m2, u1, u2 = trap_templates[i % len(trap_templates)]
         ent = f"{ent_noun}-{_BATCHES[(i * 3 + 1) % len(_BATCHES)]}"
         other_ent = f"{ent_noun}-{_BATCHES[(i * 3 + 2) % len(_BATCHES)]}"
@@ -279,6 +316,51 @@ def build_ood_hardening(seed: int = 44001) -> List[Dict[str, Any]]:
             "question": q,
             "prompt": "",
             "raw_completion": f" to=self<|message|>{rc}<|eom|><|start|>assistant to=user<|message|>NOT_FOUND<|eot|>",
+            "concise_target": False,
+        })
+
+    # 3B. Positive-presence calibrated extraction (n=140, 8-12 blocks)
+    # Uses the exact "If absent reply NOT_FOUND" prompt when the target IS present amidst distractors,
+    # preventing over-abstention on dynamic KV hot-swap/eviction T1 queries!
+    for i in range(140):
+        dom = i % 3
+        hdr = _SHARED_HDRS[i % len(_SHARED_HDRS)] if i % 2 == 0 else "[Registry Entry]"
+        ent = f"{_BATCHES[(i * 5 + 2) % len(_BATCHES)]}-{100 + (i % 80)}"
+        decoy_ent = f"{_BATCHES[(i * 5 + 2) % len(_BATCHES)]}-{200 + (i % 80)}"
+        if dom == 0:
+            val = f"LOCKER-{300 + i}"
+            d_val = f"LOCKER-{700 + i}"
+            target_blk = f"{hdr} Storage key for unit {ent} is assigned to {val}. {rng.choice(_FILLERS)}\n"
+            decoy_blk = f"{hdr} Storage key for unit {decoy_ent} is assigned to {d_val}. {rng.choice(_FILLERS)}\n"
+            q = f"Which locker holds the storage key for unit {ent}? Reply ONLY with the locker ID, or NOT_FOUND if absent."
+        elif dom == 1:
+            val = f"DOCK-{10 + (i % 75)}"
+            d_val = f"DOCK-{90 + (i % 75)}"
+            target_blk = f"{hdr} Freight schedule routes container {ent} to berth {val}. {rng.choice(_FILLERS)}\n"
+            decoy_blk = f"{hdr} Freight schedule routes container {decoy_ent} to berth {d_val}. {rng.choice(_FILLERS)}\n"
+            q = f"Which dock berth is assigned to container {ent}? Reply ONLY with the berth ID, or NOT_FOUND if absent."
+        else:
+            val = f"CH-{400 + (i * 3) % 500}"
+            d_val = f"CH-{900 + (i * 3) % 90}"
+            target_blk = f"{hdr} Telemetry beacon {ent} transmits on frequency channel {val}. {rng.choice(_FILLERS)}\n"
+            decoy_blk = f"{hdr} Telemetry beacon {decoy_ent} transmits on frequency channel {d_val}. {rng.choice(_FILLERS)}\n"
+            q = f"Which frequency channel does beacon {ent} transmit on? Reply ONLY with the channel ID, or NOT_FOUND if absent."
+
+        blocks = [target_blk, decoy_blk]
+        for j in range(rng.randint(6, 9)):
+            other = f"{_BATCHES[(i + j + 7) % len(_BATCHES)]}-{300 + j}"
+            blocks.append(f"{hdr} Entry for {other} mapped to AUX-{500 + j + i}. {rng.choice(_FILLERS)}\n")
+        rng.shuffle(blocks)
+        rc = f"Scan blocks for exact match {ent} (do NOT confuse with {decoy_ent} -> {d_val}): found {ent} -> {val} (present, so do NOT abstain)."
+        rows.append({
+            "id": f"ood_presence_{i:04d}",
+            "row_type": "splice",
+            "pillar_or_axis": "ood_presence_calibration",
+            "prefix": SYSTEM_PREFIX,
+            "blocks": blocks,
+            "question": q,
+            "prompt": "",
+            "raw_completion": f" to=self<|message|>{rc}<|eom|><|start|>assistant to=user<|message|>{val}<|eot|>",
             "concise_target": False,
         })
 
