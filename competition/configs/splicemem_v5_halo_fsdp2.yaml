@@ -1,0 +1,76 @@
+# Halo 1.3.0 Native FSDP2 Configuration for #3 SpliceMem-v5-Halo (Muse-Glimmer-30B)
+# Single-command reproducible from official meta-models/Muse-Glimmer-30B via Halo's native
+# DistributedSelfDistillationTrainer + FSDP2 (SHARD_GRAD_OP + deferred grad sync) + AdamWBF16 + splicemem_flex.
+#
+# Wave 5 Goldilocks Full-OPD Upgrade (driven by Wave 4 autopsies):
+#   - FULL beta=0.50 Dual-Mask OPD (opd_exclude_eos: true) on ALL SpliceMem pillars incl. Hotpot & MuSiQue
+#   - Goldilocks 100-225w verified teacher multi-hop CoT + 8-12 block long-context traces (0% 384-tok truncation)
+#   - 1,060 100%-domain-disjoint OOD KV-hardening rows incl. 360 prefix-extension & near-bridge 3-hop chains
+#   - 1,094 fresh Dual-Sparks 9-subject + strictly single-block coding replay (ref_kl=0.15 via disable_adapter)
+#
+# Launch:
+#   HALO_SPLICEMEM=1 HALO_SPLICEMEM_PERM_AUG=1 HALO_SPLICEMEM_ADAPTER_REF_KL=1 \
+#     PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+#     torchrun --nproc_per_node=4 scripts/training/distillation/self_distill.py \
+#       competition/configs/splicemem_v5_halo_fsdp2.yaml
+
+# --- Model ---
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+attn_implementation: splicemem_flex
+use_liger_kernel: false
+
+# --- LoRA with causal self_attn.gate_proj unlocked ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj|gate_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Halo DistributedSelfDistillationTrainer (L = L_sft + beta(k)*L_OPD + alpha*L_ref) ---
+use_chunked_distillation_loss: true
+sdpg_beta_base: 0.5
+sdpg_beta_warmup_steps: 20
+sdpg_loss: reverse_kl
+opd_exclude_eos: true
+reference_kl_coef: 0.15
+reference_kl_loss: reverse_kl
+train_on_completions_only: true
+assistant_message_template: "<|start|>assistant"
+
+# --- Dataset (4,058 5-layer zero-leak Goldilocks Full-OPD rows) ---
+dataset: /mnt/Data/splicemem_data/train_v5_halo_superhuman.jsonl
+test_size: 0.01
+max_length: 9216
+remove_unused_columns: false
+train_sampling_strategy: sequential
+
+# --- FSDP2 PCIe-Tuned Schedule (4x RTX PRO 6000 96 GB) ---
+fsdp_reshard_after_forward: false
+fsdp_reshard_after_backward: false
+fsdp_defer_grad_sync: true
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+optim: adamw_torch_fused
+learning_rate: 3.0e-05
+warmup_steps: 20
+lr_scheduler_type: cosine
+weight_decay: 0.01
+max_grad_norm: 1.0
+max_steps: 250
+eval_strategy: "no"
+save_strategy: steps
+save_steps: 85
+save_only_model: true
+logging_steps: 1
+logging_first_step: true
+report_to: none
+bf16: true
+seed: 2026
+data_seed: 2026
+dataloader_num_workers: 0
+output_dir: /mnt/Data/runs/splicemem_v5_halo_fsdp2
