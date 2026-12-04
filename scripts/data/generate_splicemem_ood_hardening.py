@@ -144,84 +144,91 @@ def build_ood_hardening(seed: int = 44001) -> List[Dict[str, Any]]:
             "concise_target": False,  # Full Dual-Mask OPD active!
         })
 
-    # 2. 3-hop split-entity cross-block chains with EXACT prefix-extension & intermediate collisions (n=360)
+    # 2. 3-hop split-entity cross-block chains with 1-digit swap & prefix collisions + shared neutral block headers (n=260)
     # 100% domain-disjoint from seed=9901 AdvKV (Grants/Charters/Museums vs Ops/Nodes/Regions).
     _COL_SUFFIXES = ["ALT", "AUX", "EXT", "COPY", "BACKUP", "BETA"]
-    for i in range(360):
+    _SHARED_HDRS = ["[RECORD]", "[ARCHIVE]", "[LOG_ENTRY]"]
+    for i in range(260):
         mode = i % 3
-        col_kind = i % 2  # 0 = exact prefix-extension collision (X vs X-AUX); 1 = 1-digit + near-bridge collision
+        col_kind = i % 3  # 0 = 1-digit swap w/ shared neutral header (X-100 vs X-200); 1 = prefix-ext (X vs X-AUX); 2 = 1-digit + near-bridge
         suf = _COL_SUFFIXES[i % len(_COL_SUFFIXES)]
+        hdr = _SHARED_HDRS[i % len(_SHARED_HDRS)]
         person = _SCHOLARS[i % len(_SCHOLARS)]
-        d_person = _SCHOLARS[(i + 5) % len(_SCHOLARS)] if col_kind == 0 else f"{person} Jr."
+        d_person = _SCHOLARS[(i + 5) % len(_SCHOLARS)] if col_kind != 2 else f"{person} Jr."
+        base_num = 100 + (i % 70) * 10
+        alt_num = base_num + 100  # Exact 1-digit swap in hundreds place (e.g. 100 vs 200, 340 vs 440)
         if mode == 0:
-            code = f"GR-{_BATCHES[i % len(_BATCHES)]}-{300 + i}"
-            d_code = f"{code}-{suf}" if col_kind == 0 else f"GR-{_BATCHES[i % len(_BATCHES)]}-{300 + i + 1}"
+            code = f"GR-{_BATCHES[i % len(_BATCHES)]}-{base_num}"
+            d_code = f"GR-{_BATCHES[i % len(_BATCHES)]}-{alt_num}" if col_kind != 1 else f"{code}-{suf}"
             unit = f"{_LABS[i % len(_LABS)]} #{10 + (i % 40)}"
-            d_unit = f"{unit}-B" if col_kind == 0 else f"{_LABS[(i + 3) % len(_LABS)]} #{10 + (i % 40)}"
+            d_unit = f"{_LABS[(i + 3) % len(_LABS)]} #{10 + (i % 40)}" if col_kind != 1 else f"{unit}-B"
             ans = f"RM-{400 + i}"
             d_ans = f"RM-{800 + i}"
+            h1, h2, h3 = (f"{hdr} Grant Roster:", f"{hdr} Faculty Registry:", f"{hdr} Campus Manifest:") if col_kind == 0 else ("[Grant Record]", "[Faculty Roster]", "[Campus Map]")
             blocks = [
-                f"[Grant Record] Award {code} is led by Principal Investigator {person}. {rng.choice(_FILLERS)}\n",
-                f"[Faculty Roster] {person} directs the {unit}. {rng.choice(_FILLERS)}\n",
-                f"[Campus Map] {unit} is housed in room {ans}. {rng.choice(_FILLERS)}\n",
-                f"[Grant Record] Award {d_code} is led by Principal Investigator {d_person}. {rng.choice(_FILLERS)}\n",
-                f"[Faculty Roster] {d_person} directs the {d_unit}. {rng.choice(_FILLERS)}\n",
-                f"[Campus Map] {d_unit} is housed in room {d_ans}. {rng.choice(_FILLERS)}\n",
+                f"{h1} Award {code} is led by Principal Investigator {person}. {rng.choice(_FILLERS)}\n",
+                f"{h2} {person} directs the {unit}. {rng.choice(_FILLERS)}\n",
+                f"{h3} {unit} is housed in room {ans}. {rng.choice(_FILLERS)}\n",
+                f"{h1} Award {d_code} is led by Principal Investigator {d_person}. {rng.choice(_FILLERS)}\n",
+                f"{h2} {d_person} directs the {d_unit}. {rng.choice(_FILLERS)}\n",
+                f"{h3} {d_unit} is housed in room {d_ans}. {rng.choice(_FILLERS)}\n",
             ]
             q = f"Which room houses the facility directed by the Principal Investigator of Award {code}? Reply with ONLY the room ID."
             rc = (
-                f"Target exact Award {code} (strictly exclude colliding decoy {d_code}). "
-                f"Hop 1: {code} -> PI {person} (not {d_person}). "
+                f"Check exact digits of Award {code} (do NOT confuse with decoy {d_code}). "
+                f"Hop 1: {code} -> PI {person} (not {d_person} from {d_code}). "
                 f"Hop 2: {person} -> {unit} (not {d_unit}). "
                 f"Hop 3: {unit} -> room {ans} (ignore decoy {d_ans})."
             )
         elif mode == 1:
-            code = f"CH-{_BATCHES[i % len(_BATCHES)]}-{110 + i}"
-            d_code = f"{code}-{suf}" if col_kind == 0 else f"CH-{_BATCHES[i % len(_BATCHES)]}-{110 + i + 1}"
+            code = f"CH-{_BATCHES[i % len(_BATCHES)]}-{base_num}"
+            d_code = f"CH-{_BATCHES[i % len(_BATCHES)]}-{alt_num}" if col_kind != 1 else f"{code}-{suf}"
             unit = f"N{200 + i}X"
-            d_unit = f"{unit}-2" if col_kind == 0 else f"N{600 + i}X"
+            d_unit = f"N{600 + i}X" if col_kind != 1 else f"{unit}-2"
             ans = f"BAY-{11 + (i % 80)}"
             d_ans = f"BAY-{91 + (i % 80)}"
+            h1, h2, h3 = (f"{hdr} Flight Roster:", f"{hdr} Aircraft Registry:", f"{hdr} Hangar Manifest:") if col_kind == 0 else ("[Flight Dispatch]", "[Aircraft Log]", "[Hangar Schedule]")
             blocks = [
-                f"[Flight Dispatch] Charter {code} is commanded by Captain {person}. {rng.choice(_FILLERS)}\n",
-                f"[Aircraft Log] Captain {person} is assigned to airframe tail {unit}. {rng.choice(_FILLERS)}\n",
-                f"[Hangar Schedule] Airframe tail {unit} is berthed at {ans}. {rng.choice(_FILLERS)}\n",
-                f"[Flight Dispatch] Charter {d_code} is commanded by Captain {d_person}. {rng.choice(_FILLERS)}\n",
-                f"[Aircraft Log] Captain {d_person} is assigned to airframe tail {d_unit}. {rng.choice(_FILLERS)}\n",
-                f"[Hangar Schedule] Airframe tail {d_unit} is berthed at {d_ans}. {rng.choice(_FILLERS)}\n",
+                f"{h1} Charter {code} is commanded by Captain {person}. {rng.choice(_FILLERS)}\n",
+                f"{h2} Captain {person} is assigned to airframe tail {unit}. {rng.choice(_FILLERS)}\n",
+                f"{h3} Airframe tail {unit} is berthed at {ans}. {rng.choice(_FILLERS)}\n",
+                f"{h1} Charter {d_code} is commanded by Captain {d_person}. {rng.choice(_FILLERS)}\n",
+                f"{h2} Captain {d_person} is assigned to airframe tail {d_unit}. {rng.choice(_FILLERS)}\n",
+                f"{h3} Airframe tail {d_unit} is berthed at {d_ans}. {rng.choice(_FILLERS)}\n",
             ]
             q = f"Which hangar bay berths the aircraft assigned to the Captain of Charter {code}? Reply with ONLY the bay ID."
             rc = (
-                f"Target exact Charter {code} (strictly exclude colliding decoy {d_code}). "
-                f"Hop 1: {code} -> Captain {person} (not {d_person}). "
+                f"Check exact digits of Charter {code} (do NOT confuse with decoy {d_code}). "
+                f"Hop 1: {code} -> Captain {person} (not {d_person} from {d_code}). "
                 f"Hop 2: {person} -> tail {unit} (not {d_unit}). "
                 f"Hop 3: {unit} -> {ans} (ignore decoy {d_ans})."
             )
         else:
-            code = f"CAT-{_BATCHES[i % len(_BATCHES)]}-{200 + i}"
-            d_code = f"{code}-{suf}" if col_kind == 0 else f"CAT-{_BATCHES[i % len(_BATCHES)]}-{200 + i + 1}"
+            code = f"CAT-{_BATCHES[i % len(_BATCHES)]}-{base_num}"
+            d_code = f"CAT-{_BATCHES[i % len(_BATCHES)]}-{alt_num}" if col_kind != 1 else f"{code}-{suf}"
             unit = f"{_MUSEUM_WINGS[i % len(_MUSEUM_WINGS)]}"
-            d_unit = f"{unit} Annex" if col_kind == 0 else f"{_MUSEUM_WINGS[(i + 2) % len(_MUSEUM_WINGS)]}"
+            d_unit = f"{_MUSEUM_WINGS[(i + 2) % len(_MUSEUM_WINGS)]}" if col_kind != 1 else f"{unit} Annex"
             ans = f"CASE-{30 + (i % 60)}"
             d_ans = f"CASE-{95 + (i % 60)}"
+            h1, h2, h3 = (f"{hdr} Museum Roster:", f"{hdr} Curator Registry:", f"{hdr} Showcase Manifest:") if col_kind == 0 else ("[Museum Ledger]", "[Curator Index]", "[Display Registry]")
             blocks = [
-                f"[Museum Ledger] Artifact {code} is curated by {person}. {rng.choice(_FILLERS)}\n",
-                f"[Curator Index] {person} oversees the {unit}. {rng.choice(_FILLERS)}\n",
-                f"[Display Registry] The {unit} climate showcase is {ans}. {rng.choice(_FILLERS)}\n",
-                f"[Museum Ledger] Artifact {d_code} is curated by {d_person}. {rng.choice(_FILLERS)}\n",
-                f"[Curator Index] {d_person} oversees the {d_unit}. {rng.choice(_FILLERS)}\n",
-                f"[Display Registry] The {d_unit} climate showcase is {d_ans}. {rng.choice(_FILLERS)}\n",
+                f"{h1} Artifact {code} is curated by {person}. {rng.choice(_FILLERS)}\n",
+                f"{h2} {person} oversees the {unit}. {rng.choice(_FILLERS)}\n",
+                f"{h3} The {unit} climate showcase is {ans}. {rng.choice(_FILLERS)}\n",
+                f"{h1} Artifact {d_code} is curated by {d_person}. {rng.choice(_FILLERS)}\n",
+                f"{h2} {d_person} oversees the {d_unit}. {rng.choice(_FILLERS)}\n",
+                f"{h3} The {d_unit} climate showcase is {d_ans}. {rng.choice(_FILLERS)}\n",
             ]
             q = f"What climate showcase belongs to the wing overseen by the curator of Artifact {code}? Reply with ONLY the case ID."
             rc = (
-                f"Target exact Artifact {code} (strictly exclude colliding decoy {d_code}). "
-                f"Hop 1: {code} -> curator {person} (not {d_person}). "
+                f"Check exact digits of Artifact {code} (do NOT confuse with decoy {d_code}). "
+                f"Hop 1: {code} -> curator {person} (not {d_person} from {d_code}). "
                 f"Hop 2: {person} -> {unit} (not {d_unit}). "
                 f"Hop 3: {unit} -> {ans} (ignore decoy {d_ans})."
             )
 
-        for j in range(rng.randint(5, 8)):
-            blocks.append(f"[Archive Note {j}] Auxiliary record {_BATCHES[(i + j + 9) % len(_BATCHES)]} ref {900 + j + i}. {rng.choice(_FILLERS)}\n")
+        for j in range(rng.randint(4, 6)):
+            blocks.append(f"{hdr} Auxiliary Entry {j}: Auxiliary record {_BATCHES[(i + j + 9) % len(_BATCHES)]} ref {900 + j + i}. {rng.choice(_FILLERS)}\n")
         rng.shuffle(blocks)
         rows.append({
             "id": f"ood_chain3_{i:04d}",
