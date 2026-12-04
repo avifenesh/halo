@@ -1,0 +1,200 @@
+{
+  "base_files": [
+    "results/base_heldout9_seed17_traces.jsonl"
+  ],
+  "cand_files": [
+    "results/v6_halo_heldout9_seed17_traces.jsonl"
+  ],
+  "overall": {
+    "n": 899,
+    "base_acc": 62.96,
+    "cand_acc": 64.85,
+    "delta_pp": 1.89,
+    "boot_95ci_pp": [
+      0.0,
+      3.89
+    ],
+    "mcnemar_wins_losses": [
+      48,
+      31
+    ],
+    "mcnemar_p": 0.07116,
+    "significant_005": false,
+    "base_avg_tokens": 1323.0,
+    "cand_avg_tokens": 1355.4,
+    "cand_se_pp": 1.59
+  },
+  "by_axis": {
+    "coding_hard": {
+      "n": 100,
+      "base_acc": 58.0,
+      "cand_acc": 58.0,
+      "delta_pp": 0.0,
+      "boot_95ci_pp": [
+        -4.0,
+        4.0
+      ],
+      "mcnemar_wins_losses": [
+        2,
+        2
+      ],
+      "mcnemar_p": 1.0,
+      "significant_005": false,
+      "base_avg_tokens": 673.8,
+      "cand_avg_tokens": 750.7,
+      "cand_se_pp": 4.94
+    },
+    "doc_extraction": {
+      "n": 100,
+      "base_acc": 100.0,
+      "cand_acc": 100.0,
+      "delta_pp": 0.0,
+      "boot_95ci_pp": [
+        0.0,
+        0.0
+      ],
+      "mcnemar_wins_losses": [
+        0,
+        0
+      ],
+      "mcnemar_p": 1.0,
+      "significant_005": false,
+      "base_avg_tokens": 599.6,
+      "cand_avg_tokens": 582.9,
+      "cand_se_pp": 0.0
+    },
+    "hallucination_abstention": {
+      "n": 100,
+      "base_acc": 79.0,
+      "cand_acc": 86.0,
+      "delta_pp": 7.0,
+      "boot_95ci_pp": [
+        2.0,
+        13.0
+      ],
+      "mcnemar_wins_losses": [
+        7,
+        0
+      ],
+      "mcnemar_p": 0.01562,
+      "significant_005": true,
+      "base_avg_tokens": 348.6,
+      "cand_avg_tokens": 345.4,
+      "cand_se_pp": 3.47
+    },
+    "instruction_following": {
+      "n": 100,
+      "base_acc": 80.0,
+      "cand_acc": 80.0,
+      "delta_pp": 0.0,
+      "boot_95ci_pp": [
+        -8.0,
+        8.0
+      ],
+      "mcnemar_wins_losses": [
+        9,
+        9
+      ],
+      "mcnemar_p": 1.0,
+      "significant_005": false,
+      "base_avg_tokens": 1331.5,
+      "cand_avg_tokens": 1289.6,
+      "cand_se_pp": 4.0
+    },
+    "omni_math_hard": {
+      "n": 100,
+      "base_acc": 14.0,
+      "cand_acc": 12.0,
+      "delta_pp": -2.0,
+      "boot_95ci_pp": [
+        -8.0,
+        3.0
+      ],
+      "mcnemar_wins_losses": [
+        3,
+        5
+      ],
+      "mcnemar_p": 0.72656,
+      "significant_005": false,
+      "base_avg_tokens": 2754.0,
+      "cand_avg_tokens": 2785.4,
+      "cand_se_pp": 3.25
+    },
+    "supergpqa_stem": {
+      "n": 100,
+      "base_acc": 63.0,
+      "cand_acc": 58.0,
+      "delta_pp": -5.0,
+      "boot_95ci_pp": [
+        -10.0,
+        0.0
+      ],
+      "mcnemar_wins_losses": [
+        1,
+        6
+      ],
+      "mcnemar_p": 0.125,
+      "significant_005": false,
+      "base_avg_tokens": 1451.7,
+      "cand_avg_tokens": 1523.3,
+      "cand_se_pp": 4.94
+    },
+    "visual_reasoning": {
+      "n": 100,
+      "base_acc": 70.0,
+      "cand_acc": 70.0,
+      "delta_pp": 0.0,
+      "boot_95ci_pp": [
+        -4.0,
+        4.0
+      ],
+      "mcnemar_wins_losses": [
+        2,
+        2
+      ],
+      "mcnemar_p": 1.0,
+      "significant_005": false,
+      "base_avg_tokens": 1019.0,
+      "cand_avg_tokens": 1090.4,
+      "cand_se_pp": 4.58
+    },
+    "world_physics": {
+      "n": 99,
+      "base_acc": 39.39,
+      "cand_acc": 59.6,
+      "delta_pp": 20.2,
+      "boot_95ci_pp": [
+        11.11,
+        29.29
+      ],
+      "mcnemar_wins_losses": [
+        22,
+        2
+      ],
+      "mcnemar_p": 4e-05,
+      "significant_005": true,
+      "base_avg_tokens": 1457.4,
+      "cand_avg_tokens": 1511.8,
+      "cand_se_pp": 4.93
+    },
+    "zebralogic_hard": {
+      "n": 100,
+      "base_acc": 63.0,
+      "cand_acc": 60.0,
+      "delta_pp": -3.0,
+      "boot_95ci_pp": [
+        -8.0,
+        2.0
+      ],
+      "mcnemar_wins_losses": [
+        2,
+        5
+      ],
+      "mcnemar_p": 0.45312,
+      "significant_005": false,
+      "base_avg_tokens": 2272.7,
+      "cand_avg_tokens": 2320.9,
+      "cand_se_pp": 4.9
+    }
+  }
+}
