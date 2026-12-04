@@ -385,6 +385,7 @@ def main():
                     + len(str(r.get("question") or ""))
                     + len(str(r.get("prompt") or ""))
                     + len(str(r.get("raw_completion") or ""))
+                    + sum(len(str(m)) for m in (r.get("messages") or []))
                 )
                 buckets.setdefault((is_sp, c_flag), []).append((approx_l, idx))
             groups: list[list[int]] = []

@@ -47,6 +47,7 @@ def register_splicemem_flex() -> str:
                 block_mask=attention_mask,
                 enable_gqa=True,
                 scale=scaling,
+                kernel_options={"FORCE_USE_FLEX_ATTENTION": True},
             )
             return out.transpose(1, 2).contiguous(), None
 
@@ -108,6 +109,22 @@ def build_splice_flex_masks(
     block_id = torch.tensor(block_id_list[:total_len], device=device, dtype=torch.int32)
     pos_1d = torch.tensor(pos_list[:total_len], device=device, dtype=torch.int32)
 
+    # Short sequences (<=256) use tiny exact dense bool masks in native SDPA, avoiding Inductor's
+    # flex_decoding dispatch on Q_LEN < 128 (which rejects GQA-16 training backward graphs).
+    if total_len <= 256:
+        idx = torch.arange(total_len, device=device, dtype=torch.int32)
+        q_i, k_i = idx[:, None], idx[None, :]
+        g_allow = (q_i >= k_i) & ((block_id[k_i] == 0) | (block_id[q_i] == block_id[k_i]) | (block_id[q_i] == q_bid))
+        l_allow = (
+            (q_i >= k_i)
+            & ((pos_1d[q_i] - pos_1d[k_i]) < sw)
+            & ((block_id[k_i] == 0) | (block_id[q_i] == block_id[k_i]))
+        )
+        return {
+            "full_attention": g_allow[None, None],
+            "sliding_attention": l_allow[None, None],
+        }
+
     def g_mod(b, h, q_idx, kv_idx):
         return (q_idx >= kv_idx) & (
             (block_id[kv_idx] == 0) | (block_id[q_idx] == block_id[kv_idx]) | (block_id[q_idx] == q_bid)
@@ -127,13 +144,21 @@ def build_splice_flex_masks(
 
 
 def build_full_flex_masks(seq_len: int, sw: int, device: torch.device) -> dict[str, Any]:
-    """Standard Full 52-layer Causal + SWA FlexAttention dual BlockMasks for privileged teacher & replay rows."""
+    """Standard Full 52-layer Causal + SWA masks for privileged teacher & replay rows.
+
+    Uses ``None`` (native Flash/cuDNN causal SDPA) for full causal layers and for SWA layers whenever
+    ``seq_len <= sw`` (bit-for-bit exact and immune to short-sequence FlexAttention dispatch).
+    """
+    if seq_len <= sw:
+        return {
+            "full_attention": None,
+            "sliding_attention": None,
+        }
+
     from torch.nn.attention.flex_attention import create_block_mask
 
     return {
-        "full_attention": create_block_mask(
-            lambda b, h, q, k: q >= k, B=1, H=None, Q_LEN=seq_len, KV_LEN=seq_len, device=device
-        ),
+        "full_attention": None,
         "sliding_attention": create_block_mask(
             lambda b, h, q, k: (q >= k) & ((q - k) < sw), B=1, H=None, Q_LEN=seq_len, KV_LEN=seq_len, device=device
         ),

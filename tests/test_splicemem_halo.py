@@ -130,6 +130,39 @@ class TestSpliceMemHalo(unittest.TestCase):
         out_tg, _ = flex_fn(dummy_mod, q, k, v, te_masks["full_attention"])
         self.assertEqual(tuple(out_tg.shape), (1, total_len, 8, 128))
 
+    @unittest.skipUnless(torch.cuda.is_available(), "CUDA required for short/long backward FlexAttention test")
+    def test_short_and_long_gqa16_backward_cuda(self):
+        """Regression test for PyTorch 2.11 Inductor flex_decoding NoValidChoicesError on L < 128 & GQA-16."""
+        device = torch.device("cuda:0")
+        register_splicemem_flex()
+        from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
+
+        flex_fn = ALL_ATTENTION_FUNCTIONS["splicemem_flex"]
+        dummy_mod = type("M", (), {"training": True})()
+
+        for seq_len, sw in [(48, 2048), (96, 2048), (127, 2048), (128, 2048), (256, 2048), (320, 2048), (2176, 2048)]:
+            # Test both replay (is_splice=0) and splice (is_splice=1) with Glimmer's exact GQA-16 (32Q, 2KV, 128D)
+            for is_sp in (0, 1):
+                if is_sp:
+                    p = min(16, seq_len // 4)
+                    b1 = max(8, (seq_len - p) // 3)
+                    b2 = max(8, (seq_len - p) // 3)
+                    meta = torch.tensor([[1, p, b1, b2]], device=device, dtype=torch.long)
+                else:
+                    meta = torch.tensor([[0, 0]], device=device, dtype=torch.long)
+                st_masks, te_masks = build_splicemem_batch_masks(meta, seq_len, sw, device)
+                for mdict in (st_masks, te_masks):
+                    for layer_type in ("full_attention", "sliding_attention"):
+                        q = torch.randn(1, 32, seq_len, 128, device=device, dtype=torch.bfloat16, requires_grad=True)
+                        k = torch.randn(1, 2, seq_len, 128, device=device, dtype=torch.bfloat16, requires_grad=True)
+                        v = torch.randn(1, 2, seq_len, 128, device=device, dtype=torch.bfloat16, requires_grad=True)
+                        out, _ = flex_fn(dummy_mod, q, k, v, mdict[layer_type])
+                        self.assertEqual(tuple(out.shape), (1, seq_len, 32, 128))
+                        out.float().square().mean().backward()
+                        self.assertTrue(torch.isfinite(q.grad).all(), f"Non-finite q.grad L={seq_len} sp={is_sp} {layer_type}")
+                        self.assertTrue(torch.isfinite(k.grad).all(), f"Non-finite k.grad L={seq_len} sp={is_sp} {layer_type}")
+                        self.assertTrue(torch.isfinite(v.grad).all(), f"Non-finite v.grad L={seq_len} sp={is_sp} {layer_type}")
+
 
 if __name__ == "__main__":
     unittest.main()
