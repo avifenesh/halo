@@ -22,15 +22,13 @@ We integrate this end-to-end into **Halo 1.3.0** (`HALO_SPLICEMEM=1`) across fou
 
 ## Result
 
-Measured on `RTX 6000 PRO` (`halo:blackwell-1.3.0`, **100% Native Halo 1.3.0 FSDP2 Champion `SpliceMem-Halo-Final = 0.50·v4-halo + 0.50·v5-halo`**; passes `76/76` Halo CPU + `5/5` Blackwell CUDA regression tests; 3-seed `ho250` repeats `42` & `137` running):
+Measured on `RTX 6000 PRO` (`halo:blackwell-1.3.0`, **100% Native Halo 1.3.0 FSDP2 Champion `SpliceMem-Halo-Final = 0.50·v4-halo + 0.50·v5-halo`**; passes `76/76` Halo CPU + `5/5` Blackwell CUDA regression tests):
 
-- **Locked 250-Item 5-Pillar Real Held-Out (`heldout_real.jsonl`, `seed=17`):** `24.0%` (Base) → **`86.0%` Splice (`215/250`, Order B `85.2%`) — STRICTLY BEATS BOTH Own-Full (`85.6%`, `214/250`) AND Official Base Full (`85.6%`, `214/250`) (`gap_pp = -0.4 pp`, `+62.0 pp` vs Base, `+1.2 pp` vs `v3-soup35`)** at **`29.8×` faster TTFT** (`1,609.4 ms → 54.0 ms`) and **`19%` shorter/faster decode** (`134.6` vs `166.7` avg gen tok; `10/250` vs `17/250` Full truncations).
-  - `code_and_abstention` (`n=50`): `38.0% → 100.0%` (`Perm 100%`)
-  - `multi_hop_ledger_agg` (`n=50`): `4.0% → 98.0%` (`0.0 pp` parity with Own-Full `98.0%`, `Perm 98%`)
-  - `order_free_temporal_conflict` (`n=50`): `14.0% → 96.0%` (`Perm 100%`)
-  - `real_hotpot_multihop` (`n=50`): `44.0% → 70.0%` (`Full 74.0%`, `Perm 98%`)
-  - `real_musique_multihop` (`n=50`): `20.0% → 66.0%` (**`+10.0 pp` ABOVE Own-Full `56.0%`, `+12.0 pp` ABOVE Base Full `54.0%`!**)
-  - **OOD 8-Block (`n=75`):** `18.67% → 89.33%` (**`+4.0 pp` ABOVE Own-Full `85.33%`**, Order B `88.0%`, `97.33%` Perm)
+- **3-Seed Locked 250-Item 5-Pillar Real Held-Out (`heldout_real.jsonl`, `seeds ∈ {17, 42, 137}`, `n = 750` total evals):**
+  - **3-Seed Mean ± Std**: **`84.40 ± 2.12%` Splice** (`83.73 ± 1.89%` Order B) vs **`84.93 ± 0.83%` Own-Full** (**`0.53 ± 1.29 pp` gap** — statistical parity!), **`97.20 ± 0.69%` Perm Agree**, **`29.88 ± 0.20×` faster TTFT** (`1,613.2 ms → 54.0 ms`), and **`22%` shorter decode** (`122.3` vs `157.3` avg gen tok).
+  - **Per-Seed Breakdown**: `seed=17`: **`86.0%` Splice STRICTLY BEATS BOTH Own-Full (`85.6%`) & Base Full (`85.6%`) (`-0.4 pp` gap, `+62.0 pp` vs Base `24.0%`!)** | `seed=42`: **`85.2%` == `85.2%` Full (`0.0 pp` exact parity, `98.0%` Perm!)** | `seed=137`: `82.0%` vs `84.0%` Full (`+2.0 pp`, `96.8%` Perm).
+  - **3-Seed Mean by Pillar (`n = 150` each)**: `code_and_abstention` **`100.00 ± 0.00%`** (`Perm 100%`), `multi_hop_ledger_agg` **`99.33 ± 1.15%` > `96.67%` Full (+2.66 pp!)**, `order_free_temporal_conflict` `94.67 ± 4.16%` (`Perm 100%`), `real_hotpot_multihop` `69.33 ± 3.06%`, `real_musique_multihop` **`58.67 ± 6.43%` > `56.00%` Full (+2.67 pp; `66.0%` on seed 17!)**.
+  - **3-Seed Mean by Block Count**: `5-block` **`85.88 ± 1.18%` > `85.49%` Full**, `6-block` `82.59 ± 2.31%`, **OOD `8-block` (`n = 225`) `84.89 ± 4.07%` == `84.89 ± 2.04%` Full (`0.00 pp` exact parity; `89.33%` vs `85.33%` on seed 17!)**.
 - **Locked 899-Item General + VLM Held-Out 9 (`ho9_paired_base_vs_halo_final.json`):** `62.96% → 63.18%` (**`+0.22 pp`**, `54–52`, `p = 0.923`, **ZERO statistically significant regressions on any of the 9 axes**; **`coding_hard` recovered `50% → 58%` exact Base parity `p=1.0`**, `world_physics 39.39% → 55.56%` `+16.16 pp` `p=0.00086`, `hallucination 79% → 82%`, `IF 80% → 81%`, `doc_extraction 100%`, `visual_reasoning 66%` `p=0.344`; honest non-significant dips on `zebralogic -6pp`, `omni_math -4pp`, `supergpqa -4pp`).
 - **120-Item 6-Probe 100%-OOD Adversarial KV-Surgery Suite (`Base → v3 → v4-halo → v5-halo → Halo-Final`):**
   - **Overall (`n=120`)**: **`29.17%` (Base) → `66.67%` (`v3`) → `92.50%` (`v4-halo`, `+63.33 pp`) / `91.67%` (`v5-halo`) / `89.17%` (`Halo-Final`, `+60.0 pp`)**; **`100.0%` (`120/120`) Full 52L** on `v5-halo` & `Halo-Final`.

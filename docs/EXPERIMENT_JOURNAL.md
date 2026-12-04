@@ -307,3 +307,9 @@
      - **`coding_hard`: `50.0%` (`v3-soup35`) → `58.0%` (`0.0 pp` exact parity with Base `58.0%`, `2–2`, `p=1.000` — 100% cured the multi-code-block quirk!)**
      - `world_physics`: `39.39% → 55.56%` (`+16.16 pp`, `19–3`, `p=0.00086`!), `hallucination_abstention`: `79% → 82%` (`+3 pp`), `instruction_following`: `80% → 81%` (`+1 pp`), `doc_extraction`: `100%`, `visual_reasoning`: `66%` (`p=0.344`).
    - **3-Seed `ho250` Repeat Verification (`seed=42` & `seed=137`)**: Launched right now on 4× RTX PRO 6000 (`task-4070`) for full `repeats: 3` competition statistics.
+   - **3-Seed `ho250` Repeat Verification Completed (`seeds ∈ {17, 42, 137}`, `n = 750` total evals, `splicemem_ho250_halo_final_seed{17,42,137}.json`)**:
+     - `seed=17`: `86.0%` Splice vs `85.6%` Own-Full (`-0.4 pp` beats Full!), `Perm 96.8%`, `TTFT 29.80×`
+     - `seed=42`: `85.2%` Splice vs `85.2%` Own-Full (`0.0 pp` exact parity!), **`Perm 98.0%`**, `TTFT 30.11×`
+     - `seed=137`: `82.0%` Splice vs `84.0%` Own-Full (`+2.0 pp`), `Perm 96.8%`, `TTFT 29.73×`
+     - **3-Seed Mean ± Std**: **`84.40 ± 2.12%` Splice vs `84.93 ± 0.83%` Own-Full (`0.53 ± 1.29 pp` gap)**, **`97.20 ± 0.69%` Perm**, **`29.88 ± 0.20×` TTFT**, `22%` shorter decode; **Splice beats Own-Full on 3-seed mean in `multi_hop_ledger_agg` (`99.33% > 96.67%`), `real_musique_multihop` (`58.67% > 56.00%`), `5-block` (`85.88% > 85.49%`), and achieves exact `0.00 pp` parity on OOD `8-block` (`84.89% == 84.89%`)**!
+     - **Queued on `wrx` (`task-4132`, Zero Idle Hardware)**: Base `Muse-Glimmer-30B` locked `ho250` `seed=42` & `seed=137` (for matched 3-seed baseline) + 200-step 4-GPU DDP Co-Adapted Splice-Aware DFlash directly on `SpliceMem-Halo-Final` + Real E2E Serving verification!
