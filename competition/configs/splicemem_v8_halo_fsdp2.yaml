@@ -1,0 +1,68 @@
+# Halo 1.3.0 Native FSDP2 Configuration for #3 SpliceMem-v8-Halo (Muse-Glimmer-30B)
+# Single-command reproducible from official meta-models/Muse-Glimmer-30B via Halo's native
+# DistributedSelfDistillationTrainer + FSDP2 (SHARD_GRAD_OP + deferred grad sync) + AdamWBF16 + splicemem_flex.
+#
+# Wave 8 Grand-Slam Synthesis (exact empirical fusion of v4 + v5 + v6 winners in ONE single-command run):
+#   - v4/v5 exact AdvKV density: 320 dense enum (100% 4-perm) + 180 verbatim (95%) + 100 abstain +
+#     calibrated hallucination_abstention=50 (prevents hotswap T1 over-abstention -> 100% hotswap!)
+#   - v6's winning shared-prefix + sub-label 1-digit-swap 3-hop chains (320 rows across 4 disjoint domains,
+#     0% seed=9901 overlap) -> pushes 3-hop to 85-95%+ natively!
+#   - v6's exact zero-leak replay (135 ZebraLogic, 220 World Physics Tier-1 first, 260 single-block coding,
+#     188 SuperGPQA, 173 hard math) anchored by replay-only reference_kl_coef=0.20 + lr=2.5e-5!
+#   - Goldilocks <=165w Hotpot/MuSiQue + 540 temporal + 520 ledger under full beta=0.50 OPD!
+
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+attn_implementation: splicemem_flex
+use_liger_kernel: false
+
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj|gate_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+use_chunked_distillation_loss: true
+sdpg_beta_base: 0.5
+sdpg_beta_warmup_steps: 20
+sdpg_loss: reverse_kl
+opd_exclude_eos: true
+reference_kl_coef: 0.20
+reference_kl_loss: reverse_kl
+train_on_completions_only: true
+assistant_message_template: "<|start|>assistant"
+
+dataset: /mnt/Data/splicemem_data/train_v8_halo_champion.jsonl
+test_size: 0.01
+max_length: 9216
+remove_unused_columns: false
+train_sampling_strategy: sequential
+
+fsdp_reshard_after_forward: false
+fsdp_reshard_after_backward: false
+fsdp_defer_grad_sync: true
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+optim: adamw_torch_fused
+learning_rate: 2.5e-05
+warmup_steps: 20
+lr_scheduler_type: cosine
+weight_decay: 0.01
+max_grad_norm: 1.0
+max_steps: 300
+eval_strategy: "no"
+save_strategy: steps
+save_steps: 100
+save_only_model: true
+logging_steps: 1
+logging_first_step: true
+report_to: none
+bf16: true
+seed: 2026
+data_seed: 2026
+dataloader_num_workers: 0
+output_dir: /mnt/Data/runs/splicemem_v8_halo_fsdp2
