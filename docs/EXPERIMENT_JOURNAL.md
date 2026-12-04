@@ -207,3 +207,41 @@
    - Autopsy of locked `ho250` proved **`10 / 10` (`100%`)** of `v2_final`'s losses vs `pilot_100` on HotpotQA+MuSiQue and **`29 / 45` (`64.4%`)** of its Hotpot+MuSiQue failures (and `21 / 36` of `Base Full`'s!) were **`384`-token `to=self` budget cutoffs** — caused by Spark-816B's `v2` MuSiQue traces averaging `p50=298w / p90=858w`!
    - Compressed all verbose verified traces (`5–20` blocks) via Nebius Spark-816B (`scripts/data/compress_concise_v3.py`, zero gold leakage, deterministic re-verification) → `2,465` zero-overlap ultra-concise SpliceMem rows (`p50=53w, p90=115w, max=145w ≈ 190 tok`) + `528` general replay + `528` 9-subject (`3,521` rows).
    - Added `--concise-opd-scale 0.0` to `splicemem_distill.py` to remove the `Full`-OPD verbosity ceiling on HotpotQA/MuSiQue, and launched 4-GPU DDP Wave 3 (`lr=1.2e-5` gentle cosine, `150` steps, `splicemem_flex`) resuming from `v2_final` (`task-3040`).
+
+### Entry 13 (2026-12-04 02:52 GMT+2) — Wave 3 `v3-soup35` Statistical Parity (`0.4 pp` Gap), Fair OOM-Free `128K` Pareto (`390.8×`), Real E2E Serving (`19.9×` Stream / `4.32×` Multi-Session), Splice-Aware DFlash (`tau_splice 3.37 > Full 3.28`) & Native Halo 1.3.0 FSDP2 Wiring
+
+1. **Wave 3 (`SpliceMem-v3`) & Linear LoRA Mode-Basin Soup (`v3-soup35 = 0.35·v2_final + 0.65·v3_step100`, `6cfc7977`–`9771c91b`):**
+   - Completed 150-step 4-GPU DDP Wave 3 on `train_v3_superhuman_mix.jsonl` (`3,521` clean zero-overlap rows, `0` OOMs, `acc 92–97.4%`, `gateB=1.7794`).
+   - `v3_step100` drove `384`-tok cutoffs to `0/32` on `Dev-80` with `100.0%` Perm Agree and `62.5%` MuSiQue, while linear LoRA interpolation **`v3-soup35`** hit a new `Dev-80` peak (**`85.00%` A / `83.75%` B, `84.38%` AvgAB, `+1.25 pp` gap, `62.5%` Hotpot & `62.5%` MuSiQue, `95%` Perm**). Merged VLM-safe BF16 at `wrx:/mnt/Data/models/muse-glimmer-30b-splicemem-v3-soup35`.
+
+2. **Locked `ho250` on `v3-soup35` — Statistical Parity With Full (`0.4 pp` Gap! `ed3fa670`):**
+   - **Overall (`n=250`, `artifacts/splicemem/splicemem_ho250_v3_soup35.json`)**: **`Splice = 84.8%` (`Rev 84.4%`) vs `Own-Full = 85.2%` (`0.4 pp` = 1 item / 250!)**, **`Perm = 96.8%`**, **`30.0×` TTFT (`1,622.7ms → 54.1ms`)**, **`183.3` vs `196.5` avg gen tokens (faster/shorter decode than Full!)**.
+   - **`+60.8 pp` vs Base (`24.0%`, `155–3` Paired McNemar, `p = 3.60e-42`, 95% CI `[+54.8, +67.2]`)** and **`+2.8 pp` vs `v2_final` (`9–2`, CI `[+0.4, +5.6]`)**.
+   - **150/150 (`100.0%` Order A & B, `Perm 100%`) across ALL 3 structured pillars**, including **`100.0% > 98.0%` Own-Full on `multi_hop_ledger_agg`**!
+   - **`real_musique_multihop`: `58.0%` A & B (`0.00 pp` gap to Own-Full `58.0%` AND `+4.0 pp` ABOVE Base Full `54.0%`, `+12.0 pp` vs `v2_final`!)**.
+   - **OOD `8`-block (`n=75`)**: **`85.33% == 85.33%` Full (`0.00 pp` exact parity, `98.67%` Perm, `51–1` vs Base!)**.
+   - **Autopsy of remaining 1-item gap**: `100%` (`4/4`) of Hotpot losses vs Full and `19/19` `>=380`-tok responses were `384`-tok truncations inherited from the `0.35·v2_final` soup weight.
+
+3. **Locked `899`-Item General + VLM `Held-Out 9` (`ho9_paired_base_vs_v3_soup35.json`, `5d517676`):**
+   - **Overall (`n=899`, `0` train leakage)**: **`62.96% → 65.18%` (`+2.22 pp`, `+20` net items, `63–43` Paired McNemar, `p = 0.0645`, CI `[0.0, +4.45]`)**!
+   - `world_physics` `39.39% → 67.68%` (`+28.28 pp`, `29–1`, `p < 1e-6`), `hallucination` `79% → 81%`, `omni_math` `14% → 16%`, `zebralogic` `63% → 65%`, `doc_extraction` `100%`, `supergpqa` `63%`, `IF` `79%` (-1), VLM `visual_reasoning` `65%` (-5, `p=0.125`), `coding_hard` `50%` (-8, `p=0.021`).
+   - **Autopsy of `coding_hard` (`-8pp`)**: `5/9` losses were actually **correct Python functions** where `v3-soup35` placed `# Example usage` in a *second* fenced ````python` block (our locked verifier extracts only the last block). Targeted in Wave 4 via `290` strictly single-block verified coding traces.
+
+4. **Fair OOM-Free Chunked `4K → 158K` Proof & Z-Fused `Two-Hop Splice-Zoom` (`1908d9c4`, `35a1184e`, `b2e34776`, `9df33807`):**
+   - Fixed Full 52L unchunked OOMs at `96K–158K` via fair `chunk_size=8192` prefill + `DynamicCache(config=lm.config)` + `cache_position` (`0` OOMs all the way to `157.8K`!).
+   - **Fair `4K → 128K` Pareto (`pareto_4k_to_128k_chunked_fair.json`)**: `32K` `12.4s → 80.0ms` (`155.3×` GPU / `141.7×` E2E); `64K` `28.7s → 113.3ms` (`253.1×` GPU / `222.9×` E2E); `96K` `48.1s → 146.8ms` (`327.8×` GPU / `283.5×` E2E); **`128K` `70.3s → 179.9ms` (`390.8×` GPU / `210.5ms` = `334.0×` E2E PCIe)**.
+   - **Z-Fused Pass-1+Pass-2 `Two-Hop Splice-Zoom` (`0.5·s1_z + 0.5·s2_z`, `splice_zoom_fused_158k_v3_soup35.json`)**: **`93.75%` (`30/32`) across `39K → 158K` (`56–225 → 8` blks, `100.0%` Perm Agree, `100%` @ `39K` & `78K`, `87.5%` @ `118.5K` & `157.8K`; `15/16 = 93.75%` bit-aligned vs Fair Chunked Full 52L `16/16` at `63×–155×` faster TTFT!)**.
+
+5. **Splice-Aware DFlash (`250` steps 4-GPU DDP) + Real End-to-End Serving (`bf2501aa`):**
+   - Trained `dflash_splicemem_v3/final` (2.56B 5-layer draft head, `splicemem_flex`, `lr=3e-5`, `splice_prob=0.70`, `loss 9.57 → 2.0–3.0`) on `v3-soup35` + fixed `eval_dflash_splicemem.py` `DynamicSlidingWindowLayer` verify-eviction bug (`DynamicCache()`).
+   - **Adapted DFlash (`dflash_tau_v3_soup35_adapted.json` vs stock `dflash_tau_v3_soup35_stock.json`, `n=20`)**:
+     - **`tau_splice`: `2.542 → 3.369` (`+32.5%` vs stock, `+45.9%` vs Base Glimmer `2.309`) — SURPASSING `tau_full (3.284)`!**
+     - **Splice decode speed: `44.43 → 56.67 tok/s` (`2.64×` decode speedup, `+25.6%` faster than Full DFlash `45.12 tok/s`) with `100.0%` (`5/5`) lossless greedy exact identity!**
+   - **Real Single-Session Streaming E2E (`e2e_serving_v3_adapted_dflash.json`, `256` gen tok, incl. H2D+Prefill+Decode)**:
+     - `16K`: `12.71 → 49.91 tok/s` (`3.9×`); `32K`: `8.59 → 49.92 tok/s` (`5.8×`); `64K`: `4.98 → 49.54 tok/s` (`9.9×`); **`128K`: `2.45 → 48.82 tok/s` (`19.9×` E2E streaming speedup!)**.
+   - **Real Multi-Session Concurrent `64K` Serving (`1× 96 GB` GPU, `64` gen tok/sess)**:
+     - Fair SWA-2048 Capped Full-KV peaks at `B=16` (`85.9 GB`, `125.4 tok/s` Agg E2E, OOM @ `B=32`); **`splice13_zoom_k8` runs `B=32` at ONLY `59.9 GB` (`1.9 GB` KV, `36 GB` still free!) hitting `629.5 tok/s` Agg Dec / `541.2 tok/s` Agg E2E (`4.32×` higher multi-session throughput!)**.
+
+6. **Native Halo 1.3.0 FSDP2 Integration (`HALO_SPLICEMEM=1`) & Hard Adversarial KV-Surgery Suite (`c72a27d2`):**
+   - Wired **Architectural Privileged Self-Distillation** directly into Halo 1.3.0 (`halo/env.py`, `halo/splicemem/`, `halo/trainers/distillation/self_distillation.py`, `scripts/training/distillation/self_distill.py`, `competition/configs/splicemem_halo_fsdp2.yaml`) with zero-extra-VRAM PEFT adapter-disabled Reference KL (`disable_adapter()`) and compiled `splicemem_flex` (`4/4` unit tests + live end-to-end Blackwell CUDA smoke test `EXIT 0`).
+   - Built 6-probe 120-item **Adversarial KV-Surgery Stress Suite** (`scripts/eval/eval_splicemem_adversarial_kv.py`, `seed=9901`: 1-char Hamming crypto/code verbatim copy, 3-hop independent-block chains, live in-place KV hot-swap & zero-recompute eviction, live 2-turn SWA+Global coexistence, 12-block 4-permutation collisions, near-miss abstention traps) — currently running across 4× Blackwell on `v3-soup35` (`task-3577`), followed immediately by **Wave 4 Native Halo 1.3.0 FSDP2 (`SpliceMem-v4-Halo`)** on `train_v4_halo_superhuman.jsonl` (`3,136` zero-leak rows).
