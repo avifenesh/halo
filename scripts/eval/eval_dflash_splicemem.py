@@ -320,8 +320,11 @@ def main() -> None:
         q_ids = tok(f"\nQuestion: {item['question']}<|eot|><|start|>assistant", add_special_tokens=False, return_tensors="pt").input_ids.to(device)
 
         # --- Regime 1: Full-Context Decode (tau_full) ---
+        # Use unconfigured DynamicCache() so DynamicSlidingWindowLayer never evicts
+        # prefix tokens during rejected DFlash speculative-verify blocks (make_step_masks
+        # enforces exact sliding_window=2048 masking on every step).
         full_ctx = torch.cat([prefix_ids] + block_ids, dim=1)
-        full_cache = lm(input_ids=full_ctx, use_cache=True).past_key_values
+        full_cache = lm(input_ids=full_ctx, past_key_values=DynamicCache(), use_cache=True).past_key_values
         res_full = dflash_speculative_decode(
             model, lm, dflash, q_ids, full_cache, p_len, args.max_new_tokens, stop_ids,
             is_spliced=False, global_layers_set=global_layers_set,
@@ -331,7 +334,7 @@ def main() -> None:
         full_exact = None
         base_full_tok_s = None
         if idx < args.verify_lossless:
-            full_cache2 = lm(input_ids=full_ctx, use_cache=True).past_key_values
+            full_cache2 = lm(input_ids=full_ctx, past_key_values=DynamicCache(), use_cache=True).past_key_values
             base_ids, base_full_tok_s = greedy_baseline_decode(
                 model, lm, q_ids, full_cache2, p_len, args.max_new_tokens, stop_ids, is_spliced=False
             )

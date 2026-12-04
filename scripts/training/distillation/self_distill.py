@@ -56,6 +56,12 @@ from halo.entrypoints.script import (
     run_trainer,
     with_distributed_teardown,
 )
+from halo.env import (
+    splicemem_adapter_ref_kl,
+    splicemem_concise_opd_scale,
+    splicemem_enabled,
+    splicemem_perm_aug,
+)
 from halo.model_loading.parallel.frozen_models import load_frozen_reference_model
 from halo.model_loading.parallel.peft_setup import configure_adapter_training
 from halo.model_loading.tokenizer_setup import mark_processor_rendered_rows
@@ -313,17 +319,29 @@ def main():
         trainer_cls=DistributedSelfDistillationTrainer,
     )
     parallelism_config = context.parallelism_config
-    _require_reference_token_ids(args, model_config)
+    use_splicemem = splicemem_enabled()
+    if use_splicemem:
+        from halo.splicemem.flex_attention import register_splicemem_flex
 
-    ds, dataset_presharded = load_script_datasets(args, parallelism_config, conversation_field=args.conversation_field)
+        register_splicemem_flex()
+        if not model_config.attn_implementation:
+            model_config.attn_implementation = "splicemem_flex"
+    if not (use_splicemem and splicemem_adapter_ref_kl() and model_config.use_peft):
+        _require_reference_token_ids(args, model_config)
+
+    if use_splicemem:
+        ds, dataset_presharded = load_script_datasets(args, parallelism_config)
+    else:
+        ds, dataset_presharded = load_script_datasets(args, parallelism_config, conversation_field=args.conversation_field)
     if dataset_presharded and args.confidence_field:
         raise ValueError(
             "confidence_field divides every weight by the train split's mean confidence, and a presharded "
             "dataset gives each data-parallel rank a different shard, so each would divide by its own. "
             "Load the raw dataset unsharded, or drop confidence_field."
         )
-    with render_column_checks_across_ranks(str(args.dataset), sharded=dataset_presharded):
-        _require_privileged_columns(ds, args)
+    if not use_splicemem:
+        with render_column_checks_across_ranks(str(args.dataset), sharded=dataset_presharded):
+            _require_privileged_columns(ds, args)
     # The data path follows the run: a multimodal student distilled on text-only rows is a text run. Decided before the
     # model load, which needs the checkpoint's processor for an image run.
     is_vlm = resolve_vlm_run(args, model_config, ds, text_only_model=args.text_only_model)
@@ -348,7 +366,19 @@ def main():
     # No teacher branch is built while the OPD term is off.
     hint_template = args.sdpg_hint_template if args.sdpg_beta_base > 0 else None
     num_proc = resolve_map_num_proc(sft_config.dataset_num_proc)
-    if is_vlm:
+    if use_splicemem:
+        from halo.splicemem.collator import SpliceMemSelfDistillCollator
+
+        train_dataset = ds["train"]
+        eval_dataset = ds.get("test") if sft_config.eval_strategy != "no" else None
+        collator = SpliceMemSelfDistillCollator(
+            tokenizer=tokenizer,
+            max_length=sft_config.max_length,
+            perm_aug=splicemem_perm_aug(),
+            concise_opd_scale=splicemem_concise_opd_scale(),
+            seed=sft_config.seed,
+        )
+    elif is_vlm:
         train_dataset, eval_dataset, collator = _build_vlm_dataset_and_collator(
             ds,
             args,
@@ -365,16 +395,20 @@ def main():
             ds, args, tokenizer, sft_config.max_length, model.config, model.generation_config, num_proc, hint_template
         )
 
-    log_script_dataset_examples({"train": train_dataset, "test": eval_dataset}, tokenizer, args, sft_config)
+    if not use_splicemem:
+        log_script_dataset_examples({"train": train_dataset, "test": eval_dataset}, tokenizer, args, sft_config)
 
-    reference_model = _load_sdpg_reference(
-        args=args,
-        model_config=model_config,
-        sft_config=sft_config,
-        tokenizer=tokenizer,
-        is_vlm=policy.is_vlm,
-        attn_default=attn_default,
-    )
+    if use_splicemem and splicemem_adapter_ref_kl() and model_config.use_peft:
+        reference_model = None
+    else:
+        reference_model = _load_sdpg_reference(
+            args=args,
+            model_config=model_config,
+            sft_config=sft_config,
+            tokenizer=tokenizer,
+            is_vlm=policy.is_vlm,
+            attn_default=attn_default,
+        )
 
     disable_trl_dataset_prep(sft_config)
 

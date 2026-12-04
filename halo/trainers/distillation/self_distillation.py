@@ -12,12 +12,13 @@ from transformers.modeling_outputs import CausalLMOutputWithPast
 from halo.configs.distillation import SelfDistillScriptArguments
 from halo.data.turn_markers import resolve_eos_token_ids
 from halo.data.vlm_render import SEQUENCE_ALIGNED_VISION_KEYS
+from halo.env import splicemem_adapter_ref_kl, splicemem_enabled
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX
 from halo.model_loading.dtype import resolve_training_dtype
 from halo.model_loading.parallel.frozen_models import ReferenceAlternatives, warn_unparallelized_reference
 from halo.model_loading.tokenizer_setup import resolve_tokenizer
 from halo.models.introspection.config_access import model_type_matches
-from halo.models.introspection.unwrapping import unwrap_framework_wrappers
+from halo.models.introspection.unwrapping import find_peft_model, unwrap_framework_wrappers
 from halo.runtime.ranks import is_global_main_process
 from halo.trainers.distillation.divergences import (
     ProjectedTarget,
@@ -65,6 +66,8 @@ def _teacher_inputs(model_inputs: dict, teacher: dict) -> dict:
     teacher_inputs = {k: v for k, v in model_inputs.items() if k not in per_token}
     teacher_inputs["input_ids"] = teacher["input_ids"]
     teacher_inputs["attention_mask"] = teacher["attention_mask"]
+    if "position_ids" in teacher:
+        teacher_inputs["position_ids"] = teacher["position_ids"]
     for extra in SEQUENCE_ALIGNED_VISION_KEYS:
         if extra in teacher:
             teacher_inputs[extra] = teacher[extra]
@@ -118,7 +121,10 @@ class DistributedSelfDistillationTrainer(
         reference_model: torch.nn.Module | None = None,
         **kwargs,
     ):
-        if reference_kl_coef > 0 and reference_model is None:
+        self._adapter_reference_kl = (
+            reference_kl_coef > 0 and reference_model is None and splicemem_enabled() and splicemem_adapter_ref_kl()
+        )
+        if reference_kl_coef > 0 and reference_model is None and not self._adapter_reference_kl:
             raise ValueError(
                 f"reference_kl_coef={reference_kl_coef} weights a KL anchor to a frozen reference, but "
                 f"no reference_model was passed, so L_ref would be silently dropped. Pass the reference "
@@ -150,7 +156,16 @@ class DistributedSelfDistillationTrainer(
             )
         self._resolve_stop_token_ids()
 
-        if self.reference_kl_coef > 0:
+        if self.reference_kl_coef > 0 and self._adapter_reference_kl:
+            if find_peft_model(self.model) is None:
+                raise ValueError(
+                    "HALO_SPLICEMEM_ADAPTER_REF_KL requires a PEFT model so disable_adapter() scores the frozen base."
+                )
+            if is_global_main_process():
+                logger.info(
+                    f"SpliceMem adapter-disabled Reference KL active (alpha={self.reference_kl_coef}, 0 extra VRAM)"
+                )
+        elif self.reference_kl_coef > 0:
             warn_unparallelized_reference(
                 self.parallelism_config, ReferenceAlternatives("reference_kl_coef: 0 loads no reference.")
             )
@@ -186,7 +201,7 @@ class DistributedSelfDistillationTrainer(
             return
         planes = 2 + (self.sdpg.sdpg_beta_base != 0.0) + (self.reference_kl_coef > 0)
         models = [self.accelerator.unwrap_model(self.model)]
-        if self.reference_kl_coef > 0:
+        if self.reference_kl_coef > 0 and not self._adapter_reference_kl:
             models.append(self._reference_model)
         warn_if_full_logits_large(
             args,
@@ -201,7 +216,7 @@ class DistributedSelfDistillationTrainer(
     def _resolve_chunked_loss_modules(self) -> _ChunkedLossModules:
         """Resolved once, as each lookup unwraps a model through its whole module tree."""
         if self._chunked_loss_modules is None:
-            reference = self._reference_model if self.reference_kl_coef > 0 else None
+            reference = self._reference_model if (self.reference_kl_coef > 0 and not self._adapter_reference_kl) else None
             self._chunked_loss_modules = _ChunkedLossModules(
                 student=self._resolve_projected_model(self.model),
                 reference=None if reference is None else self._resolve_projected_model(reference),
@@ -213,9 +228,24 @@ class DistributedSelfDistillationTrainer(
 
         teacher = {k[len("teacher_") :]: inputs.pop(k) for k in list(inputs) if k.startswith("teacher_")}
         confidence_weights = inputs.pop("confidence_weights", None)
+        splicemem_meta = inputs.pop("splicemem_meta", None)
+        splicemem_opd_scale = inputs.pop("splicemem_opd_scale", None)
+        splicemem_ref_scale = inputs.pop("splicemem_ref_scale", None)
 
         labels = inputs["labels"]
         model_inputs = logits_forward_inputs(inputs)
+        if splicemem_meta is not None:
+            from halo.splicemem.flex_attention import build_splicemem_batch_masks
+
+            unwrapped_cfg = self.accelerator.unwrap_model(model).config
+            text_cfg = unwrapped_cfg.get_text_config() if hasattr(unwrapped_cfg, "get_text_config") else unwrapped_cfg
+            sw = int(getattr(text_cfg, "sliding_window", None) or 2048)
+            st_masks, te_masks = build_splicemem_batch_masks(
+                splicemem_meta, model_inputs["input_ids"].size(1), sw, model_inputs["input_ids"].device
+            )
+            model_inputs["attention_mask"] = st_masks
+            if "attention_mask" in teacher:
+                teacher["attention_mask"] = te_masks
         # Rows padding an eval split's final round repeat its first rows, so every term reads the split's own.
         real = self.eval_split_rows(labels.size(0))
         if confidence_weights is not None:
@@ -237,10 +267,13 @@ class DistributedSelfDistillationTrainer(
         metrics = {"sft_loss": sft_loss.detach()}
         if opd_loss is not None:
             beta = self._opd_beta()
-            loss = loss + beta * opd_loss
-            metrics.update(self._opd_metrics(opd_loss, beta))
+            opd_mult = float(splicemem_opd_scale.mean().item()) if splicemem_opd_scale is not None else 1.0
+            eff_beta = beta * opd_mult
+            loss = loss + eff_beta * opd_loss
+            metrics.update(self._opd_metrics(opd_loss, eff_beta))
         if ref_loss is not None:
-            loss = loss + self.reference_kl_coef * ref_loss
+            ref_mult = float(splicemem_ref_scale.mean().item()) if splicemem_ref_scale is not None else 1.0
+            loss = loss + (self.reference_kl_coef * ref_mult) * ref_loss
             metrics["reference_kl"] = ref_loss.detach()
 
         self.store_batch_metrics(metrics, "train" if self.model.training else "eval", real)
@@ -279,9 +312,18 @@ class DistributedSelfDistillationTrainer(
 
         ref_loss = None
         if self.reference_kl_coef > 0:
-            with torch.no_grad():
-                ref_logits = split_rows_head(self._reference_model(**model_inputs).logits, real)
-            ref_loss = self._reference_loss(student_logits, ref_logits, labels)
+            if self._adapter_reference_kl:
+                peft_m = find_peft_model(model)
+                ref_in = _teacher_inputs(model_inputs, teacher) if teacher else model_inputs
+                with privileged_teacher_pass(model), peft_m.disable_adapter():
+                    ref_logits = split_rows_head(model(**ref_in).logits, real)
+                ref_loss = self._response_divergence(
+                    self.reference_kl_loss_fn, student_logits, labels[:, 1:] != LABEL_IGNORE_INDEX, ref_logits, labels[:, 1:] != LABEL_IGNORE_INDEX
+                )
+            else:
+                with torch.no_grad():
+                    ref_logits = split_rows_head(self._reference_model(**model_inputs).logits, real)
+                ref_loss = self._reference_loss(student_logits, ref_logits, labels)
         return student_outputs, sft_loss, opd_loss, ref_loss
 
     def _projected_losses(self, model, model_inputs, labels, teacher, real, confidence_weights, reuse):
@@ -346,7 +388,7 @@ class DistributedSelfDistillationTrainer(
                 self._opd_mask(labels),
                 confidence_weights if self.confidence_weight_opd else None,
             )
-        if reference is not None:
+        if reference is not None or self._adapter_reference_kl:
             ref_loss = masked_token_mean(per_token(terms[-1]), supervised)
         return sft_loss, opd_loss, ref_loss
 
@@ -384,6 +426,14 @@ class DistributedSelfDistillationTrainer(
             targets.append(ProjectedTarget(self.sdpg_loss_fn, head.project, teacher_rows))
         if reference is not None:
             targets.append(reference)
+        elif self._adapter_reference_kl:
+            peft_m = find_peft_model(model)
+            ref_in = teacher_inputs if teacher_inputs is not None else model_inputs
+            ref_pos = teacher_positions if teacher_positions is not None else positions
+            with privileged_teacher_pass(model), peft_m.disable_adapter():
+                ref_hidden = self._backbone_last_hidden_state(backbone, **ref_in)
+                ref_rows = head.head_inputs_at(ref_hidden, ref_pos)
+            targets.append(ProjectedTarget(self.reference_kl_loss_fn, head.project, ref_rows))
         return projected_distillation_terms(
             head.project,
             student_rows,

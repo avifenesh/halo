@@ -181,3 +181,24 @@ def is_accelerate_fsdp_launch() -> bool:
 def is_accelerate_launch() -> bool:
     """``accelerate launch`` sets ``ACCELERATE_MIXED_PRECISION`` for every config; torchrun never does."""
     return env_str("ACCELERATE_MIXED_PRECISION") is not None or is_accelerate_fsdp_launch()
+
+
+def splicemem_enabled() -> bool:
+    """Enable native SpliceMem architectural privileged self-distillation (13-layer Global-NoPE + FlexAttention)."""
+    return env_flag("HALO_SPLICEMEM", False)
+
+
+def splicemem_concise_opd_scale() -> float:
+    """OPD loss scale on ultra-concise multi-hop rows (0.0 prevents verbose Full-OPD ceiling)."""
+    val = env_float("HALO_SPLICEMEM_CONCISE_OPD_SCALE", 0.0)
+    return 0.0 if val is None else max(0.0, val)
+
+
+def splicemem_perm_aug() -> bool:
+    """Randomly permute independent memory blocks on every epoch for order-free KV invariance."""
+    return env_flag("HALO_SPLICEMEM_PERM_AUG", True)
+
+
+def splicemem_adapter_ref_kl() -> bool:
+    """Compute reference KL via PEFT disable_adapter() instead of loading a second 60 GB reference model."""
+    return env_flag("HALO_SPLICEMEM_ADAPTER_REF_KL", True)
