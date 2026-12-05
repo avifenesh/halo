@@ -4,11 +4,13 @@
 #   2. AdvKV-120 100%-OOD — 4-GPU sharded + merged
 #   3. Unseen-64 (32K-128K) — 4-GPU sharded + merged
 #   4. 39K-158K Splice-Zoom (32 items)
-# Uses 1.04 GB/s Xet snapshot_download to local NVMe /tmp/cand (never slow FUSE!).
+# Downloads public pinned Muse-Glimmer-30B via Xet (~17s) + tiny private LoRA (~1.5s) and
+# performs bit-exact FP32 GPU merge into /tmp/cand (zero private 60GB repo needed!).
 set -euo pipefail
 
-TAG="${1:-v10_wonder}"
-HF_REPO="${2:-Avifenesh/splicemem-v10-wonder-private}"
+TAG="${1:-v12_gold}"
+LORA_REPO="${2:-Avifenesh/splicemem-v12-gold-loras-private}"
+LORA_SUBDIR="${3:-}"  # e.g. checkpoint-200 or soup_200_250; empty => download LORA_REPO as merged model
 MODEL_DIR="/tmp/cand"
 export HF_HOME=/tmp/hf_cache
 export PYTHONPATH=/mnt/halo/repo:/mnt/halo/repo/scripts/eval
@@ -17,14 +19,39 @@ OUT_LOCAL="/tmp/eval_b"
 OUT_BUCKET="/mnt/halo/evals/${TAG}"
 mkdir -p "$OUT_LOCAL" "$OUT_BUCKET"
 
-python3 -u - "$HF_REPO" "$MODEL_DIR" << 'PY'
+if [[ -n "$LORA_SUBDIR" ]]; then
+  python3 -u - "$LORA_REPO" "$LORA_SUBDIR" << 'PY'
+import sys, time
+from huggingface_hub import snapshot_download
+lora_repo, subdir = sys.argv[1], sys.argv[2]
+t0 = time.perf_counter()
+print("[xet] Downloading pinned meta-models/Muse-Glimmer-30B -> /tmp/base...", flush=True)
+snapshot_download(
+    "meta-models/Muse-Glimmer-30B",
+    revision="1297fd7dfeac4598948a5d15886968435c81c2b7",
+    local_dir="/tmp/base",
+)
+print(f"[xet] Base ready in {time.perf_counter()-t0:.1f}s; fetching {lora_repo}/{subdir}...", flush=True)
+t1 = time.perf_counter()
+snapshot_download(lora_repo, local_dir="/tmp/lora", allow_patterns=[f"{subdir}/*"])
+print(f"[xet] LoRA ready in {time.perf_counter()-t1:.1f}s", flush=True)
+PY
+  python3 -u /mnt/halo/repo/scripts/hf/merge_lora_to_bf16.py \
+    --base-dir /tmp/base \
+    --lora-dir "/tmp/lora/${LORA_SUBDIR}" \
+    --out-dir "$MODEL_DIR" \
+    --delete-base
+else
+  python3 -u - "$LORA_REPO" "$MODEL_DIR" << 'PY'
 import sys, time
 from huggingface_hub import snapshot_download
 t0 = time.perf_counter()
-print(f"[xet] Downloading {sys.argv[1]} -> {sys.argv[2]}...", flush=True)
+print(f"[xet] Downloading merged {sys.argv[1]} -> {sys.argv[2]}...", flush=True)
 snapshot_download(sys.argv[1], local_dir=sys.argv[2])
 print(f"[xet] Ready in {time.perf_counter()-t0:.1f}s", flush=True)
 PY
+fi
+df -h /tmp || true
 
 export HF_HUB_OFFLINE=1
 

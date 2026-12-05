@@ -3,11 +3,13 @@
 #   100% STRICTLY UNTOUCHED External Published Benchmarks (Base + Cand paired!):
 #     1. THUDM/LongBench hotpotqa (n=200) — Base & Cand
 #     2. THUDM/LongBench multifieldqa_en (n=150) — Base & Cand
-# Uses 1.04 GB/s Xet snapshot_download to local NVMe /tmp/{cand,base} (never slow FUSE!).
+# Downloads public pinned Muse-Glimmer-30B via Xet (~17s) + tiny private LoRA (~1.5s) and
+# performs bit-exact FP32 GPU merge into /tmp/cand while keeping /tmp/base intact!
 set -euo pipefail
 
-TAG="${1:-v10_wonder}"
-HF_REPO="${2:-Avifenesh/splicemem-v10-wonder-private}"
+TAG="${1:-v12_gold}"
+LORA_REPO="${2:-Avifenesh/splicemem-v12-gold-loras-private}"
+LORA_SUBDIR="${3:-}"  # e.g. checkpoint-200 or soup_200_250; empty => download LORA_REPO as merged model
 CAND_DIR="/tmp/cand"
 BASE_DIR="/tmp/base"
 export HF_HOME=/tmp/hf_cache
@@ -17,20 +19,39 @@ OUT_LOCAL="/tmp/eval_c2"
 OUT_BUCKET="/mnt/halo/evals/${TAG}"
 mkdir -p "$OUT_LOCAL" "$OUT_BUCKET" /tmp/ext
 
-python3 -u - "$HF_REPO" "$CAND_DIR" "$BASE_DIR" << 'PY'
+python3 -u - "$LORA_REPO" "$LORA_SUBDIR" "$CAND_DIR" "$BASE_DIR" << 'PY'
 import pathlib, sys, time, zipfile
 from huggingface_hub import hf_hub_download, snapshot_download
+lora_repo, subdir, cand_dir, base_dir = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 t0 = time.perf_counter()
-snapshot_download(sys.argv[1], local_dir=sys.argv[2])
-print(f"[xet] Cand ready in {time.perf_counter()-t0:.1f}s", flush=True)
+print("[xet] Downloading pinned meta-models/Muse-Glimmer-30B -> /tmp/base...", flush=True)
+snapshot_download(
+    "meta-models/Muse-Glimmer-30B",
+    revision="1297fd7dfeac4598948a5d15886968435c81c2b7",
+    local_dir=base_dir,
+)
+print(f"[xet] Base ready in {time.perf_counter()-t0:.1f}s", flush=True)
 t1 = time.perf_counter()
-snapshot_download("meta-models/Muse-Glimmer-30B", revision="1297fd7dfeac4598948a5d15886968435c81c2b7", local_dir=sys.argv[3])
-print(f"[xet] Base ready in {time.perf_counter()-t1:.1f}s", flush=True)
+if subdir:
+    snapshot_download(lora_repo, local_dir="/tmp/lora", allow_patterns=[f"{subdir}/*"])
+    print(f"[xet] LoRA {lora_repo}/{subdir} ready in {time.perf_counter()-t1:.1f}s", flush=True)
+else:
+    snapshot_download(lora_repo, local_dir=cand_dir)
+    print(f"[xet] Cand ready in {time.perf_counter()-t1:.1f}s", flush=True)
 ext = pathlib.Path("/tmp/ext")
 z = hf_hub_download("THUDM/LongBench", "data.zip", repo_type="dataset")
 zipfile.ZipFile(z).extractall(ext)
 print("LongBench v1 ready in /tmp/ext/data", flush=True)
 PY
+
+if [[ -n "$LORA_SUBDIR" ]]; then
+  python3 -u /mnt/halo/repo/scripts/hf/merge_lora_to_bf16.py \
+    --base-dir "$BASE_DIR" \
+    --lora-dir "/tmp/lora/${LORA_SUBDIR}" \
+    --out-dir "$CAND_DIR"
+fi
+df -h /tmp || true
+export HF_HUB_OFFLINE=1
 
 run_lb1() {
   local ds="$1"
