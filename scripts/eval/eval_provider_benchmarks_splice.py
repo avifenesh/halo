@@ -209,19 +209,28 @@ def load_suite_items(suite: str, data_dir: Optional[str] = None) -> List[Dict[st
     if suite == "mmmu_pro":
         from datasets import load_dataset
         import ast
+        import string
 
         ds = load_dataset("MMMU/MMMU_Pro", "standard (10 options)", split="test")
         items = []
         for idx, row in enumerate(ds):
             opts_raw = row["options"]
-            if isinstance(opts_raw, str):
-                try:
-                    opts = ast.literal_eval(opts_raw)
-                except Exception:
-                    opts = json.loads(opts_raw)
-            else:
+            if isinstance(opts_raw, (list, tuple)):
                 opts = list(opts_raw)
-            letters = "ABCDEFGHIJ"[: len(opts)]
+            elif isinstance(opts_raw, str):
+                try:
+                    parsed = ast.literal_eval(opts_raw)
+                    opts = list(parsed) if isinstance(parsed, (list, tuple)) else [str(parsed)]
+                except Exception:
+                    try:
+                        parsed = json.loads(opts_raw)
+                        opts = list(parsed) if isinstance(parsed, (list, tuple)) else [str(parsed)]
+                    except Exception:
+                        opts = [opts_raw]
+            else:
+                opts = [str(opts_raw)]
+            opts = opts[:26]
+            letters = string.ascii_uppercase[: len(opts)]
             opt_lines = "\n".join(f"{letters[i]}) {opts[i]}" for i in range(len(opts)))
             q_text = str(row["question"]).strip()
             images = []
@@ -878,6 +887,8 @@ def main() -> None:
                 valid_batch.append(it)
             except Exception as e:
                 print(f"[ERR prefill idx={it['idx']} id={it['id']}]: {e}", flush=True)
+                if args.smoke_n > 0:
+                    raise
                 rec = {
                     "idx": it["idx"],
                     "id": it["id"],
