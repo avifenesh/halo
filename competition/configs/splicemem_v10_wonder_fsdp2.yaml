@@ -1,0 +1,81 @@
+# Halo 1.3.0 Native FSDP2 Configuration for #3 SpliceMem-v10-Wonder (Muse-Glimmer-30B)
+# Single-command reproducible from official meta-models/Muse-Glimmer-30B via Halo's native
+# DistributedSelfDistillationTrainer + FSDP2 (SHARD_GRAD_OP + deferred grad sync) + splicemem_flex.
+#
+# Wave 10 Muse-Wonder-1.0 Full-Teacher Super-Distillation + Gentle-LR Heavy-Replay Upgrade:
+#   1. Multi-Format Order-Free Muse-Wonder-1.0 SpliceMem Traces (Passage i:, Document i:,
+#      === MEMORY BLOCK i ===, raw paragraphs; both plain concise QA and \boxed{} answers;
+#      25-85w strictly order-free reasoning eliminating 192-tok CoT truncation).
+#   2. Heavy (~48%) High-IQ Replay prioritized by verified Muse-Wonder-1.0 solutions across ALL 8
+#      text HO9 axes (omni_math_hard, zebralogic_hard, supergpqa_stem, single-block coding_hard,
+#      instruction_following, world_physics, hallucination_abstention, doc_extraction).
+#   3. Gentle learning rate (1.2e-5, cosine decay, 30-step warmup) + strong zero-VRAM Base Ref-KL
+#      (reference_kl_coef: 0.30 via disable_adapter) + dense checkpointing every 50 steps for full
+#      zero-leak Dev-80 + Dev-MultiFormat-80 + Dev-9 (180) checkpoint & soup selection.
+#
+# Launch:
+#   HALO_SPLICEMEM=1 HALO_SPLICEMEM_PERM_AUG=1 HALO_SPLICEMEM_ADAPTER_REF_KL=1 \
+#     PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+#     torchrun --nproc_per_node=4 scripts/training/distillation/self_distill.py \
+#       competition/configs/splicemem_v10_wonder_fsdp2.yaml
+
+# --- Model ---
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+attn_implementation: splicemem_flex
+use_liger_kernel: false
+
+# --- LoRA (identical basis to v6-halo / v4-halo for exact Dev soup compatibility) ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj|gate_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Halo DistributedSelfDistillationTrainer (L = L_sft + beta(k)*L_OPD + alpha*L_ref) ---
+use_chunked_distillation_loss: true
+sdpg_beta_base: 0.5
+sdpg_beta_warmup_steps: 25
+sdpg_loss: reverse_kl
+opd_exclude_eos: true
+reference_kl_coef: 0.30
+reference_kl_loss: reverse_kl
+train_on_completions_only: true
+assistant_message_template: "<|start|>assistant"
+
+# --- Dataset (12-suite zero-leak Muse-Wonder-1.0 multi-format + ~48% heavy replay) ---
+dataset: /mnt/Data/splicemem_data/train_v10_wonder_halo.jsonl
+test_size: 0.01
+max_length: 9216
+remove_unused_columns: false
+train_sampling_strategy: sequential
+
+# --- FSDP2 PCIe-Tuned Gentle Schedule (4x RTX PRO 6000 96 GB, ~1.00 full epoch, ckpt every 50 steps) ---
+fsdp_reshard_after_forward: false
+fsdp_reshard_after_backward: false
+fsdp_defer_grad_sync: true
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+optim: adamw_torch_fused
+learning_rate: 1.2e-05
+warmup_steps: 30
+lr_scheduler_type: cosine
+weight_decay: 0.01
+max_grad_norm: 1.0
+max_steps: 375
+eval_strategy: "no"
+save_strategy: steps
+save_steps: 50
+save_only_model: true
+logging_steps: 1
+logging_first_step: true
+report_to: none
+bf16: true
+seed: 202610
+data_seed: 202610
+dataloader_num_workers: 0
+output_dir: /mnt/Data/runs/splicemem_v10_wonder_fsdp2

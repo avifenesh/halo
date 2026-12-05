@@ -156,7 +156,7 @@ def call_meta_api(
     max_tokens: int,
     reasoning_effort: str,
     temperature: float = 0.2,
-    retries: int = 4,
+    retries: int = 8,
 ) -> Tuple[Optional[str], Dict[str, int], str]:
     payload: Dict[str, Any] = {
         "model": model,
@@ -178,7 +178,7 @@ def call_meta_api(
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=90) as resp:
+            with urllib.request.urlopen(req, timeout=120) as resp:
                 obj = json.loads(resp.read().decode("utf-8"))
                 msg = obj["choices"][0]["message"]
                 content = msg.get("content")
@@ -190,7 +190,7 @@ def call_meta_api(
                 if content is None or not str(content).strip():
                     # Increase token budget if reasoning filled max_tokens
                     if attempt < retries - 1:
-                        payload["max_tokens"] = min(6144, int(payload["max_tokens"] * 1.6))
+                        payload["max_tokens"] = min(8192, int(payload["max_tokens"] * 1.6))
                         data = json.dumps(payload).encode("utf-8")
                         continue
                     return None, u_clean, "empty_content_reasoning_cap"
@@ -203,14 +203,14 @@ def call_meta_api(
             except Exception:
                 pass
             if code in (429, 500, 502, 503, 504) and attempt < retries - 1:
-                time.sleep(min(20.0, (2 ** attempt) + random.random()))
+                time.sleep(min(35.0, (1.8 ** (attempt + 1)) + random.uniform(0.5, 2.5)))
                 continue
-            return None, {"prompt_tokens": 0, "completion_tokens": 0}, f"http_{code}:{body}"
+            return None, {"prompt_tokens": 0, "completion_tokens": 0}, f"http_{code}"
         except Exception as e:
             if attempt < retries - 1:
-                time.sleep(min(15.0, (2 ** attempt) + random.random()))
+                time.sleep(min(25.0, (1.8 ** (attempt + 1)) + random.uniform(0.5, 2.0)))
                 continue
-            return None, {"prompt_tokens": 0, "completion_tokens": 0}, f"exc:{str(e)[:120]}"
+            return None, {"prompt_tokens": 0, "completion_tokens": 0}, f"exc:{type(e).__name__}"
     return None, {"prompt_tokens": 0, "completion_tokens": 0}, "retries_exhausted"
 
 
@@ -569,7 +569,7 @@ def main() -> None:
                     done_n += 1
                     tot_p_tok += usage.get("prompt_tokens", 0)
                     tot_c_tok += usage.get("completion_tokens", 0)
-                    stats[status.split("(")[0].split(":")[0]] += 1
+                    stats[status.split("(")[0]] += 1
                     if row is not None:
                         fout.write(json.dumps(row, ensure_ascii=False) + "\n")
                         fout.flush()
