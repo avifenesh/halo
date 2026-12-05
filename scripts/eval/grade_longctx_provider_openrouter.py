@@ -57,10 +57,11 @@ async def grade_all(args: argparse.Namespace) -> None:
     records.sort(key=lambda r: r["idx"])
     print(f"[grade {args.suite}] Loaded {len(records)} unique records; judge={args.judge_model}", flush=True)
 
-    key = os.environ.get("OPENROUTER_API_KEY", "")
+    key = os.environ.get(args.api_key_env, "")
     if not key:
-        raise RuntimeError("OPENROUTER_API_KEY not set!")
+        raise RuntimeError(f"{args.api_key_env} not set!")
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    endpoint = f"{args.api_base.rstrip('/')}/chat/completions"
     sem = asyncio.Semaphore(args.concurrency)
 
     async def grade_one(client: httpx.AsyncClient, rec: Dict[str, Any]) -> Tuple[bool, str]:
@@ -96,7 +97,7 @@ async def grade_all(args: argparse.Namespace) -> None:
             for attempt in range(4):
                 try:
                     r = await client.post(
-                        "https://openrouter.ai/api/v1/chat/completions",
+                        endpoint,
                         headers=headers,
                         json={
                             "model": args.judge_model,
@@ -105,15 +106,18 @@ async def grade_all(args: argparse.Namespace) -> None:
                                 {"role": "user", "content": usr_p},
                             ],
                             "temperature": 0.0,
-                            "response_format": {"type": "json_object"},
+                            "max_tokens": 512,
                         },
-                        timeout=60.0,
+                        timeout=90.0,
                     )
                     if r.status_code == 200:
-                        txt = r.json()["choices"][0]["message"]["content"]
+                        txt = r.json()["choices"][0]["message"]["content"] or ""
                         m = re.search(r"\{.*\}", txt, re.S)
-                        obj = json.loads(m.group(0) if m else txt)
-                        v = str(obj.get("verdict", "")).upper().strip()
+                        if m:
+                            obj = json.loads(m.group(0))
+                            v = str(obj.get("verdict", "")).upper().strip()
+                        else:
+                            v = "CORRECT" if ("CORRECT" in txt.upper() and "INCORRECT" not in txt.upper()) else "INCORRECT"
                         return (v == "CORRECT"), v
                     await asyncio.sleep(2 * (attempt + 1))
                 except Exception:
@@ -170,7 +174,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--suite", required=True, choices=["aa_lcr", "beam_128k"])
     ap.add_argument("--inputs", nargs="+", required=True)
-    ap.add_argument("--judge-model", default="openai/gpt-5.4")
+    ap.add_argument("--judge-model", default="openai/gpt-oss-120b")
+    ap.add_argument("--api-base", default="https://api.tokenfactory.nebius.com/v1")
+    ap.add_argument("--api-key-env", default="NEBIUS_API_KEY")
     ap.add_argument("--concurrency", type=int, default=12)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()

@@ -217,13 +217,15 @@ async def run_single_task(
     }
 
 
-async def judge_claims_openrouter(
+async def judge_claims_openai_compat(
     records: List[Dict[str, Any]],
-    openrouter_key: str,
-    judge_model: str = "google/gemini-2.5-pro",
+    api_base: str,
+    api_key: str,
+    judge_model: str = "openai/gpt-oss-120b",
 ) -> Dict[str, Any]:
     """Grade MCP-Atlas GTFA_CLAIMS coverage (>0.75 pass threshold, matching Meta methodology)."""
-    headers = {"Authorization": f"Bearer {openrouter_key}", "Content-Type": "application/json"}
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    endpoint = f"{api_base.rstrip('/')}/chat/completions"
     sem = asyncio.Semaphore(8)
 
     async def grade_one(client: httpx.AsyncClient, rec: Dict[str, Any]) -> Tuple[float, bool, List[str]]:
@@ -251,18 +253,18 @@ async def judge_claims_openrouter(
             for attempt in range(3):
                 try:
                     r = await client.post(
-                        "https://openrouter.ai/api/v1/chat/completions",
+                        endpoint,
                         headers=headers,
                         json={
                             "model": judge_model,
                             "messages": [{"role": "user", "content": prompt}],
                             "temperature": 0.0,
-                            "response_format": {"type": "json_object"},
+                            "max_tokens": 1024,
                         },
-                        timeout=60.0,
+                        timeout=90.0,
                     )
                     if r.status_code == 200:
-                        txt = r.json()["choices"][0]["message"]["content"]
+                        txt = r.json()["choices"][0]["message"]["content"] or ""
                         m = re.search(r"\{.*\}", txt, re.S)
                         obj = json.loads(m.group(0) if m else txt)
                         verdicts = [str(v).upper() for v in obj.get("verdicts", [])]
@@ -413,9 +415,9 @@ async def main_async(args: argparse.Namespace) -> None:
     await asyncio.gather(*(worker(t) for t in todo))
 
     all_recs = [done_map[t["task_id"]] for t in eligible if t["task_id"] in done_map]
-    or_key = os.environ.get("OPENROUTER_API_KEY", "")
-    if or_key:
-        summary = await judge_claims_openrouter(all_recs, or_key, judge_model=args.judge_model)
+    j_key = os.environ.get(args.judge_key_env, "")
+    if j_key:
+        summary = await judge_claims_openai_compat(all_recs, args.judge_api_base, j_key, judge_model=args.judge_model)
         summary["live_servers_online"] = srv_info.get("online")
         summary["live_tools_count"] = len(live_tool_map)
         summary["mode"] = "13L_NoPE_MultiTurn_Splice"
@@ -434,7 +436,9 @@ def main() -> None:
     ap.add_argument("--concurrency", type=int, default=2)
     ap.add_argument("--max-turns", type=int, default=16)
     ap.add_argument("--max-tokens", type=int, default=3072)
-    ap.add_argument("--judge-model", default="google/gemini-2.5-pro")
+    ap.add_argument("--judge-model", default="openai/gpt-oss-120b")
+    ap.add_argument("--judge-api-base", default="https://api.tokenfactory.nebius.com/v1")
+    ap.add_argument("--judge-key-env", default="NEBIUS_API_KEY")
     ap.add_argument("--out-jsonl", required=True)
     ap.add_argument("--out-summary", required=True)
     args = ap.parse_args()
