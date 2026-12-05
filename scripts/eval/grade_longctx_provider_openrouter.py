@@ -106,7 +106,7 @@ async def grade_all(args: argparse.Namespace) -> None:
                                 {"role": "user", "content": usr_p},
                             ],
                             "temperature": 0.0,
-                            "max_tokens": 512,
+                            "max_tokens": 2560,
                         },
                         timeout=90.0,
                     )
@@ -174,7 +174,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--suite", required=True, choices=["aa_lcr", "beam_128k"])
     ap.add_argument("--inputs", nargs="+", required=True)
-    ap.add_argument("--judge-model", default="deepseek-ai/DeepSeek-V4.1-Flash-1017")
+    ap.add_argument("--judge-model", default="deepseek-ai/DeepSeek-V4.1-Flash-1017-fast")
     ap.add_argument("--api-base", default="https://api.tokenfactory.nebius.com/v1")
     ap.add_argument("--api-key-env", default="NEBIUS_API_KEY")
     ap.add_argument("--concurrency", type=int, default=12)

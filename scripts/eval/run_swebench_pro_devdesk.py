@@ -260,12 +260,13 @@ def run_one_swebench_task(
                     if "COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT" in content:
                         submitted = True
                         break
-                    # Nudge once to use bash tool if model stopped early without calling tools
+                    # Nudge once to use bash tool if model stopped early or truncated mid-thinking
                     if turn < max_turns - 1:
+                        print(f"  [swe {iid[:28]} t={turn}] no tool call (finish={resp['choices'][0].get('finish_reason')}, len_c={len(content)}) -> nudging", flush=True)
                         messages.append(
                             {
                                 "role": "user",
-                                "content": "Please continue using the `bash` tool to implement/verify your fix, or run `echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT` if done.",
+                                "content": "Please keep reasoning concise and invoke the `bash` tool to implement/test your fix, or run `echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT` if done.",
                             }
                         )
                         continue
@@ -280,6 +281,7 @@ def run_one_swebench_task(
                         cmd_str = str(ad.get("command", ""))
                     except Exception:
                         cmd_str = ""
+                    print(f"  [swe {iid[:28]} t={turn}] $ {cmd_str.replace(chr(10), ' ')[:95]}", flush=True)
                     if "COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT" in cmd_str:
                         done_flag = True
                         submitted = True

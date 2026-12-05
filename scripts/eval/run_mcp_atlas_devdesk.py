@@ -159,6 +159,15 @@ async def run_single_task(
             messages.append(assistant_rec)
 
             if not tcs:
+                if not content.strip() and turn < max_turns - 1:
+                    # Truncated mid-thinking (finish_reason=length): ask for concise direct answer/tool step
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": "Your previous response reached the token limit during reasoning. Please proceed directly with the next tool call or provide your final answer concisely.",
+                        }
+                    )
+                    continue
                 final_answer = content
                 stop_reason = "completed"
                 break
@@ -267,7 +276,7 @@ async def judge_claims_openai_compat(
                             "model": judge_model,
                             "messages": [{"role": "user", "content": prompt}],
                             "temperature": 0.0,
-                            "max_tokens": 1024,
+                            "max_tokens": 2560,
                         },
                         timeout=90.0,
                     )
@@ -444,7 +453,7 @@ def main() -> None:
     ap.add_argument("--concurrency", type=int, default=2)
     ap.add_argument("--max-turns", type=int, default=16)
     ap.add_argument("--max-tokens", type=int, default=3072)
-    ap.add_argument("--judge-model", default="deepseek-ai/DeepSeek-V4.1-Flash-1017")
+    ap.add_argument("--judge-model", default="deepseek-ai/DeepSeek-V4.1-Flash-1017-fast")
     ap.add_argument("--judge-api-base", default="https://api.tokenfactory.nebius.com/v1")
     ap.add_argument("--judge-key-env", default="NEBIUS_API_KEY")
     ap.add_argument("--out-jsonl", required=True)
