@@ -436,7 +436,7 @@ def main() -> None:
     ap.add_argument("--concurrency", type=int, default=2)
     ap.add_argument("--max-turns", type=int, default=16)
     ap.add_argument("--max-tokens", type=int, default=3072)
-    ap.add_argument("--judge-model", default="openai/gpt-oss-120b")
+    ap.add_argument("--judge-model", default="deepseek-ai/DeepSeek-V4-Pro-0813")
     ap.add_argument("--judge-api-base", default="https://api.tokenfactory.nebius.com/v1")
     ap.add_argument("--judge-key-env", default="NEBIUS_API_KEY")
     ap.add_argument("--out-jsonl", required=True)
