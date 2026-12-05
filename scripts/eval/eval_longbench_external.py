@@ -82,15 +82,15 @@ def extract_user_answer(raw: str) -> str:
 
 def extract_mcq_letter(raw: str) -> str:
     ans = extract_user_answer(raw)
-    m = re.search(r"\b(?:answer\s*(?:is)?\s*[:\(]*\s*)?([ABCD])\b", ans)
+    m0 = re.match(r"^\s*[\(\*\[]*\s*([ABCD])(?:\b|[\)\]\.\s])", ans)
+    if m0:
+        return m0.group(1).upper()
+    m = re.search(r"\(([ABCD])\)", ans)
     if m:
         return m.group(1).upper()
-    m2 = re.search(r"\(([ABCD])\)", ans, re.I)
+    m2 = re.search(r"\b(?:answer\s*(?:is)?\s*[:\(]*\s*)?([ABCD])\b", ans)
     if m2:
         return m2.group(1).upper()
-    for ch in ans.upper():
-        if ch in "ABCD":
-            return ch
     return ""
 
 
@@ -593,7 +593,11 @@ def run_gpu_eval(args: argparse.Namespace) -> None:
     print(f"[shard {args.shard_idx}] Running {len(shard_items)}/{len(items)} items across arms={arms} (k={args.k1}+{args.k2})", flush=True)
     for idx, it in enumerate(shard_items):
         blocks = it["blocks"]
-        q_suffix = f"\nQuestion: {it['question']}\nAnswer:<|eot|><|start|>assistant"
+        if it["mcq"]:
+            # Official LongBench-v2 direct-answer no-CoT MCQ: bypass to=self chain-of-thought cleanly!
+            q_suffix = f"\n{it['question']}\nAnswer:<|eot|><|start|>assistant to=user<|message|>The correct answer is ("
+        else:
+            q_suffix = f"\nQuestion: {it['question']}\nAnswer:<|eot|><|start|>assistant"
         q_ids = tok(q_suffix, return_tensors="pt", add_special_tokens=False).input_ids.to("cuda:0")
         blk_ids_list = [tok(b, return_tensors="pt", add_special_tokens=False).input_ids.to("cuda:0") for b in blocks]
         blk_lens = [t.shape[1] for t in blk_ids_list]
