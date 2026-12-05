@@ -269,7 +269,7 @@ def train_v11_hidden_align_b200(init_adapter: str = "/mnt/halo/runs/splicemem_v1
             "HALO_SPLICEMEM_CONCISE_OPD_SCALE": "1.0",
             "HALO_SPLICEMEM_PERM_AUG": "1",
             "HALO_SPLICEMEM_ADAPTER_REF_KL": "1",
-            "HALO_SPLICEMEM_HIDDEN_ALIGN_COEF": "0.5",
+            "HALO_SPLICEMEM_HIDDEN_ALIGN_COEF": "1.0",
             "HALO_SPLICEMEM_HIDDEN_ALIGN_LAYERS": "15,27,39",
             "HALO_SPLICEMEM_INIT_ADAPTER": init_adapter,
         }
@@ -277,7 +277,7 @@ def train_v11_hidden_align_b200(init_adapter: str = "/mnt/halo/runs/splicemem_v1
 
     print(
         f"=== [Modal B200:4 2/2] Native Halo 1.3.0 FSDP2 SpliceMem-v11-HiddenAlign "
-        f"(300 steps, init={init_adapter}, hidden_align=0.5 @ L15,27,39,51, beta=1.5, ref_kl=0.35) ===",
+        f"(300 steps, init={init_adapter}, hidden_align=1.0 @ L15,27,39,51, beta=1.5, ref_kl=0.35) ===",
         flush=True,
     )
     proc = subprocess.run(
