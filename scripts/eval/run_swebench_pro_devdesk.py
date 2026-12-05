@@ -194,12 +194,11 @@ def run_one_swebench_task(
     )
     user_prompt = (
         f"Please solve this issue in `{repo_root}`:\n\n{instruction}\n\n"
-        "Workflow:\n"
-        "1. Inspect the repository structure and locate relevant files.\n"
-        "2. Understand root cause and reproduce with existing or minimal tests.\n"
-        "3. Apply a clean, minimal fix.\n"
-        "4. Verify tests pass and check `git diff`.\n"
-        "5. Finish by running `echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT`."
+        f"You have up to {max_turns} bash turns. Be focused and decisive:\n"
+        "1. Quickly locate the relevant source files (rg/grep/find) in the first few turns.\n"
+        "2. Inspect the bug & write a clean, minimal code edit early (you can edit files with python3 or sed/cat).\n"
+        "3. Run targeted unit tests to verify your fix and check `git diff`.\n"
+        "4. Once verified, run `echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT`."
     )
     messages: List[Dict[str, Any]] = [
         {"role": "system", "content": sys_prompt},
@@ -214,6 +213,13 @@ def run_one_swebench_task(
     try:
         with httpx.Client(timeout=httpx.Timeout(300.0, connect=15.0)) as client:
             for turn in range(max_turns):
+                if turn == max_turns - 8:
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": f"Reminder: 8 turns remaining. Make sure your code fix is applied in `{repo_root}`, verify `git diff`, and submit once tested.",
+                        }
+                    )
                 payload = {
                     "model": "splicemem-v12-gold-c250",
                     "messages": messages,

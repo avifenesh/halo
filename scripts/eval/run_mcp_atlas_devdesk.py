@@ -104,10 +104,18 @@ async def run_single_task(
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=15.0)) as client:
         for turn in range(max_turns):
+            is_last_turn = (turn == max_turns - 1)
+            if is_last_turn:
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": "You have used your tool budget. Now provide your complete, thorough final answer to the user's request based on everything you gathered, without calling any more tools.",
+                    }
+                )
             payload = {
                 "model": "splicemem-v12-gold-c250",
                 "messages": messages,
-                "tools": openai_tools,
+                "tools": None if is_last_turn else openai_tools,
                 "max_tokens": max_tokens,
                 "temperature": 1.0,
                 "top_p": 0.95,
