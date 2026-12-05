@@ -206,6 +206,24 @@ def run_b200_single_shell(cmd: str) -> int:
     return 0
 
 
+@app.function(
+    image=image,
+    cpu=4.0,
+    memory=8192,
+    volumes={"/mnt/halo": volume},
+    secrets=[HF_SECRET],
+    timeout=3600,
+)
+def run_cpu_shell(cmd: str) -> int:
+    """Execute any cheap CPU-only sync/transfer/audit command on Modal Volume (0 GPU cost)."""
+    os.chdir("/work")
+    proc = subprocess.run(["bash", "-euo", "pipefail", "-c", cmd], check=False)
+    volume.commit()
+    if proc.returncode != 0:
+        raise RuntimeError(f"CPU shell command exited with code {proc.returncode}")
+    return 0
+
+
 @app.local_entrypoint()
 def main(action: str = "prefetch", cmd: str = "") -> None:
     if action == "prefetch":
@@ -220,5 +238,9 @@ def main(action: str = "prefetch", cmd: str = "") -> None:
         if not cmd:
             raise ValueError("--cmd required for action=shell1")
         run_b200_single_shell.remote(cmd)
+    elif action == "cpu":
+        if not cmd:
+            raise ValueError("--cmd required for action=cpu")
+        run_cpu_shell.remote(cmd)
     else:
         raise ValueError(f"Unknown action: {action}")

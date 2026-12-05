@@ -3,21 +3,29 @@
 #   100% STRICTLY UNTOUCHED External Published Benchmarks (Base + Cand paired!):
 #     1. THUDM/LongBench hotpotqa (n=200) — Base & Cand
 #     2. THUDM/LongBench multifieldqa_en (n=150) — Base & Cand
+# Uses 1.04 GB/s Xet snapshot_download to local NVMe /tmp/{cand,base} (never slow FUSE!).
 set -euo pipefail
 
 TAG="${1:-v10_wonder}"
-CAND_DIR="${2:-/models/cand}"
-BASE_DIR="${3:-/models/base}"
-export HF_HOME=/tmp/hf
+HF_REPO="${2:-Avifenesh/splicemem-v10-wonder-private}"
+CAND_DIR="/tmp/cand"
+BASE_DIR="/tmp/base"
+export HF_HOME=/tmp/hf_cache
 export PYTHONPATH=/mnt/halo/repo:/mnt/halo/repo/scripts/eval
 
 OUT_LOCAL="/tmp/eval_c2"
 OUT_BUCKET="/mnt/halo/evals/${TAG}"
 mkdir -p "$OUT_LOCAL" "$OUT_BUCKET" /tmp/ext
 
-python3 -u - << 'PY'
-import pathlib, zipfile
-from huggingface_hub import hf_hub_download
+python3 -u - "$HF_REPO" "$CAND_DIR" "$BASE_DIR" << 'PY'
+import pathlib, sys, time, zipfile
+from huggingface_hub import hf_hub_download, snapshot_download
+t0 = time.perf_counter()
+snapshot_download(sys.argv[1], local_dir=sys.argv[2])
+print(f"[xet] Cand ready in {time.perf_counter()-t0:.1f}s", flush=True)
+t1 = time.perf_counter()
+snapshot_download("meta-models/Muse-Glimmer-30B", revision="1297fd7dfeac4598948a5d15886968435c81c2b7", local_dir=sys.argv[3])
+print(f"[xet] Base ready in {time.perf_counter()-t1:.1f}s", flush=True)
 ext = pathlib.Path("/tmp/ext")
 z = hf_hub_download("THUDM/LongBench", "data.zip", repo_type="dataset")
 zipfile.ZipFile(z).extractall(ext)

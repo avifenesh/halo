@@ -1,24 +1,30 @@
 #!/usr/bin/env bash
 # HF Jobs A (h200x4, halo:vllm-0.32.0): Locked General + VLM Evaluation (Dev-9 180 + HO9 899).
-# Mounts:
-#   -v hf://models/<MODEL_REPO>:/models/cand:ro
-#   -v hf://buckets/Avifenesh/halo-splicemem-runs:/mnt/halo:rw
+# Uses 1.04 GB/s Xet snapshot_download to local NVMe /tmp/cand (never slow FUSE!).
 set -euo pipefail
 
 TAG="${1:-v10_wonder}"
-MODE="${2:-both}"  # dev9 | ho9 | both
-MODEL_DIR="${3:-/models/cand}"
+MODE="${2:-ho9}"  # dev9 | ho9 | both
+HF_REPO="${3:-Avifenesh/splicemem-v10-wonder-private}"
+MODEL_DIR="/tmp/cand"
 OUT_LOCAL="/tmp/ho9_out"
 OUT_BUCKET="/mnt/halo/evals/${TAG}"
 mkdir -p "$OUT_LOCAL" "$OUT_BUCKET" /tmp/vllm_logs
 
+export HF_HOME=/tmp/hf_cache
+python3 -u - "$HF_REPO" "$MODEL_DIR" << 'PY'
+import sys, time
+from huggingface_hub import snapshot_download
+t0 = time.perf_counter()
+print(f"[xet] Downloading {sys.argv[1]} -> {sys.argv[2]}...", flush=True)
+snapshot_download(sys.argv[1], local_dir=sys.argv[2])
+print(f"[xet] Ready in {time.perf_counter()-t0:.1f}s", flush=True)
+PY
+
 TEMPLATE="/mnt/halo/repo/jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja"
 PIDS=()
-
 cleanup() {
-  for p in "${PIDS[@]:-}"; do
-    kill "$p" 2>/dev/null || true
-  done
+  for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done
   wait 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -34,13 +40,13 @@ for g in 0 1 2 3; do
     --max-model-len 16384 \
     --reasoning-parser muse_glimmer \
     --chat-template "$TEMPLATE" \
-    --disable-log-requests \
     > "/tmp/vllm_logs/gpu${g}.log" 2>&1 &
   PIDS+=($!)
 done
 
-echo "Waiting for all 4 vLLM endpoints (ports 8001..8004)..."
-for port in 8001 8002 8003 8004; do
+for idx in 0 1 2 3; do
+  port=$((8001 + idx))
+  pid="${PIDS[$idx]}"
   ready=0
   for i in $(seq 1 180); do
     if curl -sf "http://127.0.0.1:${port}/health" >/dev/null 2>&1; then
@@ -48,11 +54,16 @@ for port in 8001 8002 8003 8004; do
       ready=1
       break
     fi
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "ERROR: vLLM process died on GPU ${idx} (port ${port}):" >&2
+      tail -n 60 "/tmp/vllm_logs/gpu${idx}.log" >&2 || true
+      exit 1
+    fi
     sleep 2
   done
   if [[ "$ready" -ne 1 ]]; then
-    echo "ERROR: vLLM on port ${port} failed to start! Tail of log:" >&2
-    tail -n 60 "/tmp/vllm_logs/gpu$((port - 8001)).log" >&2 || true
+    echo "ERROR: vLLM timed out on port ${port}:" >&2
+    tail -n 60 "/tmp/vllm_logs/gpu${idx}.log" >&2 || true
     exit 1
   fi
 done

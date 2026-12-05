@@ -4,17 +4,29 @@
 #   2. AdvKV-120 100%-OOD — 4-GPU sharded + merged
 #   3. Unseen-64 (32K-128K) — 4-GPU sharded + merged
 #   4. 39K-158K Splice-Zoom (32 items)
+# Uses 1.04 GB/s Xet snapshot_download to local NVMe /tmp/cand (never slow FUSE!).
 set -euo pipefail
 
 TAG="${1:-v10_wonder}"
-MODEL_DIR="${2:-/models/cand}"
-export HF_HOME=/tmp/hf
-export HF_HUB_OFFLINE=1
+HF_REPO="${2:-Avifenesh/splicemem-v10-wonder-private}"
+MODEL_DIR="/tmp/cand"
+export HF_HOME=/tmp/hf_cache
 export PYTHONPATH=/mnt/halo/repo:/mnt/halo/repo/scripts/eval
 
 OUT_LOCAL="/tmp/eval_b"
 OUT_BUCKET="/mnt/halo/evals/${TAG}"
 mkdir -p "$OUT_LOCAL" "$OUT_BUCKET"
+
+python3 -u - "$HF_REPO" "$MODEL_DIR" << 'PY'
+import sys, time
+from huggingface_hub import snapshot_download
+t0 = time.perf_counter()
+print(f"[xet] Downloading {sys.argv[1]} -> {sys.argv[2]}...", flush=True)
+snapshot_download(sys.argv[1], local_dir=sys.argv[2])
+print(f"[xet] Ready in {time.perf_counter()-t0:.1f}s", flush=True)
+PY
+
+export HF_HUB_OFFLINE=1
 
 # 1. Locked ho250 3-seed (17, 42, 137)
 for seed in 17 42 137; do

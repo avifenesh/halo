@@ -2,20 +2,25 @@
 # HF Jobs C1 (rtx-pro-6000x4, halo:blackwell-1.3.0):
 #   1. External THUDM/LongBench 2wikimqa (n=200, all 7 competitive arms) on cand
 #   2. External THUDM/LongBench-v2 Multi-Doc 32K-128K (n=56, no-CoT direct-answer MCQ, all 6 arms) on cand
+# Uses 1.04 GB/s Xet snapshot_download to local NVMe /tmp/cand (never slow FUSE!).
 set -euo pipefail
 
 TAG="${1:-v10_wonder}"
-MODEL_DIR="${2:-/models/cand}"
-export HF_HOME=/tmp/hf
+HF_REPO="${2:-Avifenesh/splicemem-v10-wonder-private}"
+MODEL_DIR="/tmp/cand"
+export HF_HOME=/tmp/hf_cache
 export PYTHONPATH=/mnt/halo/repo:/mnt/halo/repo/scripts/eval
 
 OUT_LOCAL="/tmp/eval_c1"
 OUT_BUCKET="/mnt/halo/evals/${TAG}"
 mkdir -p "$OUT_LOCAL" "$OUT_BUCKET" /tmp/ext
 
-python3 -u - << 'PY'
-import pathlib, shutil, zipfile
-from huggingface_hub import hf_hub_download
+python3 -u - "$HF_REPO" "$MODEL_DIR" << 'PY'
+import pathlib, shutil, sys, time, zipfile
+from huggingface_hub import hf_hub_download, snapshot_download
+t0 = time.perf_counter()
+snapshot_download(sys.argv[1], local_dir=sys.argv[2])
+print(f"[xet] Cand ready in {time.perf_counter()-t0:.1f}s", flush=True)
 ext = pathlib.Path("/tmp/ext")
 z = hf_hub_download("THUDM/LongBench", "data.zip", repo_type="dataset")
 zipfile.ZipFile(z).extractall(ext)
