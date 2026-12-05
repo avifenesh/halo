@@ -389,13 +389,88 @@ def run_gpu_eval(args: argparse.Namespace) -> None:
         return gen_ids, ttft_ms, decode_ms, kv_bytes / (1024.0 ** 2)
 
     @torch.no_grad()
+    def greedy_decode_52l_spliced(cache: DynamicCache, q_ids: torch.Tensor, max_new: int) -> Tuple[List[int], float]:
+        """Exact SWA-2048 greedy decode from a 52-layer RoPE-reindexed spliced cache (never exceeds sw)."""
+        device = q_ids.device
+        q_len = q_ids.shape[1]
+        dtype = next(lm.parameters()).dtype
+        neg_inf = torch.finfo(dtype).min
+        torch.cuda.synchronize()
+        t0 = time.perf_counter()
+
+        g_past = cache_kv(cache, global_layers[0])[0].shape[2]
+        l_past = cache_kv(cache, local_layers[0])[0].shape[2]
+        tri_q = torch.tril(torch.ones((q_len, q_len), device=device, dtype=torch.bool))
+        mg = torch.full((1, 1, q_len, g_past + q_len), neg_inf, device=device, dtype=dtype)
+        mg[0, 0, :, :g_past] = 0.0
+        mg[0, 0, :, g_past:].masked_fill_(tri_q, 0.0)
+        # Exact SWA mask for query tokens attending to l_past + q_len
+        tot_l = l_past + q_len
+        q_pos_rel = torch.arange(l_past, tot_l, device=device).unsqueeze(1)
+        k_pos_rel = torch.arange(0, tot_l, device=device).unsqueeze(0)
+        diff = q_pos_rel - k_pos_rel
+        ml = torch.full((1, 1, q_len, tot_l), neg_inf, device=device, dtype=dtype)
+        ml[0, 0].masked_fill_((diff >= 0) & (diff < sw), 0.0)
+
+        pos_q = torch.arange(g_past, g_past + q_len, device=device).unsqueeze(0)
+        out = lm(
+            input_ids=q_ids,
+            position_ids=pos_q,
+            attention_mask={"full_attention": mg, "sliding_attention": ml},
+            past_key_values=cache,
+            use_cache=True,
+        )
+        h = out.last_hidden_state[:, -1:, :]
+        logits = model.lm_head(h) * lm.config.output_multiplier
+        logits = lm.config.final_logit_softcapping * torch.tanh(logits / lm.config.final_logit_softcapping)
+        torch.cuda.synchronize()
+        ttft_ms = (time.perf_counter() - t0) * 1000.0
+
+        gen_ids: List[int] = []
+        tok_id = int(logits[0, 0].argmax(dim=-1).item())
+        cache = out.past_key_values
+        next_pos = g_past + q_len
+        for _ in range(max_new):
+            gen_ids.append(tok_id)
+            if tok_id in stop_ids:
+                break
+            # Enforce exact sliding_window eviction on the 39 local SWA layers before next step
+            for li in local_layers:
+                if cache.layers[li].keys.shape[2] >= sw:
+                    cache.layers[li].keys = cache.layers[li].keys[:, :, -(sw - 1) :, :].contiguous()
+                    cache.layers[li].values = cache.layers[li].values[:, :, -(sw - 1) :, :].contiguous()
+            inp = torch.tensor([[tok_id]], device=device, dtype=torch.long)
+            pos_t = torch.tensor([[next_pos]], device=device, dtype=torch.long)
+            g_len = cache_kv(cache, global_layers[0])[0].shape[2] + 1
+            l_len = cache_kv(cache, local_layers[0])[0].shape[2] + 1
+            mg1 = torch.zeros((1, 1, 1, g_len), device=device, dtype=dtype)
+            ml1 = torch.zeros((1, 1, 1, l_len), device=device, dtype=dtype)
+            out_step = lm(
+                input_ids=inp,
+                position_ids=pos_t,
+                attention_mask={"full_attention": mg1, "sliding_attention": ml1},
+                past_key_values=cache,
+                use_cache=True,
+            )
+            hs = out_step.last_hidden_state[:, -1:, :]
+            lg = model.lm_head(hs) * lm.config.output_multiplier
+            lg = lm.config.final_logit_softcapping * torch.tanh(lg / lm.config.final_logit_softcapping)
+            tok_id = int(lg[0, 0].argmax(dim=-1).item())
+            cache = out_step.past_key_values
+            next_pos += 1
+        return gen_ids, ttft_ms
+
+    @torch.no_grad()
     def splice_decode_timed(prefix_cache, per_blk, order, q_ids, p_len, max_new, is_52l_cache: Optional[DynamicCache] = None):
         torch.cuda.synchronize()
         t_sp0 = time.perf_counter()
         cache = is_52l_cache if is_52l_cache is not None else splice_blocks(prefix_cache, per_blk, global_layers, order)
         kv_bytes = sum((l.keys.numel() + l.values.numel()) * l.keys.element_size() for l in cache.layers if l.keys is not None)
         t_sp1 = time.perf_counter()
-        gen_ids, ttft_ms = greedy_decode_from_cache(model, lm, q_ids, cache, p_len, max_new, stop_ids, is_52l_cache is None)
+        if is_52l_cache is not None:
+            gen_ids, ttft_ms = greedy_decode_52l_spliced(cache, q_ids, max_new)
+        else:
+            gen_ids, ttft_ms = greedy_decode_from_cache(model, lm, q_ids, cache, p_len, max_new, stop_ids, True)
         torch.cuda.synchronize()
         t_end = time.perf_counter()
         splice_overhead = (t_sp1 - t_sp0) * 1000.0
