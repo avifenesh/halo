@@ -325,8 +325,20 @@ async def main_async(args: argparse.Namespace) -> None:
     ds = load_dataset("ScaleAI/MCP-Atlas", split="train")
     eligible = []
     for row in ds:
-        req = extract_tool_names(row["ENABLED_TOOLS"])
-        if req and all(t in live_tool_map for t in req):
+        en_names = extract_tool_names(row["ENABLED_TOOLS"])
+        live_en = [t for t in en_names if t in live_tool_map]
+        traj_raw = row.get("TRAJECTORY")
+        traj = json.loads(traj_raw) if isinstance(traj_raw, str) else (traj_raw or [])
+        gt_used = []
+        for m in traj:
+            for tc in (m.get("tool_calls") or []):
+                fn = tc.get("function", {}).get("name")
+                if fn:
+                    gt_used.append(fn)
+        # Task is 100% genuinely solvable live if every ground-truth tool it requires is live in the Docker sandbox
+        # (and we expose ONLY the live tools from ENABLED_TOOLS + any live required tools, zero unavailable API-key tools).
+        if gt_used and all(t in live_tool_map for t in gt_used):
+            req = list(dict.fromkeys(live_en + gt_used))
             claims_raw = row["GTFA_CLAIMS"]
             if isinstance(claims_raw, str):
                 try:
@@ -343,7 +355,7 @@ async def main_async(args: argparse.Namespace) -> None:
                     "claims": claims,
                 }
             )
-    print(f"[mcp-atlas] 100%-live-tool eligible tasks: {len(eligible)} / {len(ds)}", flush=True)
+    print(f"[mcp-atlas] 100%-live-solvable tasks: {len(eligible)} / {len(ds)}", flush=True)
     if args.max_tasks > 0:
         eligible = eligible[: args.max_tasks]
 
