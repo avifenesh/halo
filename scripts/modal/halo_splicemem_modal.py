@@ -21,7 +21,8 @@ import sys
 
 import modal
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+_HERE = pathlib.Path(__file__).resolve()
+REPO_ROOT = _HERE.parents[2] if len(_HERE.parents) > 2 else pathlib.Path("/work")
 
 app = modal.App("halo-splicemem-b200")
 
@@ -41,12 +42,16 @@ image = (
             "TOKENIZERS_PARALLELISM": "false",
         }
     )
-    .add_local_dir(str(REPO_ROOT / "halo"), remote_path="/work/halo")
-    .add_local_dir(str(REPO_ROOT / "scripts"), remote_path="/work/scripts")
-    .add_local_dir(str(REPO_ROOT / "competition"), remote_path="/work/competition")
-    .add_local_dir(str(REPO_ROOT / "tests"), remote_path="/work/tests")
-    .add_local_dir(str(REPO_ROOT / "agent-docs"), remote_path="/work/agent-docs")
 )
+if modal.is_local():
+    image = (
+        image
+        .add_local_dir(str(REPO_ROOT / "halo"), remote_path="/work/halo")
+        .add_local_dir(str(REPO_ROOT / "scripts"), remote_path="/work/scripts")
+        .add_local_dir(str(REPO_ROOT / "competition"), remote_path="/work/competition")
+        .add_local_dir(str(REPO_ROOT / "tests"), remote_path="/work/tests")
+        .add_local_dir(str(REPO_ROOT / "agent-docs"), remote_path="/work/agent-docs")
+    )
 
 volume = modal.Volume.from_name("halo-splicemem", create_if_missing=True, version=2)
 HF_SECRET = modal.Secret.from_name("huggingface-secret")
