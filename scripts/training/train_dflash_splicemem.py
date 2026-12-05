@@ -153,7 +153,7 @@ def tokenize_row(row: Dict[str, Any], tok: Any, max_seq_len: int) -> Tuple[List[
         prefix = row["prefix"]
         blocks = list(row["blocks"])
         random.shuffle(blocks)
-        q_and_ans_prefix = f"\nQuestion: {row['question']}<|eot|><|start|>assistant"
+        q_and_ans_prefix = row.get("query_suffix") or f"\nQuestion: {row['question']}<|eot|><|start|>assistant"
         ans = row.get("raw_completion") or row.get("assistant_response") or ""
         if ans and not ans.endswith(("<|eot|>", "<|end_of_text|>")):
             ans = ans + "<|eot|>"
