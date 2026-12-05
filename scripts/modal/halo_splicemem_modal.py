@@ -231,8 +231,12 @@ def run_cpu_shell(cmd: str) -> int:
     secrets=[HF_SECRET],
     timeout=4 * 3600,
 )
-def train_v11_hidden_align_b200(init_adapter: str = "/mnt/halo/runs/splicemem_v10_wonder_fsdp2/checkpoint-350") -> int:
-    """Run 6/6 CUDA + env tests + Stage-2 Native Halo FSDP2 SpliceMem-v11-HiddenAlign (300 steps) on B200:4."""
+def train_v11_hidden_align_b200(
+    init_adapter: str = "/mnt/halo/runs/splicemem_v10_wonder_fsdp2/checkpoint-350",
+    config_rel: str = "competition/configs/splicemem_v11_hidden_align_fsdp2.yaml",
+    out_dir_str: str = "/mnt/halo/runs/splicemem_v11_hidden_align_fsdp2",
+) -> int:
+    """Run 6/6 CUDA + env tests + Stage-2 Native Halo FSDP2 HiddenAlign training on B200:4."""
     import shutil
 
     os.chdir("/work")
@@ -254,9 +258,9 @@ def train_v11_hidden_align_b200(init_adapter: str = "/mnt/halo/runs/splicemem_v1
     clean_env["CUDA_VISIBLE_DEVICES"] = "0"
     print("=== [Modal B200:4 1/2] Full Halo Env-Var Catalogue + SpliceMem CUDA Check ===", flush=True)
     subprocess.run([sys.executable, "-m", "unittest", "tests/test_splicemem_halo.py", "-v"], env=clean_env, check=True)
-    subprocess.run([sys.executable, "-m", "unittest", "tests/cpu/conventions/test_env_var_catalogue.py", "-v"], env=clean_env, check=True)
+    subprocess.run([sys.executable, "-m", "pytest", "-q", "tests/cpu/conventions/test_env_var_catalogue.py"], env=clean_env, check=True)
 
-    out_dir = pathlib.Path("/mnt/halo/runs/splicemem_v11_hidden_align_fsdp2")
+    out_dir = pathlib.Path(out_dir_str)
     if out_dir.exists():
         shutil.rmtree(out_dir)
 
@@ -276,8 +280,8 @@ def train_v11_hidden_align_b200(init_adapter: str = "/mnt/halo/runs/splicemem_v1
     )
 
     print(
-        f"=== [Modal B200:4 2/2] Native Halo 1.3.0 FSDP2 SpliceMem-v11-HiddenAlign "
-        f"(300 steps, init={init_adapter}, hidden_align=1.0 @ L15,27,39,51, beta=1.5, ref_kl=0.35) ===",
+        f"=== [Modal B200:4 2/2] Native Halo 1.3.0 FSDP2 HiddenAlign ({config_rel}, "
+        f"init={init_adapter}, hidden_align=1.0 @ L15,27,39,51) ===",
         flush=True,
     )
     proc = subprocess.run(
@@ -285,15 +289,15 @@ def train_v11_hidden_align_b200(init_adapter: str = "/mnt/halo/runs/splicemem_v1
             "torchrun",
             "--nproc_per_node=4",
             "scripts/training/distillation/self_distill.py",
-            "/work/competition/configs/splicemem_v11_hidden_align_fsdp2.yaml",
+            f"/work/{config_rel}",
         ],
         env=train_env,
         check=False,
     )
     volume.commit()
     if proc.returncode != 0:
-        raise RuntimeError(f"v11 training failed with exit code {proc.returncode}")
-    print("=== MODAL B200:4 v11-HIDDEN-ALIGN TRAINING COMPLETE & COMMITTED TO VOLUME ===", flush=True)
+        raise RuntimeError(f"Training failed with exit code {proc.returncode}")
+    print(f"=== MODAL B200:4 TRAINING COMPLETE & COMMITTED -> {out_dir_str} ===", flush=True)
     return 0
 
 
@@ -305,6 +309,12 @@ def main(action: str = "prefetch", cmd: str = "", init_adapter: str = "/mnt/halo
         train_v10_wonder_b200.remote()
     elif action == "train-v11":
         train_v11_hidden_align_b200.remote(init_adapter)
+    elif action == "train-v12":
+        train_v11_hidden_align_b200.remote(
+            init_adapter,
+            "competition/configs/splicemem_v12_gold_fsdp2.yaml",
+            "/mnt/halo/runs/splicemem_v12_gold_fsdp2",
+        )
     elif action == "shell4":
         if not cmd:
             raise ValueError("--cmd required for action=shell4")

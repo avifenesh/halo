@@ -1,0 +1,70 @@
+# Halo 1.3.0 Native FSDP2 Configuration for #3 SpliceMem-v12-Gold (Muse-Glimmer-30B Stage-2)
+# Single-run clean convergence combining:
+#   1. Multi-Depth Global-NoPE Query+Completion Hidden-State Alignment (L15, L27, L39, L51, coef=1.0)
+#      proven in v11 to drive Dev-Splice-Hard-60 from 51.7% -> 100.0% (0.00 pp gap) and flip Dev-MF80
+#      Splice ABOVE Full (84.78% vs 82.14%).
+#   2. Balanced OPD (sdpg_beta_base: 0.4) WITH EOS/stop-token supervision (opd_exclude_eos: false) and
+#      gentle lr=1.0e-5 — fixing v11's 1.5x opd_exclude_eos=true 384-tok rambling on ledger & temporal!
+#   3. 14-suite zero-leak Stage-2 curriculum (train_v11_hidden_align_halo.jsonl, 4,800 rows) +
+#      ref_kl=0.35 strictly on Tier-0 Wonder/Spark-816B Replay batches to lock 72%+ Dev-9 & 85% VLM!
+
+# --- Model ---
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+attn_implementation: splicemem_flex
+use_liger_kernel: false
+
+# --- LoRA (single self-contained r=64 adapter on pinned Base, warm-started from v10 ckpt-350) ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj|gate_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Halo DistributedSelfDistillationTrainer (L = L_sft + 0.4*L_OPD(incl.EOS) + 1.0*L_hidden + 0.35*L_ref) ---
+use_chunked_distillation_loss: true
+sdpg_beta_base: 0.4
+sdpg_beta_warmup_steps: 20
+sdpg_loss: reverse_kl
+opd_exclude_eos: false
+reference_kl_coef: 0.35
+reference_kl_loss: reverse_kl
+train_on_completions_only: true
+assistant_message_template: "<|start|>assistant"
+
+# --- Dataset (14-suite zero-leak Hard-Binding + Wonder-1.0 + Tier-0 Heavy Replay) ---
+dataset: /mnt/halo/data/train_v11_hidden_align_halo.jsonl
+test_size: 0.01
+max_length: 9216
+remove_unused_columns: false
+train_sampling_strategy: sequential
+
+# --- FSDP2 Stage-2 Schedule (Modal B200:4, 250 steps = ~32 min, ckpt every 50 steps) ---
+fsdp_reshard_after_forward: false
+fsdp_reshard_after_backward: false
+fsdp_defer_grad_sync: true
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+optim: adamw_torch_fused
+learning_rate: 1.0e-05
+warmup_steps: 20
+lr_scheduler_type: cosine
+weight_decay: 0.01
+max_grad_norm: 1.0
+max_steps: 250
+eval_strategy: "no"
+save_strategy: steps
+save_steps: 50
+save_only_model: true
+logging_steps: 1
+logging_first_step: true
+report_to: none
+bf16: true
+seed: 202612
+data_seed: 202612
+dataloader_num_workers: 0
+output_dir: /mnt/halo/runs/splicemem_v12_gold_fsdp2
