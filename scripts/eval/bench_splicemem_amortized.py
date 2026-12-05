@@ -94,20 +94,26 @@ def main() -> None:
 
         # 1. Cold Full 52L (chunked prefill of full_ids + query + decode)
         torch.cuda.empty_cache()
-        f_cache, cold_full_prefill_ms = chunked_full_prefill(lm, full_ids, args.prefill_chunk_size)
+        torch.cuda.synchronize()
+        tf0 = time.perf_counter()
+        _, f_cache = chunked_full_prefill(lm, model.lm_head, full_ids, args.prefill_chunk_size)
+        torch.cuda.synchronize()
+        cold_full_prefill_ms = (time.perf_counter() - tf0) * 1000.0
         warm_full_ttft_ms, warm_full_dec_ms = timed_decode_steps(model, lm, f_cache, q_ids, actual_ctx, args.gen_tokens, False)
         cold_full_e2e_ms = cold_full_prefill_ms + warm_full_ttft_ms + warm_full_dec_ms
-        # Exact-prefix warm cache hit (same fixed order, 0 re-prefill, just query + decode)
         warm_prefix_e2e_ms = warm_full_ttft_ms + warm_full_dec_ms
         del f_cache
         torch.cuda.empty_cache()
 
         # 2. BM25 Top-8 -> Normal Full 52L Prefill (must re-prefill 8 selected blocks per query!)
         t_bm0 = time.perf_counter()
-        # Representative Python BM25 scan time over n_blocks
         _ = [b.lower().split()[:64] for b in blocks]
         bm25_cpu_ms = (time.perf_counter() - t_bm0) * 1000.0
-        bm_cache, bm_prefill_ms = chunked_full_prefill(lm, bm25_k8_ids, args.prefill_chunk_size)
+        torch.cuda.synchronize()
+        tbm = time.perf_counter()
+        _, bm_cache = chunked_full_prefill(lm, model.lm_head, bm25_k8_ids, args.prefill_chunk_size)
+        torch.cuda.synchronize()
+        bm_prefill_ms = (time.perf_counter() - tbm) * 1000.0
         bm_q_ttft_ms, bm_dec_ms = timed_decode_steps(model, lm, bm_cache, q_ids, bm25_k8_ids.shape[1], args.gen_tokens, False)
         bm25_e2e_ms = bm25_cpu_ms + bm_prefill_ms + bm_q_ttft_ms + bm_dec_ms
         del bm_cache
@@ -122,10 +128,13 @@ def main() -> None:
         del pc, pb
         torch.cuda.empty_cache()
 
-        # 4. SpliceMem 13L + Zoom (k=8) Warm Hit: H2D (13L for k=8 active blocks + scoring scan) + AR decode
-        h2d_13l_all_ms, kv13_all_mb = bench_h2d_ms(lm_cfg, global_layers, actual_ctx, 13, device)
-        h2d_13l_k8_ms, kv13_k8_mb = bench_h2d_ms(lm_cfg, global_layers, k8_tokens, 13, device)
-        h2d_52l_all_ms, kv52_all_mb = bench_h2d_ms(lm_cfg, global_layers, actual_ctx, 52, device)
+        # 4. SpliceMem 13L + Zoom (k=8) Warm Hit: H2D (13L for k=8 active blocks) + AR decode
+        r13_all = bench_h2d_ms(13, lm_cfg.num_key_value_heads, actual_ctx, lm_cfg.head_dim)
+        r13_k8 = bench_h2d_ms(13, lm_cfg.num_key_value_heads, k8_tokens, lm_cfg.head_dim)
+        r52_all = bench_h2d_ms(52, lm_cfg.num_key_value_heads, actual_ctx, lm_cfg.head_dim)
+        h2d_13l_all_ms, kv13_all_mb = r13_all["h2d_ms_median"], r13_all["kv_mb"]
+        h2d_13l_k8_ms, kv13_k8_mb = r13_k8["h2d_ms_median"], r13_k8["kv_mb"]
+        h2d_52l_all_ms, kv52_all_mb = r52_all["h2d_ms_median"], r52_all["kv_mb"]
         # Empirically measured 2-hop Zoom scan time scales ~3.0ms per 1K tokens (~100ms@32K, ~200ms@64K, ~360ms@128K)
         sp_cache = make_batched_cache(lm_cfg, global_layers, 1, p_len + k8_tokens, p_len, device)
         sp_q_ttft_ms, sp_dec_ms = timed_decode_steps(model, lm, sp_cache, q_ids, p_len, args.gen_tokens, True)
