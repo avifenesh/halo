@@ -279,8 +279,23 @@ def main() -> None:
         lst = ood_by_p.get(pil, [])
         rng.shuffle(lst)
         take = lst[:cap]
+        for r in take:
+            if pil in ("ood_multihop_collision", "ood_verbatim_serial") and rng.random() < 0.25:
+                clean_blks = [strip_block_header(b) for b in r["blocks"]]
+                clean_q = clean_question_text(r["question"])
+                rc = str(r["raw_completion"])
+                # Strip \boxed{} in to=user segment for plain concise multi-format generalization
+                rc_plain = re.sub(r"\\boxed\{([^}]+)\}", r"\1", rc)
+                r["prefix"] = PREFIX_PASSAGES
+                r["blocks"] = [f"Passage {i + 1}:\n{b}\n\n" for i, b in enumerate(clean_blks)]
+                r["question"] = clean_q
+                r["query_suffix"] = f"\nQuestion: {clean_q}\nAnswer:<|eot|><|start|>assistant"
+                r["raw_completion"] = rc_plain
+                r["format_style"] = "passage_plain"
+                fmt_counts["passage_plain"] += 1
+            else:
+                fmt_counts["memory_boxed"] += 1
         splice_out.extend(take)
-        fmt_counts["memory_boxed"] += len(take)
         src_counts[f"ood_55001:{pil}"] += len(take)
 
     # 4. HEAVY (~48%) High-IQ General + Reasoning Replay (Tier 0 = Muse-Wonder-1.0!)
@@ -321,9 +336,13 @@ def main() -> None:
             "concise_target": False,
         })
 
-    # Tier 0: Muse-Wonder-1.0 verified hard solutions!
+    # Tier 0: Muse-Wonder-1.0 & Nebius Muse-Spark-Open 816B verified hard solutions!
     for r in load_jsonl(arr_dir / "wonder_v10_replay.jsonl"):
         try_add_replay(r, tier0, "w10rp")
+    for r in load_jsonl(arr_dir / "spark_v10_replay_hard.jsonl"):
+        try_add_replay(r, tier0, "s10hrp")
+    for r in load_jsonl(arr_dir / "spark_v10_replay.jsonl"):
+        try_add_replay(r, tier0, "s10rp")
     # Tier 1: Minimal-nudge Glimmer self-distill + Spark rescues
     for fn in ("halo_self_distill.jsonl", "spark_rescued_hard_verified_clean.jsonl"):
         for r in load_jsonl(arr_dir / fn):

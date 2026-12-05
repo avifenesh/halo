@@ -42,6 +42,8 @@ from generate_splicemem_ood_hardening import build_ood_hardening
 import verifiers as official_verifiers
 
 META_API_URL = "https://api.meta.ai/v1/chat/completions"
+NEBIUS_API_URL = "https://api.tokenfactory.nebius.com/v1/chat/completions"
+ACTIVE_API_URL = META_API_URL
 
 
 def norm_text(s: str) -> str:
@@ -167,13 +169,13 @@ def call_meta_api(
         "max_tokens": max_tokens,
         "temperature": temperature,
     }
-    if reasoning_effort:
+    if reasoning_effort and ACTIVE_API_URL == META_API_URL:
         payload["reasoning_effort"] = reasoning_effort
     data = json.dumps(payload).encode("utf-8")
 
     for attempt in range(retries):
         req = urllib.request.Request(
-            META_API_URL,
+            ACTIVE_API_URL,
             data=data,
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         )
@@ -405,20 +407,30 @@ def distill_replay_item(item: Dict[str, Any], api_key: str, model: str) -> Tuple
 
 
 def main() -> None:
+    global ACTIVE_API_URL
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["splice", "replay"], required=True)
+    ap.add_argument("--provider", choices=["meta", "nebius"], default="meta")
     ap.add_argument("--model", default="muse-wonder-1.0")
+    ap.add_argument("--axes", default="", help="Optional comma-separated axes filter for replay mode")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--workers", type=int, default=12)
+    ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--limit", type=int, default=0, help="If >0, cap total candidate items to process")
     ap.add_argument("--ood-seed", type=int, default=55001)
     ap.add_argument("--include-ood-hardening", action="store_true")
     ap.add_argument("--carve-dev-multiformat", type=str, default="", help="Optional path to save 80 zero-leak multi-format dev items BEFORE distilling train")
     args = ap.parse_args()
 
-    api_key = os.environ.get("META_API_KEY", "").strip()
-    if not api_key:
-        raise RuntimeError("META_API_KEY not set in environment (run via halo-exec)")
+    if args.provider == "nebius":
+        ACTIVE_API_URL = NEBIUS_API_URL
+        api_key = os.environ.get("NEBIUS_API_KEY", "").strip()
+        if not api_key:
+            raise RuntimeError("NEBIUS_API_KEY not set in environment (run via halo-exec)")
+    else:
+        ACTIVE_API_URL = META_API_URL
+        api_key = os.environ.get("META_API_KEY", "").strip()
+        if not api_key:
+            raise RuntimeError("META_API_KEY not set in environment (run via halo-exec)")
 
     base_data = pathlib.Path("/Users/avifenesh/projects/halo-hq/self_distill/data")
     eval_ids, eval_qs, unique_16 = build_zero_leak_index(base_data)
@@ -520,10 +532,11 @@ def main() -> None:
             "hallucination_abstention": 120,
             "doc_extraction": 60,
         }
+        ax_filter = {a.strip() for a in args.axes.split(",") if a.strip()} if args.axes else set(quotas.keys())
         by_ax: Dict[str, List[Dict[str, Any]]] = collections.defaultdict(list)
         for r in pool:
             ax = str(r.get("axis", ""))
-            if ax not in quotas:
+            if ax not in quotas or ax not in ax_filter:
                 continue
             q = str(r.get("prompt", ""))
             nq = norm_text(q)
