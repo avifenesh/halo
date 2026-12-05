@@ -185,6 +185,54 @@ def main() -> None:
     if abls:
         report["ho250_causal_ablations"] = abls
 
+    # 10. Flagship Champion: SpliceMem-v12-Gold checkpoint-250 (Multi-Depth L15/27/39/51 Hidden-State Alignment)
+    v12: Dict[str, Any] = {}
+    fa12 = load("forensic_audit_v12_gold_c250.json")
+    if fa12:
+        v12["forensic_ho250"] = fa12.get("ho250_item_clustered_audit", {})
+        v12["forensic_ho9"] = fa12.get("ho9_sensitivity_and_forensics", {})
+    ho9_12 = load("ho9_paired_base_vs_v12_gold_c250.json")
+    if ho9_12:
+        v12["ho9_paired_matched_vllm032"] = ho9_12
+
+    ho250_v12 = {}
+    for seed in (17, 42, 137):
+        raw = load(f"v12_gold_c250/splicemem_ho250_v12_gold_c250_seed{seed}.json")
+        d = raw.get("summary", raw)
+        if d:
+            ho250_v12[seed] = d
+    if len(ho250_v12) == 3:
+        v12["ho250_3seed"] = {
+            "full": ms([ho250_v12[s]["full_acc"] for s in (17, 42, 137)]),
+            "splice_a": ms([ho250_v12[s]["splice_acc"] for s in (17, 42, 137)]),
+            "splice_b": ms([ho250_v12[s]["splice_rev_acc"] for s in (17, 42, 137)]),
+            "perm": ms([ho250_v12[s]["perm_agree_pct"] for s in (17, 42, 137)]),
+            "ttft_speedup_x": ms([ho250_v12[s]["ttft_speedup_x"] for s in (17, 42, 137)]),
+            "ood_8blk_splice": ms([ho250_v12[s]["by_num_blocks"]["8"]["splice_acc"] for s in (17, 42, 137)]),
+        }
+
+    for fname, key in [
+        ("v12_gold_c250/lb1_2wikimqa_v12_gold_c250.json", "lb1_2wikimqa_v12"),
+        ("v12_gold_c250/lb2_multidoc_v12_gold_c250_nocot.json", "lb2_multidoc_v12"),
+        ("v12_gold_c250/lb1_hotpotqa_v12_gold_c250.json", "lb1_hotpotqa_v12"),
+        ("v12_gold_c250/lb1_hotpotqa_base.json", "lb1_hotpotqa_base"),
+        ("v12_gold_c250/lb1_multifieldqa_en_v12_gold_c250.json", "lb1_multifieldqa_en_v12"),
+        ("v12_gold_c250/lb1_multifieldqa_en_base.json", "lb1_multifieldqa_en_base"),
+        ("v12_gold_c250/adv_kv_v12_gold_c250.json", "adv_kv_120_v12"),
+        ("v12_gold_c250/unseen64_longctx_v12_gold_c250.json", "unseen64_v12"),
+        ("v12_gold_c250/splice_zoom_fused_158k_v12_gold_c250.json", "splice_zoom_158k_v12"),
+        ("v12_gold_c250/dflash_eval_v12_gold_c250_stock_n100.json", "dflash_stock_n100_v12"),
+        ("v12_gold_c250/dflash_eval_v12_gold_c250_coadapted_n100.json", "dflash_coadapted_n100_v12"),
+        ("v12_gold_c250/amortized_systems_v12_c250_b200.json", "amortized_systems_b200_v12"),
+        ("v12_gold_c250/verify_judge_rerun_v12_c250.json", "verify_judge_rerun_v12"),
+    ]:
+        d = load(fname)
+        if d:
+            v12[key] = d.get("summary", {k: v for k, v in d.items() if k not in ("results", "records", "items")})
+
+    if v12:
+        report["v12_gold_c250"] = v12
+
     print(json.dumps(report, indent=2))
 
 

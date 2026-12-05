@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SpliceMem — Live GPU Zero-RoPE 13L-NoPE KV Splicing Playground</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #131924; --panel2: #1a2232; --border: #263147;
+    --text: #e8eef7; --muted: #8fa1bf; --accent: #5eead4; --accent2: #60a5fa;
+    --warn: #fbbf24; --good: #34d399; --bad: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5;
+  }
+  header {
+    border-bottom: 1px solid var(--border); padding: 18px 28px;
+    background: linear-gradient(135deg, #0f1624 0%, #111c2d 100%);
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+  }
+  h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+  h1 span { color: var(--accent); }
+  .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge {
+    font-size: 12px; padding: 4px 10px; border-radius: 999px;
+    background: var(--panel2); border: 1px solid var(--border); color: var(--accent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  main { max-width: 1280px; margin: 0 auto; padding: 22px 24px 48px; }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; align-items: center; }
+  .presets label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-right: 4px; }
+  button {
+    cursor: pointer; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--panel2); color: var(--text); padding: 8px 14px; font-size: 13px; font-weight: 600;
+    transition: all .15s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary {
+    background: linear-gradient(135deg, #0d9488, #2563eb); border-color: transparent; color: #fff;
+  }
+  button.primary:hover { filter: brightness(1.1); }
+  button.swap { background: #292012; border-color: #b45309; color: var(--warn); padding: 5px 10px; font-size: 12px; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; }
+  @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+  }
+  .card h2 {
+    margin: 0 0 12px; font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .qbox {
+    width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; font-size: 14px; font-family: inherit; margin-bottom: 14px;
+  }
+  .blk {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; margin-bottom: 10px;
+  }
+  .blk-hdr {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;
+    font-size: 12px; color: var(--muted); font-family: ui-monospace, monospace;
+  }
+  .blk textarea {
+    width: 100%; min-height: 62px; resize: vertical; background: #0e1420; color: var(--text);
+    border: 1px solid #222c40; border-radius: 6px; padding: 8px; font-size: 12.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .metric {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+  }
+  .metric .k { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: .05em; }
+  .metric .v { font-size: 22px; font-weight: 700; margin-top: 2px; color: var(--accent); font-family: ui-monospace, monospace; }
+  .metric .s { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .arm {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 12px;
+  }
+  .arm-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .arm-title { font-weight: 700; font-size: 14px; }
+  .arm-stats { font-size: 12px; color: var(--muted); font-family: ui-monospace, monospace; }
+  .ans {
+    background: #0b1019; border: 1px solid #223047; border-radius: 6px; padding: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; white-space: pre-wrap;
+  }
+  .pill-ok { background: #064e3b; color: #6ee7b7; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .pill-diff { background: #7f1d1d; color: #fca5a5; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .status { font-size: 13px; color: var(--accent2); margin: 10px 0; min-height: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1><span>#3 SpliceMem</span> — Live GPU Playground</h1>
+    <div class="sub">Zero-RoPE, SWA-Dropped, Order-Free 13L-NoPE Global KV Splicing on Muse-Glimmer-30B (White Circle Halo Competition)</div>
+  </div>
+  <div class="badges" id="hwBadges">
+    <span class="badge">13/52 Global NoPE Layers</span>
+    <span class="badge">4.0x Block KV Compression</span>
+    <span class="badge" id="gpuBadge">Loading GPU telemetry...</span>
+  </div>
+</header>
+
+<main>
+  <div class="presets">
+    <label>Presets:</label>
+    <div id="presetBtns" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+    <div style="flex:1"></div>
+    <button class="primary" id="runBtn" onclick="runAll()">Run Live 3-Way Comparison on GPU</button>
+  </div>
+
+  <div class="status" id="statusLine">Select a preset (or edit blocks below) and click Run to execute live on GPU.</div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>
+        <span>Memory Blocks &amp; Query</span>
+        <span style="font-size:11px;font-weight:500;">After running once, edit any block &amp; click ⚡ Hot-Swap!</span>
+      </h2>
+      <input class="qbox" id="questionInput" placeholder="Enter question..." />
+      <div id="blocksContainer"></div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Live GPU Execution Results</span>
+        <span id="permBadge"></span>
+      </h2>
+      <div class="metrics">
+        <div class="metric">
+          <div class="k">Warm TTFT Speedup</div>
+          <div class="v" id="mSpeedup">—</div>
+          <div class="s" id="mTtftSub">Full 52L vs Splice 13L</div>
+        </div>
+        <div class="metric">
+          <div class="k">Block KV Memory</div>
+          <div class="v" id="mKvRatio">4.00x</div>
+          <div class="s" id="mKvSub">52L vs 13L NoPE</div>
+        </div>
+        <div class="metric">
+          <div class="k">O(1) Hot-Swap Latency</div>
+          <div class="v" id="mSwap">—</div>
+          <div class="s" id="mSwapSub">Edit 1 block &amp; test live</div>
+        </div>
+      </div>
+
+      <div class="arm">
+        <div class="arm-hdr">
+          <div class="arm-title">Arm 1 — Full 52-Layer Prefill (Baseline)</div>
+          <div class="arm-stats" id="statFull">—</div>
+        </div>
+        <div class="ans" id="ansFull">Waiting for run...</div>
+      </div>
+
+      <div class="arm">
+        <div class="arm-hdr">
+          <div class="arm-title" style="color:var(--accent)">Arm 2 — SpliceMem 13L-NoPE (Order A: 1..N)</div>
+          <div class="arm-stats" id="statSplA">—</div>
+        </div>
+        <div class="ans" id="ansSplA">Waiting for run...</div>
+      </div>
+
+      <div class="arm">
+        <div class="arm-hdr">
+          <div class="arm-title" style="color:var(--accent2)">Arm 3 — SpliceMem 13L-NoPE (Reversed Order B: N..1, Zero Re-Encode)</div>
+          <div class="arm-stats" id="statSplB">—</div>
+        </div>
+        <div class="ans" id="ansSplB">Waiting for run...</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+let PRESETS = [];
+let sessionId = null;
+
+async function init() {
+  const r = await fetch('/api/health');
+  const h = await r.json();
+  document.getElementById('gpuBadge').textContent = `${h.gpu_name} · ${h.model_tag}`;
+  PRESETS = h.presets;
+  const wrap = document.getElementById('presetBtns');
+  PRESETS.forEach((p, idx) => {
+    const b = document.createElement('button');
+    b.textContent = p.title;
+    b.onclick = () => loadPreset(idx);
+    wrap.appendChild(b);
+  });
+  loadPreset(0);
+}
+
+function loadPreset(idx) {
+  const p = PRESETS[idx];
+  sessionId = null;
+  document.getElementById('questionInput').value = p.question;
+  renderBlocks(p.blocks);
+  document.getElementById('mSwap').textContent = '—';
+  document.getElementById('mSwapSub').textContent = 'Run once first, then edit any block';
+}
+
+function renderBlocks(blocks) {
+  const c = document.getElementById('blocksContainer');
+  c.innerHTML = '';
+  blocks.forEach((txt, i) => {
+    const div = document.createElement('div');
+    div.className = 'blk';
+    div.innerHTML = `
+      <div class="blk-hdr">
+        <span>Block ${i + 1} (Independent 13L-NoPE KV Slot)</span>
+        <button class="swap" id="swapBtn_${i}" onclick="hotSwap(${i})" ${sessionId ? '' : 'disabled'}>
+          ⚡ Hot-Swap Only Block ${i + 1}
+        </button>
+      </div>
+      <textarea id="blk_${i}"></textarea>
+    `;
+    c.appendChild(div);
+    document.getElementById(`blk_${i}`).value = txt;
+  });
+}
+
+function getBlocks() {
+  const out = [];
+  let i = 0;
+  while (document.getElementById(`blk_${i}`)) {
+    out.push(document.getElementById(`blk_${i}`).value);
+    i++;
+  }
+  return out;
+}
+
+async function runAll() {
+  const btn = document.getElementById('runBtn');
+  btn.disabled = true;
+  document.getElementById('statusLine').textContent = 'Executing Full 52L + SpliceMem 13L (Order A & Reversed Order B) live on GPU...';
+  try {
+    const res = await fetch('/api/run', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        question: document.getElementById('questionInput').value,
+        blocks: getBlocks(),
+      }),
+    });
+    const d = await res.json();
+    sessionId = d.session_id;
+    document.querySelectorAll('button.swap').forEach(b => b.disabled = false);
+
+    document.getElementById('mSpeedup').textContent = `${d.ttft_speedup_x.toFixed(2)}x`;
+    document.getElementById('mTtftSub').textContent = `${d.full_ttft_ms} ms -> ${d.splice_a_ttft_ms} ms`;
+    document.getElementById('mKvRatio').textContent = `${d.kv_compression_x.toFixed(2)}x`;
+    document.getElementById('mKvSub').textContent = `${d.kv_52l_mb} MB -> ${d.kv_13l_mb} MB`;
+
+    document.getElementById('statFull').textContent = `TTFT ${d.full_ttft_ms} ms · KV ${d.kv_52l_mb} MB`;
+    document.getElementById('ansFull').textContent = d.ans_full;
+
+    document.getElementById('statSplA').textContent = `TTFT ${d.splice_a_ttft_ms} ms (Cold encode ${d.cold_encode_ms} ms) · KV ${d.kv_13l_mb} MB`;
+    document.getElementById('ansSplA').textContent = d.ans_splice_a;
+
+    document.getElementById('statSplB').textContent = `TTFT ${d.splice_b_ttft_ms} ms (0 ms block re-encode!)`;
+    document.getElementById('ansSplB').textContent = d.ans_splice_b;
+
+    const pb = document.getElementById('permBadge');
+    pb.innerHTML = d.perm_exact_match
+      ? '<span class="pill-ok">✓ EXACT ORDER-FREE MATCH (A == B)</span>'
+      : '<span class="pill-diff">A != B</span>';
+    document.getElementById('statusLine').textContent = `Live GPU run complete! Session ${sessionId.slice(0,8)} cached — edit any block and click ⚡ Hot-Swap to mutate 1 block with 0 re-encoding of the other ${d.n_blocks - 1} blocks.`;
+  } catch (e) {
+    document.getElementById('statusLine').textContent = 'Error: ' + e;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function hotSwap(idx) {
+  if (!sessionId) return;
+  document.getElementById('statusLine').textContent = `⚡ Hot-swapping ONLY Block ${idx + 1} in GPU 13L-NoPE cache (0 re-encode of other blocks)...`;
+  const res = await fetch('/api/hotswap', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      session_id: sessionId,
+      block_idx: idx,
+      new_text: document.getElementById(`blk_${idx}`).value,
+      question: document.getElementById('questionInput').value,
+    }),
+  });
+  const d = await res.json();
+  document.getElementById('mSwap').textContent = `${d.hotswap_encode_ms} ms`;
+  document.getElementById('mSwapSub').textContent = `vs ${d.full_reprefill_ms} ms Full (${d.hotswap_speedup_x}x faster)`;
+  document.getElementById('statFull').textContent = `Full Re-Prefill ${d.full_reprefill_ms} ms · KV ${d.kv_52l_mb} MB`;
+  document.getElementById('ansFull').textContent = d.ans_full;
+  document.getElementById('statSplA').textContent = `Hot-Swap ${d.hotswap_encode_ms} ms + Query ${d.splice_ttft_ms} ms`;
+  document.getElementById('ansSplA').textContent = d.ans_splice;
+  document.getElementById('statusLine').textContent = `⚡ Mutated Block ${idx + 1} in ${d.hotswap_encode_ms} ms (re-encoded 1/${d.n_blocks} blocks; ${d.n_blocks - 1} blocks untouched in 13L KV cache)!`;
+}
+
+init();
+</script>
+</body>
+</html>
