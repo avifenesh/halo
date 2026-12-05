@@ -52,17 +52,18 @@ while [[ $# -gt 0 ]]; do
 done
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "${REPO_ROOT}"
 export PYTHONPATH="${REPO_ROOT}:${REPO_ROOT}/scripts/eval:${PYTHONPATH:-}"
 export TOKENIZERS_PARALLELISM=false
 
 echo "=== [1/3] Halo 1.3.0 CPU Regression Suite (env var catalogue + self-distillation) ==="
 pytest -q \
-  "${REPO_ROOT}/tests/cpu/conventions/test_env_var_catalogue.py" \
-  "${REPO_ROOT}/tests/cpu/trainers/test_self_distillation_trainer.py" \
-  "${REPO_ROOT}/tests/cpu/trainers/test_self_distillation_chunked_loss.py"
+  tests/cpu/conventions/test_env_var_catalogue.py \
+  tests/cpu/trainers/test_self_distillation_trainer.py \
+  tests/cpu/trainers/test_self_distillation_chunked_loss.py
 
 echo "=== [2/3] Native SpliceMem FlexAttention + GQA-16 + gate_proj CUDA Suite ==="
-python3 -m unittest "${REPO_ROOT}/tests/test_splicemem_halo.py" -v
+python3 -m unittest tests/test_splicemem_halo.py -v
 
 if [[ -z "${MODEL_PATH}" ]]; then
   echo "=== [3/3] Skipped model invariant check (--model-path not provided; pass --model-path <id_or_dir> to run end-to-end 1-GPU check) ==="

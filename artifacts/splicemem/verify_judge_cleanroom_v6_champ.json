@@ -1,0 +1,33 @@
+{
+  "model_path": "/mnt/Data/models/muse-glimmer-30b-splicemem-v6-champ",
+  "gpu_name": "NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition",
+  "gpu_total_gb": 95.1,
+  "topology_verified": {
+    "global_nope_layers": 13,
+    "local_swa_layers": 39
+  },
+  "cache_invariant_verified": {
+    "local_block_kv_retained": 0,
+    "kv_reduction_factor": 4.0
+  },
+  "greedy_order_invariance": {
+    "max_abs_first_logit_diff": 0.4375,
+    "top1_token_agree": true,
+    "order_a_ok": true,
+    "order_b_ok": true,
+    "exact_greedy_token_match": true
+  },
+  "live_kv_hotswap": {
+    "hotswap_single_block_ms": 94.1,
+    "hotswap_ok": true,
+    "ttft_ms": 47.1
+  },
+  "timings": {
+    "model_load_s": 7.0,
+    "encode_6_blocks_ms": 382.1,
+    "splice_ttft_a_ms": 47.8,
+    "splice_ttft_b_ms": 47.5,
+    "total_verify_s": 31.1
+  },
+  "all_checks_passed": true
+}
