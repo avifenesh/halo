@@ -5,8 +5,9 @@ set -euo pipefail
 
 CKPTS="${1:-checkpoint-200,checkpoint-250,checkpoint-300,checkpoint-350}"
 LORA_REPO="${2:-Avifenesh/splicemem-v10-wonder-loras-private}"
+OUT_TAG="${3:-v10_dev9_sweep}"
 OUT_LOCAL="/tmp/dev9_sweep"
-OUT_BUCKET="/mnt/halo/evals/v10_dev9_sweep"
+OUT_BUCKET="/mnt/halo/evals/${OUT_TAG}"
 mkdir -p "$OUT_LOCAL" "$OUT_BUCKET" /tmp/vllm_logs
 
 export HF_HOME=/tmp/hf_cache
