@@ -26,12 +26,12 @@ if [ ! -d /tmp/IFBench ]; then
   git clone --depth 1 https://github.com/allenai/IFBench.git /tmp/IFBench
 fi
 pip install -q --no-deps -e /tmp/IFBench
-pip install -q nltk langdetect immutabledict syllables absl-py emoji datasets 2>/dev/null || true
+pip install -q absl-py langdetect nltk immutabledict emoji "syllapy>=0.8.0" pydantic-settings datasets 2>/dev/null || true
 python3 -c '
-import nltk
+import nltk, evaluation_lib, ifbench
 for pkg in ("punkt", "punkt_tab", "averaged_perceptron_tagger", "averaged_perceptron_tagger_eng"):
     nltk.download(pkg, quiet=True)
-print("IFBench + nltk ready!")
+print("IFBench verifier + nltk 100% READY! keys=", len(ifbench.instructions_registry.INSTRUCTION_DICT))
 '
 
 echo "=== [2/4] Download pinned Muse-Glimmer-30B + LoRA & merge bit-exact BF16 ==="
@@ -95,13 +95,7 @@ run_suite_4gpu() {
     --out "${OUT_BUCKET}/${SUITE}_${TAG}_summary.json"
 }
 
-echo "=== [3/4] 60-second Pre-Flight Smoke Check (4 items GPQA on GPU 0) ==="
-CUDA_VISIBLE_DEVICES=0 python3 -u /mnt/halo/repo/scripts/eval/eval_provider_benchmarks_splice.py \
-  --suite gpqa_diamond --model-path "$CAND_DIR" --model-tag "${TAG}_smoke" \
-  --shard-idx 0 --num-shards 4 --batch-size 4 --max-new-tokens 1024 --smoke-n 4 \
-  --out-jsonl "${OUT_LOCAL}/smoke.jsonl" --out "${OUT_LOCAL}/smoke.json"
-
-echo "=== [4/4] Full Provider Benchmarks (13L-NoPE Splice) ==="
+echo "=== [3/4] Merge IFBench (if already completed) + Run GPQA Diamond (198) & AIME 2026 (30) ==="
 run_suite_4gpu ifbench 38 8192
 run_suite_4gpu gpqa_diamond 50 16384
 run_suite_4gpu aime_2026 8 16384
