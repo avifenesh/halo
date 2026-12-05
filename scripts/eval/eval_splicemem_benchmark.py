@@ -84,6 +84,8 @@ def verify_item(item: Dict[str, Any], raw: str) -> Tuple[bool, str]:
             if normalize_qa(pred) == normalize_qa(c) or token_f1(pred, c) >= 0.85:
                 return True, pred[:80]
         return False, pred[:80]
+    if vtype == "exact_case":
+        return (pred.strip() == gold.strip()), pred[:80]
     return (normalize_qa(pred) == normalize_qa(gold)), pred[:80]
 
 

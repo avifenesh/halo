@@ -1,0 +1,68 @@
+{
+  "tag": "dev9_v10_checkpoint-200_seed17",
+  "model": "meta-models/Muse-Glimmer-30B",
+  "effort": "medium",
+  "seed": 17,
+  "temperature": 0.6,
+  "total": 180,
+  "passed": 127,
+  "overall_acc": 70.56,
+  "avg_completion_tokens": 1173.0,
+  "wall_seconds": 148.8,
+  "by_axis": {
+    "coding_hard": {
+      "passed": 18,
+      "total": 20,
+      "acc": 90.0,
+      "avg_tokens": 797.1
+    },
+    "doc_extraction": {
+      "passed": 20,
+      "total": 20,
+      "acc": 100.0,
+      "avg_tokens": 594.4
+    },
+    "hallucination_abstention": {
+      "passed": 14,
+      "total": 20,
+      "acc": 70.0,
+      "avg_tokens": 383.8
+    },
+    "instruction_following": {
+      "passed": 15,
+      "total": 20,
+      "acc": 75.0,
+      "avg_tokens": 905.2
+    },
+    "omni_math_hard": {
+      "passed": 5,
+      "total": 20,
+      "acc": 25.0,
+      "avg_tokens": 2508.2
+    },
+    "supergpqa_stem": {
+      "passed": 12,
+      "total": 20,
+      "acc": 60.0,
+      "avg_tokens": 1226.1
+    },
+    "visual_reasoning": {
+      "passed": 17,
+      "total": 20,
+      "acc": 85.0,
+      "avg_tokens": 830.7
+    },
+    "world_physics": {
+      "passed": 12,
+      "total": 20,
+      "acc": 60.0,
+      "avg_tokens": 1388.1
+    },
+    "zebralogic_hard": {
+      "passed": 14,
+      "total": 20,
+      "acc": 70.0,
+      "avg_tokens": 1923.3
+    }
+  }
+}

@@ -495,6 +495,25 @@ def build_peft_model(model, peft_config, args, *, merge_existing: bool = True):
 
     model = get_peft_model(model, peft_config)
 
+    from halo.env import splicemem_init_adapter
+
+    init_adapter = splicemem_init_adapter()
+    if init_adapter:
+        import pathlib
+        from peft import set_peft_model_state_dict
+        from safetensors.torch import load_file
+
+        sf_path = pathlib.Path(init_adapter) / "adapter_model.safetensors"
+        if not sf_path.exists():
+            raise FileNotFoundError(f"HALO_SPLICEMEM_INIT_ADAPTER missing {sf_path}")
+        adapter_sd = load_file(str(sf_path), device="cpu")
+        load_res = set_peft_model_state_dict(model, adapter_sd)
+        if getattr(load_res, "unexpected_keys", None):
+            raise RuntimeError(
+                f"HALO_SPLICEMEM_INIT_ADAPTER unexpected keys ({len(load_res.unexpected_keys)}): "
+                f"{load_res.unexpected_keys[:5]}"
+            )
+
     casted = bool(getattr(args, "bf16", False) and getattr(model, "is_loaded_in_4bit", False))
     if casted:
         _peft_module_casting_to_bf16(model)

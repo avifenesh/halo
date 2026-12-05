@@ -1,0 +1,83 @@
+# Halo 1.3.0 Native FSDP2 Configuration for #3 SpliceMem-v11-HiddenAlign (Muse-Glimmer-30B Stage-2)
+# Warm-initialized directly from v10-Wonder's best LoRA adapter via HALO_SPLICEMEM_INIT_ADAPTER
+# while keeping peft_model.disable_adapter() anchored to pinned base meta-models/Muse-Glimmer-30B!
+#
+# Wave 11 Architectural & Mechanistic Upgrades (Closing the Full - Splice Gap to ~0 pp):
+#   1. Multi-Depth Global-NoPE Query+Completion Hidden-State Alignment (HALO_SPLICEMEM_HIDDEN_ALIGN_COEF=0.5,
+#      HALO_SPLICEMEM_HIDDEN_ALIGN_LAYERS=15,27,39 + final L51) — zero extra forward passes, <10 MB VRAM,
+#      supervises EVERY query + answer token across 4 depths of the 13-layer Global-NoPE tower so Splice
+#      reconstructs Full 52L's exact multi-hop & entity-bound latent state!
+#   2. 3x stronger OPD (sdpg_beta_base: 1.5, reverse_kl, opd_exclude_eos: true) on 70.8% Hard Splice rows.
+#   3. 14-suite zero-leak Stage-2 curriculum (train_v11_hidden_align_halo.jsonl, 4,800 rows = 300 steps):
+#        - 1,000 NEW strictly domain-disjoint hard Splice-binding drills (400 colliding-attr + 350 3-hop
+#          with explicit bridge scratchpad + 250 case-sensitive 1-Hamming verbatim tokens)
+#        - 100% of verified Wonder-1.0 multi-format real-Wiki Splice traces (1,377 rows)
+#        - 1,400 Tier-0 Wonder-1.0 + Spark-816B Heavy Replay rows anchored by ref_kl=0.35 on Replay!
+#
+# Launch:
+#   HALO_SPLICEMEM=1 HALO_SPLICEMEM_PERM_AUG=1 HALO_SPLICEMEM_ADAPTER_REF_KL=1 \
+#   HALO_SPLICEMEM_HIDDEN_ALIGN_COEF=0.5 HALO_SPLICEMEM_HIDDEN_ALIGN_LAYERS=15,27,39 \
+#   HALO_SPLICEMEM_INIT_ADAPTER=/mnt/halo/runs/splicemem_v10_wonder_fsdp2/checkpoint-350 \
+#     torchrun --nproc_per_node=4 scripts/training/distillation/self_distill.py \
+#       competition/configs/splicemem_v11_hidden_align_fsdp2.yaml
+
+# --- Model ---
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+attn_implementation: splicemem_flex
+use_liger_kernel: false
+
+# --- LoRA (identical r=64 basis -> single self-contained adapter directly on pinned Base!) ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj|gate_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Halo DistributedSelfDistillationTrainer (L = L_sft + beta(k)*L_OPD + gamma*L_hidden + alpha*L_ref) ---
+use_chunked_distillation_loss: true
+sdpg_beta_base: 1.5
+sdpg_beta_warmup_steps: 20
+sdpg_loss: reverse_kl
+opd_exclude_eos: true
+reference_kl_coef: 0.35
+reference_kl_loss: reverse_kl
+train_on_completions_only: true
+assistant_message_template: "<|start|>assistant"
+
+# --- Dataset (14-suite zero-leak Stage-2 Hard-Binding + Wonder-1.0 + Tier-0 Heavy Replay) ---
+dataset: /mnt/halo/data/train_v11_hidden_align_halo.jsonl
+test_size: 0.01
+max_length: 9216
+remove_unused_columns: false
+train_sampling_strategy: sequential
+
+# --- FSDP2 Stage-2 Schedule (Modal B200:4, 300 steps = 1.00 exact epoch, ckpt every 50 steps) ---
+fsdp_reshard_after_forward: false
+fsdp_reshard_after_backward: false
+fsdp_defer_grad_sync: true
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+optim: adamw_torch_fused
+learning_rate: 1.5e-05
+warmup_steps: 20
+lr_scheduler_type: cosine
+weight_decay: 0.01
+max_grad_norm: 1.0
+max_steps: 300
+eval_strategy: "no"
+save_strategy: steps
+save_steps: 50
+save_only_model: true
+logging_steps: 1
+logging_first_step: true
+report_to: none
+bf16: true
+seed: 202611
+data_seed: 202611
+dataloader_num_workers: 0
+output_dir: /mnt/halo/runs/splicemem_v11_hidden_align_fsdp2

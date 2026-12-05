@@ -13,6 +13,9 @@ from halo.env import (
     splicemem_adapter_ref_kl,
     splicemem_concise_opd_scale,
     splicemem_enabled,
+    splicemem_hidden_align_coef,
+    splicemem_hidden_align_layers,
+    splicemem_init_adapter,
     splicemem_perm_aug,
 )
 from halo.splicemem.collator import SpliceMemSelfDistillCollator
@@ -43,6 +46,35 @@ class TestSpliceMemHalo(unittest.TestCase):
         self.assertEqual(splicemem_concise_opd_scale(), 0.0)
         self.assertTrue(splicemem_perm_aug())
         self.assertTrue(splicemem_adapter_ref_kl())
+        self.assertEqual(splicemem_hidden_align_coef(), 0.0)
+        self.assertEqual(splicemem_hidden_align_layers(), ())
+        self.assertEqual(splicemem_init_adapter(), "")
+        with env_pinned("HALO_SPLICEMEM_HIDDEN_ALIGN_COEF", "0.5"):
+            self.assertAlmostEqual(splicemem_hidden_align_coef(), 0.5)
+        with env_pinned("HALO_SPLICEMEM_HIDDEN_ALIGN_LAYERS", "15,27,39"):
+            self.assertEqual(splicemem_hidden_align_layers(), (15, 27, 39))
+
+    def test_hidden_align_pair_and_decoder_layers(self):
+        from halo.trainers.distillation.self_distillation import _find_decoder_layers, _hidden_align_pair
+
+        torch.manual_seed(0)
+        ht = torch.randn(1, 12, 64)
+        loss_zero, cos_one = _hidden_align_pair(ht.clone(), ht)
+        self.assertAlmostEqual(float(loss_zero.item()), 0.0, places=5)
+        self.assertAlmostEqual(float(cos_one.item()), 1.0, places=5)
+
+        hs = (ht + 0.3 * torch.randn_like(ht)).requires_grad_(True)
+        loss_pos, cos_sub = _hidden_align_pair(hs, ht)
+        self.assertGreater(float(loss_pos.item()), 0.0)
+        self.assertLess(float(cos_sub.item()), 1.0)
+        loss_pos.backward()
+        self.assertIsNotNone(hs.grad)
+        self.assertTrue(torch.isfinite(hs.grad).all())
+
+        # Verify multimodal backbone wrapper discovery (model.language_model.layers)
+        layers = torch.nn.ModuleList([torch.nn.Linear(8, 8) for _ in range(4)])
+        mm = type("MM", (), {"language_model": type("LM", (), {"layers": layers})()})()
+        self.assertIs(_find_decoder_layers(mm), layers)
 
     def test_position_ids_restarted_per_block(self):
         pos = build_position_ids_splice(prefix_len=4, block_lens=[3, 5], total_len=15)

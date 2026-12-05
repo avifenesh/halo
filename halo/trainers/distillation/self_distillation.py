@@ -12,7 +12,12 @@ from transformers.modeling_outputs import CausalLMOutputWithPast
 from halo.configs.distillation import SelfDistillScriptArguments
 from halo.data.turn_markers import resolve_eos_token_ids
 from halo.data.vlm_render import SEQUENCE_ALIGNED_VISION_KEYS
-from halo.env import splicemem_adapter_ref_kl, splicemem_enabled
+from halo.env import (
+    splicemem_adapter_ref_kl,
+    splicemem_enabled,
+    splicemem_hidden_align_coef,
+    splicemem_hidden_align_layers,
+)
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX
 from halo.model_loading.dtype import resolve_training_dtype
 from halo.model_loading.parallel.frozen_models import ReferenceAlternatives, warn_unparallelized_reference
@@ -50,6 +55,32 @@ class _ChunkedLossModules:
 
     student: ProjectedModel
     reference: ProjectedModel | None
+
+
+def _find_decoder_layers(backbone: torch.nn.Module):
+    """Locate the transformer decoder ModuleList inside text or multimodal PEFT/FSDP2 backbones."""
+    cur: object = backbone
+    for _ in range(4):
+        if hasattr(cur, "layers") and isinstance(cur.layers, torch.nn.ModuleList):
+            return cur.layers
+        lm = getattr(cur, "language_model", None)
+        if lm is not None and hasattr(lm, "layers") and isinstance(lm.layers, torch.nn.ModuleList):
+            return lm.layers
+        nxt = getattr(cur, "model", None) or getattr(cur, "base_model", None)
+        if nxt is None or nxt is cur:
+            break
+        cur = nxt
+    return None
+
+
+def _hidden_align_pair(hs: torch.Tensor, ht: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Scale-invariant cosine + RMS-normalized L2 hidden alignment between Splice student and Full teacher."""
+    hs_f = hs.float()
+    ht_f = ht.detach().float()
+    cos = torch.nn.functional.cosine_similarity(hs_f, ht_f, dim=-1).mean()
+    rms = ht_f.pow(2).mean(dim=-1, keepdim=True).sqrt().clamp_min(1e-6)
+    nl2 = ((hs_f - ht_f) / rms).pow(2).mean()
+    return (1.0 - cos) + 0.5 * nl2, cos.detach()
 
 
 def _teacher_inputs(model_inputs: dict, teacher: dict) -> dict:
@@ -260,15 +291,24 @@ class DistributedSelfDistillationTrainer(
                 torch.distributed.all_reduce(flags, op=torch.distributed.ReduceOp.MAX)
             self._splicemem_run_opd = bool(flags[0].item() > 0.0)
             self._splicemem_run_ref = bool(flags[1].item() > 0.0)
+            self._splicemem_q_start = (
+                int(splicemem_meta[0, 1:].sum().item()) if int(splicemem_meta[0, 0].item()) == 1 else None
+            )
         else:
             self._splicemem_run_opd = True
             self._splicemem_run_ref = True
+            self._splicemem_q_start = None
+        self._splicemem_hidden_align_coef = (
+            splicemem_hidden_align_coef() if (splicemem_enabled() and self._splicemem_run_opd) else 0.0
+        )
+        self._splicemem_last_hidden_cos = None
 
         reuse = self._install_vision_reuse(model)
         self._vision_cache = None
+        hidden_align_loss = None
         if self.use_chunked_distillation_loss:
             student_outputs = CausalLMOutputWithPast()
-            sft_loss, opd_loss, ref_loss = self._projected_losses(
+            sft_loss, opd_loss, ref_loss, hidden_align_loss = self._projected_losses(
                 model, model_inputs, labels, teacher, real, confidence_weights, reuse
             )
         else:
@@ -286,6 +326,11 @@ class DistributedSelfDistillationTrainer(
         if ref_loss is not None:
             loss = loss + (self.reference_kl_coef * ref_mult) * ref_loss
             metrics["reference_kl"] = ref_loss.detach()
+        if hidden_align_loss is not None and self._splicemem_hidden_align_coef > 0.0:
+            loss = loss + self._splicemem_hidden_align_coef * hidden_align_loss
+            metrics["hidden_align_loss"] = hidden_align_loss.detach()
+            if self._splicemem_last_hidden_cos is not None:
+                metrics["hidden_cos_sim"] = self._splicemem_last_hidden_cos
 
         self.store_batch_metrics(metrics, "train" if self.model.training else "eval", real)
 
@@ -405,7 +450,11 @@ class DistributedSelfDistillationTrainer(
             t_idx += 1
         if reference is not None or run_adapter_ref:
             ref_loss = masked_token_mean(per_token(terms[t_idx]), supervised)
-        return sft_loss, opd_loss, ref_loss
+            t_idx += 1
+        hidden_align_loss = None
+        if getattr(self, "_splicemem_hidden_align_coef", 0.0) > 0.0 and run_opd and teacher_inputs is not None:
+            hidden_align_loss = terms[t_idx].mean()
+        return sft_loss, opd_loss, ref_loss, hidden_align_loss
 
     def _projected_student_terms(
         self,
@@ -419,25 +468,63 @@ class DistributedSelfDistillationTrainer(
         teacher_positions: torch.Tensor | None,
         **model_inputs,
     ) -> torch.Tensor:
-        """``[N, 1 + targets]`` cross-entropy, then the OPD and reference divergences that are on. Run inside the
-        redirected forward, where FSDP2 has gathered the student's head; one projector serves the student and its
-        privileged teacher, holding those tensors for the backward's recompute."""
+        """``[N, 1 + targets (+ 1 if hidden align)]`` cross-entropy, OPD/reference divergences, and optional query+completion
+        hidden-state alignment run inside the redirected forward."""
         backbone = self._resolve_chunked_loss_modules().student.backbone
+        run_opd = self.sdpg.sdpg_beta_base != 0.0 and getattr(self, "_splicemem_run_opd", True)
+        run_adapter_ref = self._adapter_reference_kl and getattr(self, "_splicemem_run_ref", True)
+        run_align = getattr(self, "_splicemem_hidden_align_coef", 0.0) > 0.0 and run_opd and teacher_inputs is not None
+        q_start = getattr(self, "_splicemem_q_start", None) if run_align else None
+        align_layers = splicemem_hidden_align_layers() if (run_align and q_start is not None) else ()
+        decoder_layers = _find_decoder_layers(backbone) if align_layers else None
+
+        student_mid: dict[int, torch.Tensor] = {}
+        st_handles = []
+        if decoder_layers is not None and q_start is not None:
+            for li in align_layers:
+                if 0 <= li < len(decoder_layers):
+                    def _mk_st_hook(idx: int):
+                        def _hook(_mod, _inp, output):
+                            h = output[0] if isinstance(output, tuple) else output
+                            if h.size(1) > q_start:
+                                student_mid[idx] = h[:, q_start:, :]
+                        return _hook
+                    st_handles.append(decoder_layers[li].register_forward_hook(_mk_st_hook(li)))
+
         self._vision_record, self._vision_replay = reuse, False
-        hidden = self._backbone_last_hidden_state(backbone, **model_inputs)
+        try:
+            hidden = self._backbone_last_hidden_state(backbone, **model_inputs)
+        finally:
+            for h in st_handles:
+                h.remove()
         self._vision_record = False
         head = self._resolve_chunked_loss_modules().student.head.projector()
         student_rows = head.head_inputs_at(hidden, positions)
 
         targets = []
-        run_opd = self.sdpg.sdpg_beta_base != 0.0 and getattr(self, "_splicemem_run_opd", True)
-        run_adapter_ref = self._adapter_reference_kl and getattr(self, "_splicemem_run_ref", True)
+        teacher_hidden = None
+        teacher_mid: dict[int, torch.Tensor] = {}
         if run_opd and teacher_inputs is not None:
+            te_handles = []
+            if decoder_layers is not None and q_start is not None:
+                for li in align_layers:
+                    if 0 <= li < len(decoder_layers):
+                        def _mk_te_hook(idx: int):
+                            def _hook(_mod, _inp, output):
+                                h = output[0] if isinstance(output, tuple) else output
+                                if h.size(1) > q_start:
+                                    teacher_mid[idx] = h[:, q_start:, :].detach()
+                            return _hook
+                        te_handles.append(decoder_layers[li].register_forward_hook(_mk_te_hook(li)))
             self._vision_replay = reuse
             # Eval mode turns the adapters' dropout off for the teacher's head inputs too.
-            with privileged_teacher_pass(model):
-                teacher_hidden = self._backbone_last_hidden_state(backbone, **teacher_inputs)
-                teacher_rows = head.head_inputs_at(teacher_hidden, teacher_positions)
+            try:
+                with privileged_teacher_pass(model):
+                    teacher_hidden = self._backbone_last_hidden_state(backbone, **teacher_inputs)
+                    teacher_rows = head.head_inputs_at(teacher_hidden, teacher_positions)
+            finally:
+                for h in te_handles:
+                    h.remove()
             self._vision_replay = False
             self._vision_cache = None
             targets.append(ProjectedTarget(self.sdpg_loss_fn, head.project, teacher_rows))
@@ -451,7 +538,7 @@ class DistributedSelfDistillationTrainer(
                 ref_hidden = self._backbone_last_hidden_state(backbone, **ref_in)
                 ref_rows = head.head_inputs_at(ref_hidden, ref_pos)
             targets.append(ProjectedTarget(self.reference_kl_loss_fn, head.project, ref_rows))
-        return projected_distillation_terms(
+        out = projected_distillation_terms(
             head.project,
             student_rows,
             targets,
@@ -460,6 +547,29 @@ class DistributedSelfDistillationTrainer(
             vocab=head.width,
             trains_cross_entropy=True,
         )
+        if run_align:
+            if (
+                q_start is not None
+                and teacher_hidden is not None
+                and hidden.size(1) > q_start
+                and teacher_hidden.size(1) == hidden.size(1)
+            ):
+                pair_losses = []
+                pair_coss = []
+                l_last, c_last = _hidden_align_pair(hidden[:, q_start:, :], teacher_hidden[:, q_start:, :])
+                pair_losses.append(l_last)
+                pair_coss.append(c_last)
+                for li in sorted(student_mid):
+                    if li in teacher_mid and student_mid[li].shape == teacher_mid[li].shape:
+                        l_m, c_m = _hidden_align_pair(student_mid[li], teacher_mid[li])
+                        pair_losses.append(l_m)
+                        pair_coss.append(c_m)
+                h_loss = torch.stack(pair_losses).mean()
+                self._splicemem_last_hidden_cos = torch.stack(pair_coss).mean().detach()
+            else:
+                h_loss = hidden.sum() * 0.0
+            out = torch.cat([out, h_loss.to(out.dtype).expand(out.size(0), 1)], dim=-1)
+        return out
 
     def _install_vision_reuse(self, model) -> bool:
         """Cache the student's image features and replay them on the teacher pass; returns whether reuse is active."""

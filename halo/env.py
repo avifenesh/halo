@@ -202,3 +202,22 @@ def splicemem_perm_aug() -> bool:
 def splicemem_adapter_ref_kl() -> bool:
     """Compute reference KL via PEFT disable_adapter() instead of loading a second 60 GB reference model."""
     return env_flag("HALO_SPLICEMEM_ADAPTER_REF_KL", True)
+
+
+def splicemem_hidden_align_coef() -> float:
+    """Weight for query+completion hidden-state alignment between 13L-NoPE Splice student and 52L Full teacher (0.0=off)."""
+    val = env_float("HALO_SPLICEMEM_HIDDEN_ALIGN_COEF", 0.0)
+    return 0.0 if val is None else max(0.0, val)
+
+
+def splicemem_hidden_align_layers() -> tuple[int, ...]:
+    """Optional comma-separated intermediate Global-NoPE layer indices (e.g. '15,27,39') aligned alongside final hidden state."""
+    raw = (env_str("HALO_SPLICEMEM_HIDDEN_ALIGN_LAYERS") or "").strip()
+    if not raw:
+        return ()
+    return tuple(int(tok.strip()) for tok in raw.split(",") if tok.strip())
+
+
+def splicemem_init_adapter() -> str:
+    """Optional path to a prior PEFT LoRA adapter directory used to warm-initialize fresh Stage-2 LoRA weights."""
+    return (env_str("HALO_SPLICEMEM_INIT_ADAPTER") or "").strip()
