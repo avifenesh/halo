@@ -103,7 +103,7 @@ class SpliceMemSelfDistillCollator:
             blk_list = [str(b) for b in blocks]
             if self.perm_aug and len(blk_list) > 1:
                 self._rng.shuffle(blk_list)
-            q_str = f"\nQuestion: {row['question']}<|eot|><|start|>assistant"
+            q_str = str(row["query_suffix"]) if row.get("query_suffix") else f"\nQuestion: {row['question']}<|eot|><|start|>assistant"
             ans = str(row.get("raw_completion") or row.get("assistant_response") or "")
             if ans and not ans.endswith(("<|eot|>", "<|end_of_text|>")):
                 ans = ans + "<|eot|>"
