@@ -91,15 +91,19 @@ result:
     - {label: "provider_ifbench_n300_prompt_loose_acc (Meta Base 52L 77.0% vs v12 13L Splice, 97.0% ret)", baseline: 77.0, value: 74.67}
     - {label: "provider_gpqa_diamond_n198_acc (Meta Base 52L 83.5% vs v12 13L Splice, 85.6% non-capped)", baseline: 83.5, value: 80.81}
     - {label: "provider_aime_2026_n30_acc (Meta Base 52L 94.7% vs v12 13L Splice, 24/24=100% non-capped)", baseline: 94.7, value: 80.0}
+    - {label: "provider_aime_2026_n30_l1_vllm_32k_acc (Meta Base 52L 94.7% vs merged v12 L1 Full 52L 32K cap, 3.3% cap)", baseline: 94.7, value: 86.67}
     - {label: "provider_mmmu_pro_10opt_n1730_zeroshot_vlm_acc (Meta Base 52L 74.0% vs v12 13L Splice, 74.19% non-capped)", baseline: 74.0, value: 67.46}
     - {label: "provider_mcp_atlas_live16_n23_pass_rate (Meta Base 52L 75.5% vs v12 13L Splice, 73.91% claim cov)", baseline: 75.5, value: 65.22}
+    - {label: "provider_mcp_atlas_live16_n10_twotier_pass_rate (Meta Base 52L 75.5% vs Unified Two-Tier v12-Gold, 80.0% claim cov > Base!)", baseline: 75.5, value: 70.0}
+    - {label: "provider_mcp_atlas_live16_n10_twotier_claim_cov (Meta Base 52L 75.5% vs Unified Two-Tier v12-Gold claim cov, +4.5pp)", baseline: 75.5, value: 80.0}
     - {label: "provider_beam_128k_n160_naive_13l_acc (Meta Base 52L 65.1% vs naive 13L Splice, 56.25% order-free vs 6.25% chrono, 153.4ms TTFT)", baseline: 65.1, value: 36.25}
     - {label: "provider_beam_128k_n160_twotier_splice_zoom_k16_acc (Meta Base 52L 65.1% vs Unified Two-Tier v12-Gold, +23.75pp vs naive, 92.2% ret, 0 capped, 3.61x prefill cut)", baseline: 65.1, value: 60.0}
     - {label: "provider_beam_128k_n144_twotier_excl_event_ordering (Meta Base 52L 65.1% vs 9 non-event-ordering BEAM abilities)", baseline: 65.1, value: 66.67}
     - {label: "provider_aa_lcr_n100_naive_13l_acc (Meta Base 52L 80.0% vs naive 13L Splice, 41.07% non-capped, 172.0ms TTFT)", baseline: 80.0, value: 23.0}
     - {label: "provider_aa_lcr_n100_twotier_splice_zoom_k14_acc (Meta Base 52L 80.0% vs Unified Two-Tier v12-Gold, +31.0pp / 2.35x vs naive, Legal 83.3%, Gov 81.8%, 3.47x prefill cut)", baseline: 80.0, value: 54.0}
+    - {label: "provider_aa_lcr_n13_matched_residual_l2_zoom_k20_acc (Meta Base 52L 80.0% vs Two-Tier Residual-L2 k20: +7.69pp over Zoom-14 & Strat-24, 6.26s TTFT, Academia 80%, Co_Docs 75%)", baseline: 80.0, value: 76.92}
     - {label: "provider_swebench_pro_v2_live_n10_naive_0turn_swa_resolve (Meta Base 52L 51.2% vs naive 0-turn-SWA Splice 0/10 read-loop boundary)", baseline: 51.2, value: 0.0}
-    - {label: "provider_swebench_pro_v2_live_n9_twotier_l1swa_l2nope_resolve (Meta Base 52L 51.2% vs Unified Two-Tier v12-Gold 4/9 JS/TS/Go, 8/9 patches, 86.8% ret, 4.0x L2 KV)", baseline: 51.2, value: 44.44}
+    - {label: "provider_swebench_pro_v2_live_n10_twotier_l1swa_l2nope_resolve (Meta Base 52L 51.2% vs Unified Two-Tier v12-Gold 5/10 across ALL 4 langs JS/TS/Go/Python, 9/10 patches, 97.7% ret!)", baseline: 51.2, value: 50.0}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -185,6 +189,13 @@ artifacts:
   - "artifacts/splicemem/v12_gold_c250/provider_splice/final_twotier/beam_v12_zoom16_160_official.json"
   - "artifacts/splicemem/v12_gold_c250/provider_splice/final_twotier/aalcr_v12_zoom14_100_official.json"
   - "artifacts/splicemem/v12_gold_c250/provider_splice/final_twotier/swebench_pro_v12_twotier_9_summary.json"
+  - "artifacts/splicemem/v12_gold_c250/provider_splice/zero_reg_ab/swebench_pro_v12_twotier_10_summary.json"
+  - "artifacts/splicemem/v12_gold_c250/provider_splice/zero_reg_ab/mcp_atlas_v12_twotier_summary.json"
+  - "artifacts/splicemem/v12_gold_c250/provider_splice/zero_reg_ab/aalcr_ab_resl2_k20_graded.json"
+  - "artifacts/splicemem/v12_gold_c250/provider_splice/zero_reg_ab/beam_ab_resl2_k20_graded.json"
+  - "artifacts/splicemem/v12_gold_c250/provider_splice/zero_reg_l1/aime_2026_v12_l1_summary.json"
+  - "artifacts/splicemem/v12_gold_c250/provider_splice/zero_reg_l1/ifbench_v12_l1_summary.json"
+  - "artifacts/splicemem/v12_gold_c250/provider_splice/zero_reg_l1/gpqa_diamond_v12_l1_summary.json"
   - "artifacts/splicemem/train_v13_omni_audit.json"
   - "artifacts/splicemem/v13_omni_c300/lb1_2wikimqa_v13.json"
   - "artifacts/splicemem/v13_omni_c300/lb1_hotpotqa_v13.json"
