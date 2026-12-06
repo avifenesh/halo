@@ -159,17 +159,17 @@ if [[ "$PHASE" == "vllm" ]]; then
 
   echo "=== Running AIME 2026 (n=30) + IFBench (n=300) + GPQA Diamond (n=198) in parallel ==="
   python3 -u "${REPO_DIR}/scripts/eval/eval_provider_l1_vllm.py" \
-    --suite aime_2026 --endpoints "http://127.0.0.1:8001" --max-tokens 32768 --concurrency 16 --model-tag "$TAG" \
+    --suite aime_2026 --endpoints "http://127.0.0.1:8001" --max-tokens 32768 --concurrency 30 --model-tag "$TAG" \
     --out-jsonl "${OUT_DIR}/l1_vllm/aime_2026.jsonl" --out "${OUT_DIR}/l1_vllm/aime_2026_summary.json" \
     > "${OUT_DIR}/l1_vllm/aime_2026.log" 2>&1 &
   PA=$!
   python3 -u "${REPO_DIR}/scripts/eval/eval_provider_l1_vllm.py" \
-    --suite ifbench --endpoints "http://127.0.0.1:8002,http://127.0.0.1:8003" --max-tokens 16384 --concurrency 32 --model-tag "$TAG" \
+    --suite ifbench --endpoints "http://127.0.0.1:8002,http://127.0.0.1:8003" --max-tokens 16384 --concurrency 128 --model-tag "$TAG" \
     --out-jsonl "${OUT_DIR}/l1_vllm/ifbench.jsonl" --out "${OUT_DIR}/l1_vllm/ifbench_summary.json" \
     > "${OUT_DIR}/l1_vllm/ifbench.log" 2>&1 &
   PI=$!
   python3 -u "${REPO_DIR}/scripts/eval/eval_provider_l1_vllm.py" \
-    --suite gpqa_diamond --endpoints "http://127.0.0.1:8004" --max-tokens 32768 --concurrency 24 --model-tag "$TAG" \
+    --suite gpqa_diamond --endpoints "http://127.0.0.1:8004" --max-tokens 32768 --concurrency 64 --model-tag "$TAG" \
     --out-jsonl "${OUT_DIR}/l1_vllm/gpqa_diamond.jsonl" --out "${OUT_DIR}/l1_vllm/gpqa_diamond_summary.json" \
     > "${OUT_DIR}/l1_vllm/gpqa_diamond.log" 2>&1 &
   PG=$!
@@ -177,7 +177,7 @@ if [[ "$PHASE" == "vllm" ]]; then
 
   echo "=== Running FULL MMMU Pro (n=1,730 VLM) across all 4 GPUs ==="
   python3 -u "${REPO_DIR}/scripts/eval/eval_provider_l1_vllm.py" \
-    --suite mmmu_pro --endpoints "$ALL_EPS" --max-tokens 16384 --concurrency 48 --model-tag "$TAG" \
+    --suite mmmu_pro --endpoints "$ALL_EPS" --max-tokens 16384 --concurrency 128 --model-tag "$TAG" \
     --out-jsonl "${OUT_DIR}/l1_vllm/mmmu_pro.jsonl" --out "${OUT_DIR}/l1_vllm/mmmu_pro_summary.json" \
     > "${OUT_DIR}/l1_vllm/mmmu_pro.log" 2>&1
 

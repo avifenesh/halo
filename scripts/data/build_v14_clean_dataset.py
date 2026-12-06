@@ -172,6 +172,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--v11-path", default=str(SM_DIR / "train_v11_hidden_align_halo.jsonl"))
     ap.add_argument("--real-longctx-path", default=str(SM_DIR / "v14_real_longctx_verified.jsonl"))
+    ap.add_argument("--real-chrono-path", default=str(SM_DIR / "v14_real_chrono_verified.jsonl"))
     ap.add_argument("--high-effort-path", default=str(SM_DIR / "v14_onpolicy_high_effort_verified.jsonl"))
     ap.add_argument("--high-effort-prompts", default=str(SM_DIR / "v14_high_effort_prompts.jsonl"))
     ap.add_argument("--out", default=str(SM_DIR / "train_v14_clean_halo.jsonl"))
@@ -193,9 +194,27 @@ def main() -> None:
     extend_leak_index(exact_q, ngrams_8)
     print(f"[v14-build] 17-suite leak guard active: {len(exact_q)} prompts, {len(ngrams_8)} 8-grams", flush=True)
 
-    # 2. Load NEW Wave 14 real-world long-block multi-doc + 8-session rows
+    # 2. Load NEW Wave 14 real-world long-block multi-doc + 8-session rows (merging optional dedicated chrono file!)
     real_longctx = load_jsonl(pathlib.Path(args.real_longctx_path))
-    print(f"[v14-build] Loaded real_longctx: {len(real_longctx)} rows", flush=True)
+    real_chrono = load_jsonl(pathlib.Path(args.real_chrono_path))
+    real_longctx = real_longctx + real_chrono
+    # Sanitize any legacy Python list-literal answers `['1. ...', '2. ...']` into clean newline-joined text
+    import ast
+    for r in real_longctx:
+        rc = str(r.get("raw_completion") or "")
+        marker = "to=user<|message|>"
+        if marker in rc:
+            head, tail = rc.split(marker, 1)
+            end_tok = "<|eot|>" if tail.endswith("<|eot|>") else ""
+            body = tail[:-len(end_tok)] if end_tok else tail
+            if body.startswith("[") and body.endswith("]"):
+                try:
+                    parsed = ast.literal_eval(body)
+                    if isinstance(parsed, list):
+                        r["raw_completion"] = head + marker + "\n".join(str(x).strip() for x in parsed) + end_tok
+                except Exception:
+                    pass
+    print(f"[v14-build] Loaded real_longctx: {len(real_longctx)} rows (incl. {len(real_chrono)} from dedicated chrono)", flush=True)
 
     # 3. Load NEW On-Policy Base High-Effort Replay rows + exact Jinja rendering
     he_prompts_list = load_jsonl(pathlib.Path(args.high_effort_prompts))

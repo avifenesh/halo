@@ -491,7 +491,8 @@ async def distill_multidoc_pack(
         return None
     q = str(obj.get("question") or "").strip()
     reas = str(obj.get("reasoning") or "").strip()
-    ans = str(obj.get("final_answer") or "").strip()
+    raw_ans = obj.get("final_answer")
+    ans = "\n".join(str(x).strip() for x in raw_ans) if isinstance(raw_ans, list) else str(raw_ans or "").strip()
     ev_idx = [int(i) for i in (obj.get("evidence_block_indices") or []) if isinstance(i, int) and 0 <= i < len(blocks)]
     if len(q) < 20 or len(ans) < 3 or len(reas) < 30:
         return None
@@ -581,11 +582,13 @@ async def distill_multisession_pack(
         "=== SESSION 1 ===\nUSER: ...\nASSISTANT: ...\n=== SESSION 2 ===\n...\n=== SESSION 3 ===\n...\n=== SESSION 4 ===\n..."
     )
     t1, _, b1, _ = await api.call_pool(client, api.teachers, True, sys_gen, usr_h1, max_tokens=8192, temperature=0.7)
-    s_half1 = [p.strip() for p in re.split(r"===\s*SESSION\s*[1-4]\s*===", t1) if len(p.strip()) > 300]
+    s_half1 = [p.strip() for p in re.split(r"(?im)^[ \t]*(?:#+\s*|\*\*)?={0,5}\s*SESSION\s*[1-4]\b[^\n]*$", t1) if len(p.strip()) > 300]
     if len(s_half1) < 4:
+        api.stats["ch_rej_h1_split"] = api.stats.get("ch_rej_h1_split", 0) + 1
         return []
     s_half1 = s_half1[:4]
-    if any(len(s) < 900 for s in s_half1):
+    if any(len(s) < 750 for s in s_half1):
+        api.stats["ch_rej_h1_short"] = api.stats.get("ch_rej_h1_short", 0) + 1
         return []
 
     usr_h2 = (
@@ -599,11 +602,13 @@ async def distill_multisession_pack(
         "=== SESSION 5 ===\nUSER: ...\nASSISTANT: ...\n=== SESSION 6 ===\n...\n=== SESSION 7 ===\n...\n=== SESSION 8 ===\n..."
     )
     t2, _, b2, _ = await api.call_pool(client, api.teachers, True, sys_gen, usr_h2, max_tokens=8192, temperature=0.7)
-    s_half2 = [p.strip() for p in re.split(r"===\s*SESSION\s*[5-8]\s*===", t2) if len(p.strip()) > 300]
+    s_half2 = [p.strip() for p in re.split(r"(?im)^[ \t]*(?:#+\s*|\*\*)?={0,5}\s*SESSION\s*[5-8]\b[^\n]*$", t2) if len(p.strip()) > 300]
     if len(s_half2) < 4:
+        api.stats["ch_rej_h2_split"] = api.stats.get("ch_rej_h2_split", 0) + 1
         return []
     s_half2 = s_half2[:4]
-    if any(len(s) < 900 for s in s_half2):
+    if any(len(s) < 750 for s in s_half2):
+        api.stats["ch_rej_h2_short"] = api.stats.get("ch_rej_h2_short", 0) + 1
         return []
 
     all_sessions = s_half1 + s_half2
@@ -633,9 +638,10 @@ async def distill_multisession_pack(
         "different sessions (e.g., total duration between dated milestones or combined constraints).\n\n"
         'Return STRICT JSON: {"qa": [{"ability": "...", "question": "...", "reasoning": "...", "final_answer": "...", "evidence_block_indices": [0, 3, 6]}, ...]}'
     )
-    tq, _, bq, q_fam = await api.call_pool(client, api.teachers, True, q_sys, q_usr, max_tokens=5000, temperature=0.25)
+    tq, _, bq, q_fam = await api.call_pool(client, api.teachers, True, q_sys, q_usr, max_tokens=6144, temperature=0.25)
     oq = extract_json_obj(tq)
     if not oq or not isinstance(oq.get("qa"), list):
+        api.stats["ch_rej_qa_json"] = api.stats.get("ch_rej_qa_json", 0) + 1
         return []
 
     # Step 3: Cross-family audit of all 4 QAs in one fast call
@@ -650,15 +656,19 @@ async def distill_multisession_pack(
     )
     ov = extract_json_obj(tv)
     verdicts = (ov.get("verdicts") if isinstance(ov, dict) else None) or []
+    if not verdicts:
+        api.stats["ch_rej_ver_json"] = api.stats.get("ch_rej_ver_json", 0) + 1
 
     out_rows: List[Dict[str, Any]] = []
     for qi, item in enumerate(oq["qa"][:4]):
         if qi >= len(verdicts) or str(verdicts[qi]).upper().strip() != "PASS":
+            api.stats["ch_rej_ver_fail"] = api.stats.get("ch_rej_ver_fail", 0) + 1
             continue
         ab = str(item.get("ability") or "chrono").strip()
         q = str(item.get("question") or "").strip()
         reas = str(item.get("reasoning") or "").strip()
-        ans = str(item.get("final_answer") or "").strip()
+        raw_ans = item.get("final_answer")
+        ans = "\n".join(str(x).strip() for x in raw_ans) if isinstance(raw_ans, list) else str(raw_ans or "").strip()
         ev_idx = [int(i) for i in (item.get("evidence_block_indices") or []) if isinstance(i, int) and 0 <= i < len(blocks)]
         if len(q) < 15 or len(ans) < 5 or len(reas) < 25:
             continue
@@ -729,10 +739,12 @@ async def main_async(args: argparse.Namespace) -> None:
         if fin_packs and doc_packs:
             cache_p.write_text(json.dumps({"fin_packs": fin_packs, "doc_packs": doc_packs}), encoding="utf-8")
             print(f"[data] Cached {len(fin_packs)} fin + {len(doc_packs)} docs -> {cache_p}", flush=True)
-    n_chrono_convos = int((args.target_chrono // 3) + 25) if args.target_chrono > 0 else 0
+    n_chrono_convos = int((args.target_chrono // 2) + 60) if args.target_chrono > 0 else 0
 
     lock = asyncio.Lock()
     sem = asyncio.Semaphore(args.concurrency)
+    last_log = [len(done_ids)]
+    init_n = len(done_ids)
     counts = {
         "finance": sum(v for k, v in by_pillar.items() if "finance" in k),
         "docs": sum(v for k, v in by_pillar.items() if any(d in k for d in ("gov", "arxiv", "legal"))),
@@ -763,8 +775,9 @@ async def main_async(args: argparse.Namespace) -> None:
                         if bucket in abs_counts and "abstention" in p:
                             abs_counts[bucket] += 1
             tot = sum(counts.values())
-            if tot % 20 == 0 or tot < 16:
-                rate = tot / max(0.05, (time.perf_counter() - t0) / 60.0)
+            if tot - last_log[0] >= 20 or tot < 16:
+                last_log[0] = tot
+                rate = max(0, tot - init_n) / max(0.05, (time.perf_counter() - t0) / 60.0)
                 print(
                     f"[v14-distill] {tot} verified ({counts['finance']}/{args.target_finance} fin [abs={abs_counts['finance']}], "
                     f"{counts['docs']}/{args.target_docs} docs [abs={abs_counts['docs']}], "
