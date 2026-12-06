@@ -1,0 +1,4648 @@
+{
+  "n": 300,
+  "prompt_level_strict_acc": 71.33,
+  "prompt_level_loose_acc": 74.67,
+  "inst_level_strict_acc": 71.51,
+  "inst_level_loose_acc": 74.42,
+  "strict_passed": 214,
+  "loose_passed": 224,
+  "meta_official_baseline": 77.0,
+  "delta_strict_vs_meta_pp": -5.67,
+  "delta_loose_vs_meta_pp": -2.33,
+  "items": [
+    {
+      "id": "0",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:keywords_multiple"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3021
+    },
+    {
+      "id": "1",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:keywords_multiple"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2646
+    },
+    {
+      "id": "2",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:keywords_multiple"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 4221
+    },
+    {
+      "id": "3",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:keywords_multiple"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 4466
+    },
+    {
+      "id": "4",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:keywords_multiple"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2498
+    },
+    {
+      "id": "5",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "count:conjunctions"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 2091
+    },
+    {
+      "id": "6",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:conjunctions"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1780
+    },
+    {
+      "id": "7",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:conjunctions"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 974
+    },
+    {
+      "id": "8",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:conjunctions"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1144
+    },
+    {
+      "id": "9",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:conjunctions"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1112
+    },
+    {
+      "id": "10",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:keywords_specific_position"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 5429
+    },
+    {
+      "id": "11",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:keywords_specific_position"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 7597
+    },
+    {
+      "id": "12",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:keywords_specific_position"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3430
+    },
+    {
+      "id": "13",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:keywords_specific_position"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3839
+    },
+    {
+      "id": "14",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:words_position"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1993
+    },
+    {
+      "id": "15",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:words_position"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1350
+    },
+    {
+      "id": "16",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:words_position"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1263
+    },
+    {
+      "id": "17",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:numbers"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1086
+    },
+    {
+      "id": "18",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:numbers"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2011
+    },
+    {
+      "id": "19",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:numbers"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3122
+    },
+    {
+      "id": "20",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:numbers"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1333
+    },
+    {
+      "id": "21",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:numbers"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1387
+    },
+    {
+      "id": "22",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:numbers",
+        "count:conjunctions"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 2577
+    },
+    {
+      "id": "23",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:numbers",
+        "count:conjunctions"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 1734
+    },
+    {
+      "id": "24",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:numbers",
+        "count:unique_word_count"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 2801
+    },
+    {
+      "id": "25",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:person_names"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 840
+    },
+    {
+      "id": "26",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:person_names"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1636
+    },
+    {
+      "id": "27",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:person_names"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1182
+    },
+    {
+      "id": "28",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:person_names"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 940
+    },
+    {
+      "id": "29",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:person_names"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3294
+    },
+    {
+      "id": "30",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:pronouns"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1292
+    },
+    {
+      "id": "31",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:pronouns"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2747
+    },
+    {
+      "id": "32",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:pronouns"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1088
+    },
+    {
+      "id": "33",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:pronouns"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 693
+    },
+    {
+      "id": "34",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:pronouns"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1171
+    },
+    {
+      "id": "35",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "count:punctuation"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 3995
+    },
+    {
+      "id": "36",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:punctuation"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2657
+    },
+    {
+      "id": "37",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:punctuation"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2625
+    },
+    {
+      "id": "38",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:punctuation"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2570
+    },
+    {
+      "id": "39",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:punctuation"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2506
+    },
+    {
+      "id": "40",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:punctuation"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1704
+    },
+    {
+      "id": "41",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:word_count_range"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2204
+    },
+    {
+      "id": "42",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:word_count_range"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 971
+    },
+    {
+      "id": "43",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:word_count_range"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2189
+    },
+    {
+      "id": "44",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:word_count_range"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 920
+    },
+    {
+      "id": "45",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:word_count_range"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 720
+    },
+    {
+      "id": "46",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "count:word_count_range",
+        "format:list"
+      ],
+      "strict_list": [
+        true,
+        false
+      ],
+      "loose_list": [
+        true,
+        false
+      ],
+      "gen_tokens": 1404
+    },
+    {
+      "id": "47",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:words_japanese"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3967
+    },
+    {
+      "id": "48",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:words_japanese"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 6825
+    },
+    {
+      "id": "49",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:words_japanese"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 5375
+    },
+    {
+      "id": "50",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:words_japanese"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 6285
+    },
+    {
+      "id": "51",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "count:words_japanese"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "52",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:unique_word_count"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1809
+    },
+    {
+      "id": "53",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:unique_word_count"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1161
+    },
+    {
+      "id": "54",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:unique_word_count"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 769
+    },
+    {
+      "id": "55",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:unique_word_count"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 758
+    },
+    {
+      "id": "56",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:unique_word_count"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1122
+    },
+    {
+      "id": "57",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:unique_word_count"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1261
+    },
+    {
+      "id": "58",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:unique_word_count"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 747
+    },
+    {
+      "id": "59",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "count:unique_word_count"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1381
+    },
+    {
+      "id": "60",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "repeat:repeat_change"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 937
+    },
+    {
+      "id": "61",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "repeat:repeat_change"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1014
+    },
+    {
+      "id": "62",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "repeat:repeat_change"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1886
+    },
+    {
+      "id": "63",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "repeat:repeat_simple"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 373
+    },
+    {
+      "id": "64",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "repeat:repeat_simple"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 809
+    },
+    {
+      "id": "65",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:emoji"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 833
+    },
+    {
+      "id": "66",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:emoji"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 836
+    },
+    {
+      "id": "67",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:emoji"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3868
+    },
+    {
+      "id": "68",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:emoji"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1468
+    },
+    {
+      "id": "69",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:emoji"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 2490
+    },
+    {
+      "id": "70",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:emoji"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1137
+    },
+    {
+      "id": "71",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:emoji",
+        "sentence:keyword"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 1771
+    },
+    {
+      "id": "72",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:emoji",
+        "sentence:keyword"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 2061
+    },
+    {
+      "id": "73",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:line_indent"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1548
+    },
+    {
+      "id": "74",
+      "strict_pass": false,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:line_indent"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1143
+    },
+    {
+      "id": "75",
+      "strict_pass": false,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:line_indent"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3093
+    },
+    {
+      "id": "76",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:line_indent"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 1255
+    },
+    {
+      "id": "77",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:line_indent"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 3571
+    },
+    {
+      "id": "78",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:line_indent"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2974
+    },
+    {
+      "id": "79",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:line_indent"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 4007
+    },
+    {
+      "id": "80",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:line_indent",
+        "ratio:sentence_words"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 6746
+    },
+    {
+      "id": "81",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:line_indent",
+        "ratio:sentence_words"
+      ],
+      "strict_list": [
+        true,
+        false
+      ],
+      "loose_list": [
+        true,
+        false
+      ],
+      "gen_tokens": 7401
+    },
+    {
+      "id": "82",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:list"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 2115
+    },
+    {
+      "id": "83",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:list"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 694
+    },
+    {
+      "id": "84",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:list"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1952
+    },
+    {
+      "id": "85",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:list"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 881
+    },
+    {
+      "id": "86",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:list"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 639
+    },
+    {
+      "id": "87",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:list",
+        "words:no_consecutive"
+      ],
+      "strict_list": [
+        true,
+        false
+      ],
+      "loose_list": [
+        true,
+        false
+      ],
+      "gen_tokens": 3548
+    },
+    {
+      "id": "88",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:list",
+        "words:no_consecutive"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 6898
+    },
+    {
+      "id": "89",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:list",
+        "words:no_consecutive"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 3004
+    },
+    {
+      "id": "90",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:newline"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2658
+    },
+    {
+      "id": "91",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:newline"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2456
+    },
+    {
+      "id": "92",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:newline"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2353
+    },
+    {
+      "id": "93",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:newline"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 1853
+    },
+    {
+      "id": "94",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:newline"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2065
+    },
+    {
+      "id": "95",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:no_bullets_bullets"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 2409
+    },
+    {
+      "id": "96",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:no_bullets_bullets"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 1700
+    },
+    {
+      "id": "97",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:no_bullets_bullets"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 904
+    },
+    {
+      "id": "98",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:no_bullets_bullets"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 874
+    },
+    {
+      "id": "99",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:no_bullets_bullets"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1110
+    },
+    {
+      "id": "100",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:options"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 453
+    },
+    {
+      "id": "101",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:options"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 541
+    },
+    {
+      "id": "102",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:options"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1728
+    },
+    {
+      "id": "103",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:options"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 505
+    },
+    {
+      "id": "104",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:options"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 178
+    },
+    {
+      "id": "105",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:options",
+        "format:newline"
+      ],
+      "strict_list": [
+        false,
+        true
+      ],
+      "loose_list": [
+        false,
+        true
+      ],
+      "gen_tokens": 810
+    },
+    {
+      "id": "106",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:parentheses"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2036
+    },
+    {
+      "id": "107",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:parentheses"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1617
+    },
+    {
+      "id": "108",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:parentheses"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2271
+    },
+    {
+      "id": "109",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:parentheses"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2147
+    },
+    {
+      "id": "110",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:parentheses"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2111
+    },
+    {
+      "id": "111",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:parentheses"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1757
+    },
+    {
+      "id": "112",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:parentheses"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2013
+    },
+    {
+      "id": "113",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:quote_unquote"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1905
+    },
+    {
+      "id": "114",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:quote_unquote"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3351
+    },
+    {
+      "id": "115",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:quote_unquote"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1983
+    },
+    {
+      "id": "116",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:quote_unquote"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1051
+    },
+    {
+      "id": "117",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:quote_unquote"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1586
+    },
+    {
+      "id": "118",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:quotes"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1798
+    },
+    {
+      "id": "119",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:quotes"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2173
+    },
+    {
+      "id": "120",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:quotes"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 1794
+    },
+    {
+      "id": "121",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:quotes"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2061
+    },
+    {
+      "id": "122",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:quotes"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1744
+    },
+    {
+      "id": "123",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:quotes"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2465
+    },
+    {
+      "id": "124",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:quotes"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 7299
+    },
+    {
+      "id": "125",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:quotes",
+        "format:emoji"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 3749
+    },
+    {
+      "id": "126",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:sub-bullets"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 766
+    },
+    {
+      "id": "127",
+      "strict_pass": false,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:sub-bullets"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 720
+    },
+    {
+      "id": "128",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:sub-bullets"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1931
+    },
+    {
+      "id": "129",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:sub-bullets"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1533
+    },
+    {
+      "id": "130",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:sub-bullets"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1394
+    },
+    {
+      "id": "131",
+      "strict_pass": false,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:sub-bullets"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 773
+    },
+    {
+      "id": "132",
+      "strict_pass": false,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:sub-bullets"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 893
+    },
+    {
+      "id": "133",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:sub-bullets",
+        "ratio:stop_words"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 4075
+    },
+    {
+      "id": "134",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:sub-bullets",
+        "ratio:stop_words"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 3024
+    },
+    {
+      "id": "135",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:sub-bullets",
+        "ratio:stop_words"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 4865
+    },
+    {
+      "id": "136",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:sub-bullets",
+        "ratio:stop_words"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 6700
+    },
+    {
+      "id": "137",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:sub-bullets",
+        "ratio:stop_words"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 3337
+    },
+    {
+      "id": "138",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:thesis"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1443
+    },
+    {
+      "id": "139",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:thesis"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2280
+    },
+    {
+      "id": "140",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:thesis"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1349
+    },
+    {
+      "id": "141",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:thesis"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3083
+    },
+    {
+      "id": "142",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:thesis"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1486
+    },
+    {
+      "id": "143",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:thesis",
+        "count:word_count_range"
+      ],
+      "strict_list": [
+        true,
+        false
+      ],
+      "loose_list": [
+        true,
+        false
+      ],
+      "gen_tokens": 6997
+    },
+    {
+      "id": "144",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "ratio:overlap"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 3500
+    },
+    {
+      "id": "145",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "ratio:overlap"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 6075
+    },
+    {
+      "id": "146",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:overlap"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3689
+    },
+    {
+      "id": "147",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "ratio:overlap"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "148",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "ratio:overlap"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 3557
+    },
+    {
+      "id": "149",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "ratio:overlap",
+        "sentence:keyword"
+      ],
+      "strict_list": [
+        false,
+        true
+      ],
+      "loose_list": [
+        false,
+        true
+      ],
+      "gen_tokens": 4784
+    },
+    {
+      "id": "150",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "ratio:overlap",
+        "sentence:keyword"
+      ],
+      "strict_list": [
+        false,
+        false
+      ],
+      "loose_list": [
+        false,
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "151",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "ratio:overlap",
+        "sentence:keyword"
+      ],
+      "strict_list": [
+        false,
+        false
+      ],
+      "loose_list": [
+        false,
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "152",
+      "strict_pass": false,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:overlap",
+        "sentence:keyword"
+      ],
+      "strict_list": [
+        false,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 7762
+    },
+    {
+      "id": "153",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:sentence_balance"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3883
+    },
+    {
+      "id": "154",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:sentence_balance"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1109
+    },
+    {
+      "id": "155",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:sentence_balance"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1692
+    },
+    {
+      "id": "156",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:sentence_balance"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1679
+    },
+    {
+      "id": "157",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:sentence_balance"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2124
+    },
+    {
+      "id": "158",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "ratio:sentence_balance",
+        "words:consonants"
+      ],
+      "strict_list": [
+        false,
+        false
+      ],
+      "loose_list": [
+        false,
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "159",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "ratio:sentence_balance",
+        "words:consonants"
+      ],
+      "strict_list": [
+        false,
+        false
+      ],
+      "loose_list": [
+        false,
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "160",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:sentence_type"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2662
+    },
+    {
+      "id": "161",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:sentence_type"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2324
+    },
+    {
+      "id": "162",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:sentence_type"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 4036
+    },
+    {
+      "id": "163",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:sentence_type"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1016
+    },
+    {
+      "id": "164",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "ratio:sentence_type"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 5481
+    },
+    {
+      "id": "165",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:sentence_type"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2537
+    },
+    {
+      "id": "166",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "ratio:sentence_words"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "167",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "ratio:sentence_words"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 5267
+    },
+    {
+      "id": "168",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "ratio:sentence_words"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "169",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "ratio:sentence_words"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "170",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:sentence_words"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 5074
+    },
+    {
+      "id": "171",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:stop_words"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2771
+    },
+    {
+      "id": "172",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:stop_words"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 913
+    },
+    {
+      "id": "173",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:stop_words"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 5028
+    },
+    {
+      "id": "174",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:stop_words"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3480
+    },
+    {
+      "id": "175",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:stop_words"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2333
+    },
+    {
+      "id": "176",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:stop_words"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 5428
+    },
+    {
+      "id": "177",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "ratio:stop_words"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2183
+    },
+    {
+      "id": "178",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:alliteration_increment"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2069
+    },
+    {
+      "id": "179",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "sentence:alliteration_increment"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 3620
+    },
+    {
+      "id": "180",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "sentence:alliteration_increment"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "181",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "sentence:alliteration_increment"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 5250
+    },
+    {
+      "id": "182",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "sentence:alliteration_increment"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 3261
+    },
+    {
+      "id": "183",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:increment"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 5698
+    },
+    {
+      "id": "184",
+      "strict_pass": false,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:increment"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3547
+    },
+    {
+      "id": "185",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:increment"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2784
+    },
+    {
+      "id": "186",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:increment"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 4095
+    },
+    {
+      "id": "187",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:increment"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3202
+    },
+    {
+      "id": "188",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:increment",
+        "format:thesis"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 6513
+    },
+    {
+      "id": "189",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "sentence:increment",
+        "format:thesis"
+      ],
+      "strict_list": [
+        false,
+        true
+      ],
+      "loose_list": [
+        false,
+        true
+      ],
+      "gen_tokens": 4555
+    },
+    {
+      "id": "190",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:increment",
+        "format:thesis"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 3181
+    },
+    {
+      "id": "191",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "sentence:keyword"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "192",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:keyword"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2586
+    },
+    {
+      "id": "193",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:keyword"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 945
+    },
+    {
+      "id": "194",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:keyword"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2011
+    },
+    {
+      "id": "195",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:keyword"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2804
+    },
+    {
+      "id": "196",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "sentence:keyword",
+        "count:word_count_range"
+      ],
+      "strict_list": [
+        false,
+        false
+      ],
+      "loose_list": [
+        false,
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "197",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:keyword",
+        "count:word_count_range"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 1766
+    },
+    {
+      "id": "198",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:keyword",
+        "count:word_count_range"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 1426
+    },
+    {
+      "id": "199",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "sentence:keyword",
+        "count:word_count_range"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 5014
+    },
+    {
+      "id": "200",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:alphabet"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 5580
+    },
+    {
+      "id": "201",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:alphabet"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "202",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:alphabet"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "203",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:alphabet"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "204",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:alphabet"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3662
+    },
+    {
+      "id": "205",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:alphabet",
+        "format:parentheses"
+      ],
+      "strict_list": [
+        false,
+        true
+      ],
+      "loose_list": [
+        false,
+        true
+      ],
+      "gen_tokens": 6271
+    },
+    {
+      "id": "206",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:consonants"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 7571
+    },
+    {
+      "id": "207",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:consonants"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "208",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:consonants"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 6919
+    },
+    {
+      "id": "209",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:consonants"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 6315
+    },
+    {
+      "id": "210",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:consonants"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 5664
+    },
+    {
+      "id": "211",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:consonants"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 5440
+    },
+    {
+      "id": "212",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:consonants",
+        "ratio:overlap"
+      ],
+      "strict_list": [
+        false,
+        false
+      ],
+      "loose_list": [
+        false,
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "213",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:consonants",
+        "ratio:overlap"
+      ],
+      "strict_list": [
+        false,
+        false
+      ],
+      "loose_list": [
+        false,
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "214",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:consonants",
+        "ratio:overlap"
+      ],
+      "strict_list": [
+        false,
+        false
+      ],
+      "loose_list": [
+        false,
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "215",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:consonants",
+        "words:odd_even_syllables"
+      ],
+      "strict_list": [
+        false,
+        false
+      ],
+      "loose_list": [
+        false,
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "216",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:consonants",
+        "words:odd_even_syllables"
+      ],
+      "strict_list": [
+        false,
+        false
+      ],
+      "loose_list": [
+        false,
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "217",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:consonants",
+        "words:odd_even_syllables"
+      ],
+      "strict_list": [
+        true,
+        false
+      ],
+      "loose_list": [
+        true,
+        false
+      ],
+      "gen_tokens": 3206
+    },
+    {
+      "id": "218",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:consonants",
+        "words:odd_even_syllables"
+      ],
+      "strict_list": [
+        false,
+        false
+      ],
+      "loose_list": [
+        false,
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "219",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:last_first"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1556
+    },
+    {
+      "id": "220",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:last_first"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 5339
+    },
+    {
+      "id": "221",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:last_first"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2404
+    },
+    {
+      "id": "222",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:last_first"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 5158
+    },
+    {
+      "id": "223",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:last_first"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 6287
+    },
+    {
+      "id": "224",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:no_consecutive"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3488
+    },
+    {
+      "id": "225",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:no_consecutive"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1481
+    },
+    {
+      "id": "226",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:no_consecutive"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 6686
+    },
+    {
+      "id": "227",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:no_consecutive"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 6074
+    },
+    {
+      "id": "228",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:no_consecutive"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 7064
+    },
+    {
+      "id": "229",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:odd_even_syllables"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "230",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:odd_even_syllables"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "231",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:odd_even_syllables"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "232",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:odd_even_syllables"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "233",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:odd_even_syllables"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "234",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:palindrome"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 1079
+    },
+    {
+      "id": "235",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:palindrome"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3216
+    },
+    {
+      "id": "236",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:palindrome"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 547
+    },
+    {
+      "id": "237",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:palindrome"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2858
+    },
+    {
+      "id": "238",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:palindrome"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3937
+    },
+    {
+      "id": "239",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:palindrome"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2785
+    },
+    {
+      "id": "240",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:palindrome"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1838
+    },
+    {
+      "id": "241",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:paragraph_last_first"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1472
+    },
+    {
+      "id": "242",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:paragraph_last_first"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1565
+    },
+    {
+      "id": "243",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:paragraph_last_first"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1628
+    },
+    {
+      "id": "244",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:paragraph_last_first"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1878
+    },
+    {
+      "id": "245",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:paragraph_last_first"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2118
+    },
+    {
+      "id": "246",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:paragraph_last_first"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1551
+    },
+    {
+      "id": "247",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:prime_lengths"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 6012
+    },
+    {
+      "id": "248",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:prime_lengths"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 5530
+    },
+    {
+      "id": "249",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:prime_lengths"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 7872
+    },
+    {
+      "id": "250",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:prime_lengths"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 5537
+    },
+    {
+      "id": "251",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:prime_lengths"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2889
+    },
+    {
+      "id": "252",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:repeats"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 5694
+    },
+    {
+      "id": "253",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:repeats"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 4478
+    },
+    {
+      "id": "254",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:repeats"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2297
+    },
+    {
+      "id": "255",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:repeats"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1904
+    },
+    {
+      "id": "256",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:repeats"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2276
+    },
+    {
+      "id": "257",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:start_verb"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 661
+    },
+    {
+      "id": "258",
+      "strict_pass": false,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:start_verb"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1300
+    },
+    {
+      "id": "259",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:start_verb"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 6129
+    },
+    {
+      "id": "260",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:start_verb"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 1501
+    },
+    {
+      "id": "261",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:start_verb"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 673
+    },
+    {
+      "id": "262",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:start_verb",
+        "count:person_names"
+      ],
+      "strict_list": [
+        true,
+        true
+      ],
+      "loose_list": [
+        true,
+        true
+      ],
+      "gen_tokens": 1842
+    },
+    {
+      "id": "263",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:vowel"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 4962
+    },
+    {
+      "id": "264",
+      "strict_pass": false,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:vowel"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3960
+    },
+    {
+      "id": "265",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:vowel"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 6627
+    },
+    {
+      "id": "266",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:vowel"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 4446
+    },
+    {
+      "id": "267",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:vowel"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 6724
+    },
+    {
+      "id": "268",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:vowel"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 4381
+    },
+    {
+      "id": "269",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "words:vowel"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3040
+    },
+    {
+      "id": "270",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:vowel",
+        "count:pronouns"
+      ],
+      "strict_list": [
+        false,
+        true
+      ],
+      "loose_list": [
+        false,
+        true
+      ],
+      "gen_tokens": 5413
+    },
+    {
+      "id": "271",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:vowel",
+        "count:pronouns"
+      ],
+      "strict_list": [
+        false,
+        true
+      ],
+      "loose_list": [
+        false,
+        true
+      ],
+      "gen_tokens": 2228
+    },
+    {
+      "id": "272",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "words:vowel",
+        "count:pronouns"
+      ],
+      "strict_list": [
+        false,
+        false
+      ],
+      "loose_list": [
+        false,
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "273",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "custom:character_reverse"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 3728
+    },
+    {
+      "id": "274",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "custom:csv_city"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 637
+    },
+    {
+      "id": "275",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "custom:csv_quotes"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 929
+    },
+    {
+      "id": "276",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "custom:csv_special_character"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1366
+    },
+    {
+      "id": "277",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "custom:date_format_list"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2378
+    },
+    {
+      "id": "278",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "custom:european_capitals_sort"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 6106
+    },
+    {
+      "id": "279",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "custom:mcq_count_length"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 804
+    },
+    {
+      "id": "280",
+      "strict_pass": false,
+      "loose_pass": true,
+      "inst_ids": [
+        "custom:multiples"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 667
+    },
+    {
+      "id": "281",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "custom:reverse_newline"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 4410
+    },
+    {
+      "id": "282",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "custom:sentence_alphabet"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2322
+    },
+    {
+      "id": "283",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "custom:word_reverse"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1021
+    },
+    {
+      "id": "284",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "repeat:repeat_span"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 1843
+    },
+    {
+      "id": "285",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "repeat:repeat_span"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 2604
+    },
+    {
+      "id": "286",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "repeat:repeat_span"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 2111
+    },
+    {
+      "id": "287",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "repeat:repeat_span"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 1426
+    },
+    {
+      "id": "288",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:title_case"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 2121
+    },
+    {
+      "id": "289",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:title_case"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 2665
+    },
+    {
+      "id": "290",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:title_case"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1962
+    },
+    {
+      "id": "291",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:title_case"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1764
+    },
+    {
+      "id": "292",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:output_template"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 563
+    },
+    {
+      "id": "293",
+      "strict_pass": false,
+      "loose_pass": false,
+      "inst_ids": [
+        "format:output_template"
+      ],
+      "strict_list": [
+        false
+      ],
+      "loose_list": [
+        false
+      ],
+      "gen_tokens": 8192
+    },
+    {
+      "id": "294",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:output_template"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1295
+    },
+    {
+      "id": "295",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:output_template"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 656
+    },
+    {
+      "id": "296",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:no_whitespace"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 629
+    },
+    {
+      "id": "297",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:no_whitespace"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1158
+    },
+    {
+      "id": "298",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:no_whitespace"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 644
+    },
+    {
+      "id": "299",
+      "strict_pass": true,
+      "loose_pass": true,
+      "inst_ids": [
+        "format:no_whitespace"
+      ],
+      "strict_list": [
+        true
+      ],
+      "loose_list": [
+        true
+      ],
+      "gen_tokens": 1293
+    }
+  ],
+  "mode": "13L_NoPE_SWA_Dropped_Splice",
+  "model_tag": "v12_gold_c250"
+}

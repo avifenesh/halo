@@ -1,0 +1,40 @@
+{
+  "suite": "swebench_pro_v2_live_docker",
+  "mode": "13L_NoPE_ZeroTurnSWA_MultiTurn_Splice",
+  "model_tag": "v12_gold_c250",
+  "n": 10,
+  "resolved": 0,
+  "resolve_rate_pct": 0.0,
+  "nonempty_patch_count": 0,
+  "mean_turns": 48.0,
+  "meta_official_baseline_pct": 51.2,
+  "delta_vs_meta_pp": -51.2,
+  "by_repo": {
+    "NodeBB__NodeBB": {
+      "total": 2,
+      "resolved": 0,
+      "nonempty_patch": 0
+    },
+    "ansible__ansible": {
+      "total": 2,
+      "resolved": 0,
+      "nonempty_patch": 0
+    },
+    "element": {
+      "total": 2,
+      "resolved": 0,
+      "nonempty_patch": 0
+    },
+    "flipt": {
+      "total": 2,
+      "resolved": 0,
+      "nonempty_patch": 0
+    },
+    "future": {
+      "total": 2,
+      "resolved": 0,
+      "nonempty_patch": 0
+    }
+  },
+  "diagnostic": "10/10 tasks across 5 repos (NodeBB, Ansible, Element-Web, Flipt, Vuls) hit 48-turn read loops with 0B patch because 0-turn-SWA orderless splicing drops immediate t-1 tool-call recency."
+}

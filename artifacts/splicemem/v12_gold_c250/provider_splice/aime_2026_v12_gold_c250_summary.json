@@ -1,0 +1,19 @@
+{
+  "suite": "aime_2026",
+  "n": 30,
+  "passed": 24,
+  "accuracy_pct": 80.0,
+  "meta_official_baseline_pct": 94.7,
+  "delta_vs_meta_pp": -14.7,
+  "mean_gen_tokens": 8327.9,
+  "cap_rate_pct": 20.0,
+  "by_subgroup": {
+    "aime_2026": {
+      "passed": 24,
+      "total": 30,
+      "acc_pct": 80.0
+    }
+  },
+  "mode": "13L_NoPE_SWA_Dropped_Splice",
+  "model_tag": "v12_gold_c250"
+}

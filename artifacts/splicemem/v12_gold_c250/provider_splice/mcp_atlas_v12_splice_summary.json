@@ -1,0 +1,13 @@
+{
+  "suite": "mcp_atlas_live_keyfree",
+  "judge_model": "deepseek-ai/DeepSeek-V4.1-Flash-1017-fast",
+  "n": 23,
+  "passed": 15,
+  "pass_rate_pct": 65.22,
+  "mean_claim_coverage_pct": 73.91,
+  "meta_official_baseline_pct": 75.5,
+  "delta_vs_meta_pp": -10.28,
+  "mode": "13L_NoPE_MultiTurn_Splice",
+  "model_tag": "v12_gold_c250",
+  "dropped_post_cancel_http_errors": 7
+}
