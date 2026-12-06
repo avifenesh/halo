@@ -40,7 +40,36 @@ sys.path.insert(0, str(REPO_ROOT / "scripts" / "data"))
 from build_v10_wonder_dataset import bucket_4rank_sequential
 from build_v14_high_effort_replay_prompts import check_8gram_leak, extend_leak_index
 from distill_muse_wonder_v10 import build_zero_leak_index, is_leaked
-from harvest_onpolicy_high_effort_vllm import convert_xlam_tools
+
+
+def convert_xlam_tools(tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    oai = []
+    for t in tools:
+        params = t.get("parameters") or {}
+        if isinstance(params, dict) and "properties" in params:
+            schema = params
+        else:
+            props, req = {}, []
+            for k, v in (params.items() if isinstance(params, dict) else []):
+                if isinstance(v, dict):
+                    props[k] = {
+                        "type": str(v.get("type", "string")).split(",")[0].strip().lower()
+                        .replace("int", "integer").replace("str", "string").replace("bool", "boolean")
+                        .replace("float", "number").replace("list", "array").replace("dict", "object"),
+                        "description": str(v.get("description", "")),
+                    }
+                    if "optional" not in str(v.get("type", "")).lower():
+                        req.append(k)
+            schema = {"type": "object", "properties": props, "required": req}
+        oai.append({
+            "type": "function",
+            "function": {
+                "name": str(t.get("name", "tool")),
+                "description": str(t.get("description", "")),
+                "parameters": schema,
+            },
+        })
+    return oai
 
 DATA_ROOT = pathlib.Path("/Users/avifenesh/projects/halo-hq/self_distill/data")
 SM_DIR = DATA_ROOT / "splicemem"
@@ -157,15 +186,21 @@ def stratified_take(rows: List[Dict[str, Any]], key_fn, target: int, rng: random
 
 def extract_question_text(r: Dict[str, Any]) -> str:
     if r.get("question"):
-        return str(r["question"])
-    if isinstance(r.get("messages"), list):
-        for m in r["messages"]:
-            if m.get("role") == "user":
-                return str(m.get("content") or "")
-    p = str(r.get("prompt") or "")
-    if "<|start|>user<|message|>" in p:
-        return p.split("<|start|>user<|message|>", 1)[1].split("<|eot|>", 1)[0]
-    return p[:500]
+        q = str(r["question"])
+    elif isinstance(r.get("messages"), list):
+        q = next((str(m.get("content") or "") for m in r["messages"] if m.get("role") == "user"), "")
+    else:
+        p = str(r.get("prompt") or "")
+        q = p.split("<|start|>user<|message|>", 1)[1].split("<|eot|>", 1)[0] if "<|start|>user<|message|>" in p else p[:500]
+    # Strip generic wrapper boilerplate (e.g., "where LETTER is one of A, B, C, D, E, F, G, H...")
+    # so the 8-gram leak guard audits 100% of the actual problem body without alphabet false positives.
+    for prefix in (
+        "Answer the following multiple choice question.",
+        "Solve the following math problem.",
+    ):
+        if q.startswith(prefix) and "\n\n" in q:
+            q = q.split("\n\n", 1)[1]
+    return q
 
 
 def main() -> None:

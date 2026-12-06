@@ -1,0 +1,25 @@
+{
+  "out_path": "/Users/avifenesh/projects/halo-hq/self_distill/data/splicemem/v14_real_longctx_verified.jsonl",
+  "total_verified_rows": 1251,
+  "counts": {
+    "finance": 479,
+    "docs": 361,
+    "chrono": 411
+  },
+  "by_pillar": {
+    "real_finance_multidoc_abstention": 75,
+    "real_finance_multidoc": 404,
+    "real_legal_multidoc_abstention": 24,
+    "real_gov_multidoc": 98,
+    "real_arxiv_multidoc_abstention": 23,
+    "real_gov_multidoc_abstention": 24,
+    "real_legal_multidoc": 110,
+    "real_arxiv_multidoc": 82,
+    "real_chrono_event_ordering": 119,
+    "real_chrono_abstention": 126,
+    "real_chrono_multi_session_reasoning": 117,
+    "real_chrono_knowledge_update": 49
+  },
+  "elapsed_min": 57.45,
+  "suites_guarded": 17
+}
