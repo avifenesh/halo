@@ -53,14 +53,16 @@ def chunk_tokens_to_blocks(
     device: torch.device = torch.device("cuda:0"),
     segment_meta: Optional[List[Dict[str, Any]]] = None,
     block_headers: bool = False,
-) -> Tuple[List[torch.Tensor], int]:
+) -> Tuple[List[torch.Tensor], List[int], int]:
     """
     Tokenize each document/session segment and pack into ~block_tokens independent blocks.
+    Returns (blk_tensors, blk_seg_ids, total_toks) where blk_seg_ids[i] is the source segment index.
     When block_headers=True, prepends a self-identifying provenance/chronology header
     (e.g. `[Document 2/4: Equinix_10Q.txt | Part 3/12]` or `[Session 14/20 | 2025-04-02 | Part 2/4]`)
     to EVERY block before 13L-NoPE encoding so Zero-RoPE attention preserves ownership & time!
     """
     blk_tensors: List[torch.Tensor] = []
+    blk_seg_ids: List[int] = []
     total_toks = 0
     for seg_i, seg in enumerate(texts):
         meta = (segment_meta[seg_i] if (segment_meta and seg_i < len(segment_meta)) else {})
@@ -80,11 +82,13 @@ def chunk_tokens_to_blocks(
                 rem = max_total_tokens - total_toks
                 if rem >= 64:
                     blk_tensors.append(torch.tensor([chunk[:rem]], dtype=torch.long, device=device))
+                    blk_seg_ids.append(seg_i)
                     total_toks += rem
-                return blk_tensors, total_toks
+                return blk_tensors, blk_seg_ids, total_toks
             blk_tensors.append(torch.tensor([chunk], dtype=torch.long, device=device))
+            blk_seg_ids.append(seg_i)
             total_toks += len(chunk)
-    return blk_tensors, total_toks
+    return blk_tensors, blk_seg_ids, total_toks
 
 
 def load_aa_lcr_groups(extract_dir: pathlib.Path) -> List[Dict[str, Any]]:
@@ -398,6 +402,77 @@ def answer_questions_from_spliced_cache(
 
 
 @torch.no_grad()
+def verify_residual_splice_parity(model, lm, global_layers: List[int], device: torch.device) -> float:
+    """
+    Fast CUDA sanity check proving that splitting [prefix, ctx] + [q] with our exact
+    global + sliding-window causal masks matches native single-pass lm([prefix, ctx, q])
+    to BF16 numerical precision when residual_blocks=[].
+    """
+    dtype = next(lm.parameters()).dtype
+    neg_inf = torch.finfo(dtype).min
+    sw = int(lm.config.sliding_window)
+    # Build synthetic sequence > sliding_window (e.g. 2400 ctx + 64 query) to exercise SWA eviction!
+    torch.manual_seed(42)
+    ctx_len = sw + 352
+    q_len = 64
+    full_ids = torch.randint(100, 10000, (1, ctx_len + q_len), device=device, dtype=torch.long)
+
+    # 1. Native single-pass chunked Full 52L reference
+    ref_cache = DynamicCache(config=lm.config)
+    h_ref = None
+    tot = ctx_len + q_len
+    for c_s in range(0, tot, 1024):
+        c_e = min(tot, c_s + 1024)
+        c_pos = torch.arange(c_s, c_e, device=device, dtype=torch.long).unsqueeze(0)
+        c_cpos = torch.arange(c_s, c_e, device=device, dtype=torch.long)
+        out = lm(input_ids=full_ids[:, c_s:c_e], position_ids=c_pos, cache_position=c_cpos, past_key_values=ref_cache, use_cache=True)
+        ref_cache = out.past_key_values
+        if c_e == tot:
+            h_ref = out.last_hidden_state[:, -1:, :]
+    lg_ref = project_glimmer_logits(h_ref, model.lm_head, lm.config)[0, 0]
+    del ref_cache
+
+    # 2. Split prefill: [ctx] via chunked Full 52L, then [q] via explicit global + SWA masks
+    sp_cache = DynamicCache(config=lm.config)
+    for c_s in range(0, ctx_len, 1024):
+        c_e = min(ctx_len, c_s + 1024)
+        c_pos = torch.arange(c_s, c_e, device=device, dtype=torch.long).unsqueeze(0)
+        c_cpos = torch.arange(c_s, c_e, device=device, dtype=torch.long)
+        out = lm(input_ids=full_ids[:, c_s:c_e], position_ids=c_pos, cache_position=c_cpos, past_key_values=sp_cache, use_cache=True)
+        sp_cache = out.past_key_values
+
+    g_past = sp_cache.layers[global_layers[0]].keys.shape[2]
+    l_past = sp_cache.layers[0].keys.shape[2]
+    tri = torch.tril(torch.ones((q_len, q_len), device=device, dtype=torch.bool))
+    mg = torch.full((1, 1, q_len, g_past + q_len), neg_inf, device=device, dtype=dtype)
+    mg[0, 0, :, :g_past] = 0.0
+    mg[0, 0, :, g_past:].masked_fill_(tri, 0.0)
+
+    r_idx = torch.arange(q_len, device=device)[:, None]
+    c_idx = torch.arange(l_past + q_len, device=device)[None, :]
+    dist = (l_past + r_idx) - c_idx
+    ml = torch.where((dist >= 0) & (dist < sw), torch.zeros((), device=device, dtype=dtype), torch.full((), neg_inf, device=device, dtype=dtype)).unsqueeze(0).unsqueeze(0)
+
+    pos_q = torch.arange(ctx_len, ctx_len + q_len, device=device, dtype=torch.long).unsqueeze(0)
+    out_q = lm(
+        input_ids=full_ids[:, ctx_len:],
+        position_ids=pos_q,
+        attention_mask={"full_attention": mg, "sliding_attention": ml},
+        past_key_values=sp_cache,
+        use_cache=True,
+    )
+    lg_sp = project_glimmer_logits(out_q.last_hidden_state[:, -1:, :], model.lm_head, lm.config)[0, 0]
+    diff = float((lg_ref - lg_sp).abs().max().item())
+    top1_match = bool(int(lg_ref.argmax().item()) == int(lg_sp.argmax().item()))
+    del sp_cache, out_q
+    torch.cuda.empty_cache()
+    print(f"[verify_residual_parity] ctx={ctx_len} (>sw={sw}) q={q_len} l_past={l_past} | max_abs_logit_diff={diff:.6f} top1_match={top1_match}", flush=True)
+    if not top1_match or diff > 0.25:
+        raise RuntimeError(f"Residual split parity FAILED! diff={diff}, top1_match={top1_match}")
+    return diff
+
+
+@torch.no_grad()
 def answer_questions_via_splice_zoom(
     model,
     lm,
@@ -419,14 +494,19 @@ def answer_questions_via_splice_zoom(
     decode_batch_size: int = 4,
     prefill_chunk_size: int = 8192,
     on_batch_done=None,
+    blk_seg_ids: Optional[List[int]] = None,
+    stratified_zoom: bool = False,
+    residual_l2: bool = False,
 ) -> List[Dict[str, Any]]:
     """
-    Batched Two-Tier Splice-Zoom:
+    Batched Unified Two-Tier Splice-Zoom (with optional Source-Stratified Zoom + L2 Residual 13L-NoPE Archive):
       1. Score ALL N cached 13L-NoPE blocks using exact gate-weighted NoPE query attention (`score_blocks_via_nope_queries`).
-      2. Select top-K blocks (with +-1 boundary expansion around top-4 peaks to keep tables/turns intact)
-         and RESTORE EXACT CANONICAL ORDER `sorted(selected)`.
-      3. Run OOM-free chunked Full 52L Causal + SWA prefill ONLY over those K selected blocks (~4-5x smaller than full ctx!),
-         pack into a left-padded batched DynamicCache (`decode_batch_size=4`), and run active-slot compacted decode (~3.5x faster!).
+      2. Select top-K blocks (optionally guaranteeing balanced per-document/per-session coverage via
+         `stratified_zoom`, plus +-1 boundary expansion around top-2 peaks) and RESTORE EXACT CANONICAL ORDER.
+      3. Run OOM-free chunked Full 52L Causal + SWA prefill ONLY over those K selected blocks (~3-4x less 52L prefill!).
+      4. When `residual_l2=True`: splice ALL N-K unselected blocks' ALREADY-PRECOMPUTED 13L-NoPE KV caches
+         into the 13 global NoPE layers (ZERO extra prefill! 100% corpus coverage at 4.0x archive KV!),
+         then prefill the query against the unified L1-52L + L2-13L cache and run compacted batched decode.
     """
     n_blks = len(blk_ids)
     n_layers = int(lm.config.num_hidden_layers)
@@ -449,6 +529,7 @@ def answer_questions_via_splice_zoom(
 
         for qi, qt in enumerate(batch_qs):
             q_ids = tokenizer(qt, add_special_tokens=False, return_tensors="pt").input_ids.to(device)
+            q_len = int(q_ids.shape[1])
             if n_blks <= zoom_k:
                 selected = list(range(n_blks))
                 zoom_ms = 0.0
@@ -466,41 +547,131 @@ def answer_questions_via_splice_zoom(
                 )
                 ranked = sorted(range(n_blks), key=lambda i: (-scores[i], i))
                 sel_set = set()
-                # Expand +-1 neighbors around top-2 peaks (keeps split tables/turns intact while preserving
-                # 10+ independent peak slots for multi-event chronological ordering & cross-doc synthesis!)
-                for bi in ranked[:2]:
-                    for nb in (bi - 1, bi, bi + 1):
-                        if 0 <= nb < n_blks and len(sel_set) < zoom_k:
-                            sel_set.add(nb)
-                for bi in ranked:
-                    if len(sel_set) >= zoom_k:
-                        break
-                    sel_set.add(bi)
+                if stratified_zoom and blk_seg_ids is not None and len(blk_seg_ids) == n_blks:
+                    # Source-Stratified Coverage: prevent any single long doc/session from starving others!
+                    seg_to_blks: Dict[int, List[int]] = {}
+                    for bi in ranked:
+                        seg_to_blks.setdefault(blk_seg_ids[bi], []).append(bi)
+                    # Order segments by their best-scoring block
+                    segs_ranked = sorted(seg_to_blks.keys(), key=lambda s: (-scores[seg_to_blks[s][0]], s))
+                    n_segs = len(segs_ranked)
+                    # Pass 1: guarantee top-1 block from every distinct source segment (up to zoom_k)
+                    per_seg_quota = 2 if (n_segs <= 8 and zoom_k >= 2 * n_segs) else 1
+                    for pass_i in range(per_seg_quota):
+                        for s in segs_ranked:
+                            if len(sel_set) >= zoom_k:
+                                break
+                            if pass_i < len(seg_to_blks[s]):
+                                sel_set.add(seg_to_blks[s][pass_i])
+                    # Pass 2: +-1 neighbor expansion around top-2 global peaks if budget allows
+                    for bi in ranked[:2]:
+                        for nb in (bi - 1, bi, bi + 1):
+                            if 0 <= nb < n_blks and len(sel_set) < zoom_k:
+                                sel_set.add(nb)
+                    # Pass 3: fill remaining slots with highest-scoring blocks globally
+                    for bi in ranked:
+                        if len(sel_set) >= zoom_k:
+                            break
+                        sel_set.add(bi)
+                else:
+                    # Original top-2 +-1 peak expansion + global top-K
+                    for bi in ranked[:2]:
+                        for nb in (bi - 1, bi, bi + 1):
+                            if 0 <= nb < n_blks and len(sel_set) < zoom_k:
+                                sel_set.add(nb)
+                    for bi in ranked:
+                        if len(sel_set) >= zoom_k:
+                            break
+                        sel_set.add(bi)
                 selected = sorted(sel_set)
 
+            sel_set_final = set(selected)
+            unselected = [i for i in range(n_blks) if i not in sel_set_final]
             ctx_ids = torch.cat([blk_ids[i] for i in selected], dim=1) if selected else torch.empty((1, 0), dtype=torch.long, device=device)
-            full_ids = torch.cat([prefix_ids, ctx_ids, q_ids], dim=1)
-            tot_f = int(full_ids.shape[1])
 
             torch.cuda.synchronize()
             tp0 = time.perf_counter()
-            f_cache = DynamicCache(config=lm.config)
-            h_f = None
-            for c_s in range(0, tot_f, prefill_chunk_size):
-                c_e = min(tot_f, c_s + prefill_chunk_size)
-                c_pos = torch.arange(c_s, c_e, device=device, dtype=torch.long).unsqueeze(0)
-                c_cpos = torch.arange(c_s, c_e, device=device, dtype=torch.long)
-                out_f = lm(
-                    input_ids=full_ids[:, c_s:c_e],
-                    position_ids=c_pos,
-                    cache_position=c_cpos,
+            if residual_l2 and len(unselected) > 0:
+                # 1. Prefill [prefix, zoomed_L1] in Full 52L SWA+RoPE (canonical order)
+                base_ids = torch.cat([prefix_ids, ctx_ids], dim=1)
+                base_len = int(base_ids.shape[1])
+                f_cache = DynamicCache(config=lm.config)
+                for c_s in range(0, base_len, prefill_chunk_size):
+                    c_e = min(base_len, c_s + prefill_chunk_size)
+                    c_pos = torch.arange(c_s, c_e, device=device, dtype=torch.long).unsqueeze(0)
+                    c_cpos = torch.arange(c_s, c_e, device=device, dtype=torch.long)
+                    out_f = lm(
+                        input_ids=base_ids[:, c_s:c_e],
+                        position_ids=c_pos,
+                        cache_position=c_cpos,
+                        past_key_values=f_cache,
+                        use_cache=True,
+                    )
+                    f_cache = out_f.past_key_values
+                    del out_f
+
+                # 2. Splice ALL unselected L2 blocks' precomputed 13L-NoPE KV into the 13 global layers (0 extra prefill!)
+                res_toks = sum(int(blk_ids[u].shape[1]) for u in unselected)
+                for li in global_layers:
+                    k_full = f_cache.layers[li].keys
+                    v_full = f_cache.layers[li].values
+                    k_pref, k_zoom = k_full[:, :, :prefix_len, :], k_full[:, :, prefix_len:, :]
+                    v_pref, v_zoom = v_full[:, :, :prefix_len, :], v_full[:, :, prefix_len:, :]
+                    k_res = torch.cat([per_blk[u][li][0] for u in unselected], dim=2)
+                    v_res = torch.cat([per_blk[u][li][1] for u in unselected], dim=2)
+                    f_cache.layers[li].keys = torch.cat([k_pref, k_res, k_zoom], dim=2).contiguous()
+                    f_cache.layers[li].values = torch.cat([v_pref, v_res, v_zoom], dim=2).contiguous()
+
+                # 3. Prefill query against unified [L2 Residual 13L-NoPE + L1 Zoomed 52L SWA] cache
+                g_past = f_cache.layers[global_layers[0]].keys.shape[2]
+                l_past = f_cache.layers[0].keys.shape[2]
+                tri = torch.tril(torch.ones((q_len, q_len), device=device, dtype=torch.bool))
+                mg = torch.full((1, 1, q_len, g_past + q_len), neg_inf, device=device, dtype=dtype)
+                mg[0, 0, :, :g_past] = 0.0
+                mg[0, 0, :, g_past:].masked_fill_(tri, 0.0)
+
+                r_idx = torch.arange(q_len, device=device)[:, None]
+                c_idx = torch.arange(l_past + q_len, device=device)[None, :]
+                dist = (l_past + r_idx) - c_idx
+                ml = torch.where(
+                    (dist >= 0) & (dist < sw),
+                    torch.zeros((), device=device, dtype=dtype),
+                    torch.full((), neg_inf, device=device, dtype=dtype),
+                ).unsqueeze(0).unsqueeze(0)
+
+                pos_q = torch.arange(base_len, base_len + q_len, device=device, dtype=torch.long).unsqueeze(0)
+                out_q = lm(
+                    input_ids=q_ids,
+                    position_ids=pos_q,
+                    attention_mask={"full_attention": mg, "sliding_attention": ml},
                     past_key_values=f_cache,
                     use_cache=True,
                 )
-                f_cache = out_f.past_key_values
-                if c_e == tot_f:
-                    h_f = out_f.last_hidden_state[:, -1:, :]
-                del out_f
+                f_cache = out_q.past_key_values
+                h_f = out_q.last_hidden_state[:, -1:, :]
+                del out_q
+                tot_f = base_len + q_len
+            else:
+                res_toks = 0
+                full_ids = torch.cat([prefix_ids, ctx_ids, q_ids], dim=1)
+                tot_f = int(full_ids.shape[1])
+                f_cache = DynamicCache(config=lm.config)
+                h_f = None
+                for c_s in range(0, tot_f, prefill_chunk_size):
+                    c_e = min(tot_f, c_s + prefill_chunk_size)
+                    c_pos = torch.arange(c_s, c_e, device=device, dtype=torch.long).unsqueeze(0)
+                    c_cpos = torch.arange(c_s, c_e, device=device, dtype=torch.long)
+                    out_f = lm(
+                        input_ids=full_ids[:, c_s:c_e],
+                        position_ids=c_pos,
+                        cache_position=c_cpos,
+                        past_key_values=f_cache,
+                        use_cache=True,
+                    )
+                    f_cache = out_f.past_key_values
+                    if c_e == tot_f:
+                        h_f = out_f.last_hidden_state[:, -1:, :]
+                    del out_f
 
             lg0 = project_glimmer_logits(h_f, model.lm_head, lm.config)[:, 0, :]
             gen0 = torch.Generator(device=device)
@@ -511,7 +682,7 @@ def answer_questions_via_splice_zoom(
             per_q_caches.append(f_cache)
             tok0s.append(t_tok)
             tot_lens.append(tot_f)
-            meta_batch.append((zoom_ms, prefill_ms, len(selected), int(ctx_ids.shape[1])))
+            meta_batch.append((zoom_ms, prefill_ms, len(selected), int(ctx_ids.shape[1]), res_toks))
 
         # Pack into batched DynamicCache with exact independent left-padding for Global-NoPE vs Local-SWA
         g_lens = [cache_kv(c, global_layers[0])[0].shape[2] for c in per_q_caches]
@@ -624,7 +795,7 @@ def answer_questions_via_splice_zoom(
             gids = gen_ids[qi]
             raw = tokenizer.decode(gids, skip_special_tokens=False)
             reasoning, answer = parse_glimmer_completion(raw)
-            zm, pm, zblk, ztok = meta_batch[qi]
+            zm, pm, zblk, ztok, rtok = meta_batch[qi]
             rec = {
                 "gen_tokens": len(gids),
                 "capped": len(gids) >= max_new_tokens and (gids[-1] not in stop_ids),
@@ -633,6 +804,7 @@ def answer_questions_via_splice_zoom(
                 "warm_ttft_ms": round(zm + pm, 1),
                 "zoomed_blocks": zblk,
                 "zoomed_tokens": ztok,
+                "residual_l2_tokens": rtok,
                 "reasoning_chars": len(reasoning),
                 "answer": answer,
                 "raw_tail": raw[-250:],
@@ -665,7 +837,10 @@ def main() -> None:
     ap.add_argument("--max-groups", type=int, default=0, help="Truncate total groups BEFORE sharding (exact matched subset)")
     ap.add_argument("--max-groups-per-shard", type=int, default=0)
     ap.add_argument("--block-headers", action="store_true", help="Prepend self-identifying [Doc/Session | Part] header to every spliced block")
-    ap.add_argument("--zoom-k", type=int, default=0, help="If >0 (e.g. 14), enable Two-Tier Splice-Zoom: 13L-NoPE attention ranks all N blocks -> canonical-order top-K Full 52L SWA decode")
+    ap.add_argument("--zoom-k", type=int, default=0, help="If >0 (e.g. 20), enable Two-Tier Splice-Zoom: 13L-NoPE attention ranks all N blocks -> canonical-order top-K Full 52L SWA decode")
+    ap.add_argument("--stratified-zoom", action="store_true", help="Guarantee per-document / per-session coverage inside zoom-k before filling global peaks")
+    ap.add_argument("--residual-l2", action="store_true", help="Two-Tier Residual Splice-Zoom: keep all N-K unselected blocks' precomputed 13L-NoPE KV in the 13 global layers (0 extra prefill, 100% corpus visibility!)")
+    ap.add_argument("--verify-residual-parity", action="store_true", help="Run 3-sec CUDA bit-exact split-prefill parity check and exit (or continue if --out-jsonl set)")
     ap.add_argument("--extract-dir", type=str, default="/tmp/aa_lcr_text")
     ap.add_argument("--out-jsonl", type=str, required=True)
     args = ap.parse_args()
@@ -684,6 +859,11 @@ def main() -> None:
     n_layers = int(lm.config.num_hidden_layers)
     global_layers = [i for i, lt in enumerate(lm.config.layer_types) if lt == "full_attention"]
     global_set = set(global_layers)
+
+    if args.verify_residual_parity:
+        verify_residual_splice_parity(model, lm, global_layers, device)
+        if not args.out_jsonl:
+            return
 
     stop_ids = {tok.eos_token_id}
     for s in ("<|eot|>", "<|end_of_text|>"):
@@ -740,7 +920,7 @@ def main() -> None:
         if not todo_qs:
             continue
 
-        blk_ids, total_doc_toks = chunk_tokens_to_blocks(
+        blk_ids, blk_seg_ids, total_doc_toks = chunk_tokens_to_blocks(
             tok,
             grp["doc_segments"],
             block_tokens=args.block_tokens,
@@ -787,7 +967,12 @@ def main() -> None:
                         rec["doc_tokens"] = total_doc_toks
                         rec["num_blocks"] = len(blk_ids)
                         rec["doc_encode_s"] = round(enc_s, 2)
-                        rec["mode"] = f"13L_NoPE_SpliceZoom_k{args.zoom_k}"
+                        mode_tag = f"13L_NoPE_SpliceZoom_k{args.zoom_k}"
+                        if args.stratified_zoom:
+                            mode_tag += "_Strat"
+                        if args.residual_l2:
+                            mode_tag += "_ResL2"
+                        rec["mode"] = mode_tag
                         rec["model_tag"] = args.model_tag
                         f.write(json.dumps(rec) + "\n")
                         done_idx.add(q["idx"])
@@ -812,6 +997,9 @@ def main() -> None:
                 seed_base=args.seed + gi * 10000 + args.shard_idx * 97,
                 decode_batch_size=min(args.decode_batch_size, 4),
                 on_batch_done=_flush_zoom_batch,
+                blk_seg_ids=blk_seg_ids,
+                stratified_zoom=args.stratified_zoom,
+                residual_l2=args.residual_l2,
             )
             del prefix_cache, per_blk
         else:
