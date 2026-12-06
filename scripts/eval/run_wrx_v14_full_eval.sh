@@ -142,7 +142,7 @@ if [[ "$PHASE" == "vllm" ]]; then
       --served-model-name "meta-models/Muse-Glimmer-30B" \
       --dtype bfloat16 --gpu-memory-utilization 0.88 --max-model-len 36864 \
       --limit-mm-per-prompt '{"image": 8}' \
-      --tool-call-parser muse_glimmer --reasoning-parser muse_glimmer \
+      --enable-auto-tool-choice --tool-call-parser muse_glimmer --reasoning-parser muse_glimmer \
       --chat-template "$TEMPLATE" \
       > "/tmp/vllm_logs/gpu${g}.log" 2>&1 &
     PIDS+=($!)

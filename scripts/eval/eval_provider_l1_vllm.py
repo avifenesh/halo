@@ -105,7 +105,7 @@ async def eval_suite_vllm(args: argparse.Namespace) -> None:
                     r = await client.post(
                         f"{ep}/v1/chat/completions",
                         json=payload,
-                        timeout=600.0,
+                        timeout=1800.0,
                     )
                     if r.status_code == 200:
                         data = r.json()

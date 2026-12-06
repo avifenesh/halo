@@ -46,6 +46,7 @@ for g in 0 1 2 3; do
     --gpu-memory-utilization 0.88 \
     --max-model-len 36864 \
     --limit-mm-per-prompt '{"image": 8}' \
+    --enable-auto-tool-choice \
     --tool-call-parser muse_glimmer \
     --reasoning-parser muse_glimmer \
     --chat-template "$TEMPLATE" \
@@ -78,11 +79,11 @@ done
 
 ALL_EPS="http://127.0.0.1:8001,http://127.0.0.1:8002,http://127.0.0.1:8003,http://127.0.0.1:8004"
 
-echo "=== [3/4] Job 0A: Harvest On-Policy Base High-Effort Replay (1,400 zero-leak prompts, high-batch conc=192) ==="
+echo "=== [3/4] Job 0A: Harvest On-Policy Base High-Effort Replay (1,400 zero-leak prompts, conc=96) ==="
 python3 -u "${REPO_DIR}/scripts/data/harvest_onpolicy_high_effort_vllm.py" \
   --prompts "${WORK_DIR}/data/v14_high_effort_prompts.jsonl" \
   --endpoints "$ALL_EPS" \
-  --max-tokens 10500 --temperature 0.7 --concurrency 192 \
+  --max-tokens 10500 --temperature 0.7 --concurrency 96 \
   --out-raw "${OUT_HARV}/raw_outcomes.jsonl" \
   --out-verified "${OUT_HARV}/v14_onpolicy_high_effort_verified.jsonl" \
   >> "${OUT_HARV}/harvest.log" 2>&1
@@ -90,21 +91,21 @@ python3 -u "${REPO_DIR}/scripts/data/harvest_onpolicy_high_effort_vllm.py" \
 echo "=== [4/4] Job 0B: Exact Matched Base Full-52L Provider Baselines (AIME, IFBench, GPQA, MMMU Pro) ==="
 python3 -u "${REPO_DIR}/scripts/eval/eval_provider_l1_vllm.py" \
   --suite aime_2026 --endpoints "http://127.0.0.1:8001" \
-  --max-tokens 32768 --concurrency 30 --model-tag base_full52l \
+  --max-tokens 32768 --concurrency 16 --model-tag base_full52l \
   --out-jsonl "${OUT_BASE}/aime_2026_base.jsonl" --out "${OUT_BASE}/aime_2026_base_summary.json" \
   > "${OUT_BASE}/aime_2026_base.log" 2>&1 &
 PA=$!
 
 python3 -u "${REPO_DIR}/scripts/eval/eval_provider_l1_vllm.py" \
   --suite ifbench --endpoints "http://127.0.0.1:8002,http://127.0.0.1:8003" \
-  --max-tokens 16384 --concurrency 128 --model-tag base_full52l \
+  --max-tokens 16384 --concurrency 64 --model-tag base_full52l \
   --out-jsonl "${OUT_BASE}/ifbench_base.jsonl" --out "${OUT_BASE}/ifbench_base_summary.json" \
   > "${OUT_BASE}/ifbench_base.log" 2>&1 &
 PI=$!
 
 python3 -u "${REPO_DIR}/scripts/eval/eval_provider_l1_vllm.py" \
   --suite gpqa_diamond --endpoints "http://127.0.0.1:8004" \
-  --max-tokens 32768 --concurrency 64 --model-tag base_full52l \
+  --max-tokens 32768 --concurrency 32 --model-tag base_full52l \
   --out-jsonl "${OUT_BASE}/gpqa_diamond_base.jsonl" --out "${OUT_BASE}/gpqa_diamond_base_summary.json" \
   > "${OUT_BASE}/gpqa_diamond_base.log" 2>&1 &
 PG=$!
@@ -113,7 +114,7 @@ wait $PA $PI $PG
 echo "=== Base Text Suites DONE! Running MMMU Pro (1,730 VLM) across all 4 GPUs ==="
 python3 -u "${REPO_DIR}/scripts/eval/eval_provider_l1_vllm.py" \
   --suite mmmu_pro --endpoints "$ALL_EPS" \
-  --max-tokens 16384 --concurrency 128 --model-tag base_full52l \
+  --max-tokens 16384 --concurrency 96 --model-tag base_full52l \
   --out-jsonl "${OUT_BASE}/mmmu_pro_base.jsonl" --out "${OUT_BASE}/mmmu_pro_base_summary.json" \
   > "${OUT_BASE}/mmmu_pro_base.log" 2>&1
 

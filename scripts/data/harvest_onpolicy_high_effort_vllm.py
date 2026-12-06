@@ -205,7 +205,7 @@ async def run_harvest(args: argparse.Namespace) -> None:
         async with sem:
             for attempt in range(3):
                 try:
-                    r = await client.post(f"{ep}/v1/chat/completions", json=payload, timeout=420.0)
+                    r = await client.post(f"{ep}/v1/chat/completions", json=payload, timeout=900.0)
                     if r.status_code == 200:
                         data = r.json()
                         ch = data["choices"][0]
