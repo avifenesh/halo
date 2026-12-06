@@ -1,0 +1,169 @@
+{
+  "suite": "mmmu_pro",
+  "n": 1730,
+  "passed": 1253,
+  "accuracy_pct": 72.43,
+  "meta_official_baseline_pct": 74.0,
+  "delta_vs_meta_pp": -1.57,
+  "mean_gen_tokens": 2595.8,
+  "cap_rate_pct": 3.41,
+  "by_subgroup": {
+    "Accounting": {
+      "passed": 51,
+      "total": 58,
+      "acc_pct": 87.93
+    },
+    "Agriculture": {
+      "passed": 35,
+      "total": 60,
+      "acc_pct": 58.33
+    },
+    "Architecture_and_Engineering": {
+      "passed": 35,
+      "total": 60,
+      "acc_pct": 58.33
+    },
+    "Art": {
+      "passed": 39,
+      "total": 53,
+      "acc_pct": 73.58
+    },
+    "Art_Theory": {
+      "passed": 48,
+      "total": 55,
+      "acc_pct": 87.27
+    },
+    "Basic_Medical_Science": {
+      "passed": 34,
+      "total": 52,
+      "acc_pct": 65.38
+    },
+    "Biology": {
+      "passed": 41,
+      "total": 59,
+      "acc_pct": 69.49
+    },
+    "Chemistry": {
+      "passed": 44,
+      "total": 60,
+      "acc_pct": 73.33
+    },
+    "Clinical_Medicine": {
+      "passed": 36,
+      "total": 59,
+      "acc_pct": 61.02
+    },
+    "Computer_Science": {
+      "passed": 46,
+      "total": 60,
+      "acc_pct": 76.67
+    },
+    "Design": {
+      "passed": 48,
+      "total": 60,
+      "acc_pct": 80.0
+    },
+    "Diagnostics_and_Laboratory_Medicine": {
+      "passed": 30,
+      "total": 60,
+      "acc_pct": 50.0
+    },
+    "Economics": {
+      "passed": 52,
+      "total": 59,
+      "acc_pct": 88.14
+    },
+    "Electronics": {
+      "passed": 50,
+      "total": 60,
+      "acc_pct": 83.33
+    },
+    "Energy_and_Power": {
+      "passed": 38,
+      "total": 58,
+      "acc_pct": 65.52
+    },
+    "Finance": {
+      "passed": 53,
+      "total": 60,
+      "acc_pct": 88.33
+    },
+    "Geography": {
+      "passed": 34,
+      "total": 52,
+      "acc_pct": 65.38
+    },
+    "History": {
+      "passed": 38,
+      "total": 56,
+      "acc_pct": 67.86
+    },
+    "Literature": {
+      "passed": 40,
+      "total": 52,
+      "acc_pct": 76.92
+    },
+    "Manage": {
+      "passed": 37,
+      "total": 50,
+      "acc_pct": 74.0
+    },
+    "Marketing": {
+      "passed": 55,
+      "total": 59,
+      "acc_pct": 93.22
+    },
+    "Materials": {
+      "passed": 47,
+      "total": 60,
+      "acc_pct": 78.33
+    },
+    "Math": {
+      "passed": 52,
+      "total": 60,
+      "acc_pct": 86.67
+    },
+    "Mechanical_Engineering": {
+      "passed": 37,
+      "total": 59,
+      "acc_pct": 62.71
+    },
+    "Music": {
+      "passed": 18,
+      "total": 60,
+      "acc_pct": 30.0
+    },
+    "Pharmacy": {
+      "passed": 44,
+      "total": 57,
+      "acc_pct": 77.19
+    },
+    "Physics": {
+      "passed": 45,
+      "total": 60,
+      "acc_pct": 75.0
+    },
+    "Psychology": {
+      "passed": 37,
+      "total": 60,
+      "acc_pct": 61.67
+    },
+    "Public_Health": {
+      "passed": 53,
+      "total": 58,
+      "acc_pct": 91.38
+    },
+    "Sociology": {
+      "passed": 36,
+      "total": 54,
+      "acc_pct": 66.67
+    }
+  },
+  "mode": "Unified_TwoTier_L1_SWA_Full52L",
+  "model_tag": "base_full52l",
+  "max_tokens": 16384,
+  "mean_prompt_tokens": 846.9,
+  "max_prompt_tokens": 7353,
+  "pct_prompts_le_2048": 92.66,
+  "elapsed_min": 52.87
+}
