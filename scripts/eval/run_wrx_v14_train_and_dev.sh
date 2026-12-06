@@ -81,7 +81,7 @@ if [[ "$MODE" == "dev" || "$MODE" == "full" ]]; then
   OUT_DEV="${WORK_DIR}/out/v14_dev_sweep"
   DEV_DATA="${WORK_DIR}/data/dev"
   CKPTS=()
-  for step in 150 200 250 300 325; do
+  for step in 150 200 250 300 327; do
     if [[ -d "${RUN_DIR}/checkpoint-${step}" ]]; then
       CKPTS+=("${RUN_DIR}/checkpoint-${step}")
     fi
