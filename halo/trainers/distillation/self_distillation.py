@@ -292,7 +292,7 @@ class DistributedSelfDistillationTrainer(
             self._splicemem_run_opd = bool(flags[0].item() > 0.0)
             self._splicemem_run_ref = bool(flags[1].item() > 0.0)
             self._splicemem_q_start = (
-                int(splicemem_meta[0, 1:].sum().item()) if int(splicemem_meta[0, 0].item()) == 1 else None
+                int(splicemem_meta[0, 1:].sum().item()) if int(splicemem_meta[0, 0].item()) in (1, 2) else None
             )
         else:
             self._splicemem_run_opd = True
@@ -329,8 +329,11 @@ class DistributedSelfDistillationTrainer(
         if hidden_align_loss is not None and self._splicemem_hidden_align_coef > 0.0:
             loss = loss + self._splicemem_hidden_align_coef * hidden_align_loss
             metrics["hidden_align_loss"] = hidden_align_loss.detach()
-            if self._splicemem_last_hidden_cos is not None:
-                metrics["hidden_cos_sim"] = self._splicemem_last_hidden_cos
+            metrics["hidden_cos_sim"] = (
+                self._splicemem_last_hidden_cos
+                if self._splicemem_last_hidden_cos is not None
+                else torch.ones((), device=loss.device, dtype=torch.float32)
+            )
 
         self.store_batch_metrics(metrics, "train" if self.model.training else "eval", real)
 

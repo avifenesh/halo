@@ -28,6 +28,13 @@ INIT_ADAPTER="${WORK_DIR}/init_adapter/v12_gold_c250"
 CFG="${REPO_DIR}/competition/configs/splicemem_v14_clean_fsdp2.yaml"
 RUN_DIR="${WORK_DIR}/runs/splicemem_v14_clean_fsdp2"
 
+cd "$REPO_DIR"
+
+if [[ "$MODE" == "preflight" || "$MODE" == "full" ]]; then
+  echo "=== [1/4] Blackwell SM120 CPU + CUDA Unit Tests (mode=0/1/2 Residual-L2 FlexAttention) ==="
+  python -m pytest -v tests/cpu/conventions/test_env_var_catalogue.py tests/test_splicemem_halo.py
+fi
+
 export HALO_SPLICEMEM=1
 export HALO_SPLICEMEM_PERM_AUG=1
 export HALO_SPLICEMEM_ADAPTER_REF_KL=1
@@ -36,20 +43,15 @@ export HALO_SPLICEMEM_HIDDEN_ALIGN_LAYERS="15,27,39,51"
 export HALO_SPLICEMEM_RESIDUAL_L2_PROB=0.35
 export HALO_SPLICEMEM_INIT_ADAPTER="$INIT_ADAPTER"
 
-cd "$REPO_DIR"
-
 if [[ "$MODE" == "preflight" || "$MODE" == "full" ]]; then
-  echo "=== [1/4] Blackwell SM120 CPU + CUDA Unit Tests (mode=0/1/2 Residual-L2 FlexAttention) ==="
-  python -m pytest -v tests/cpu/conventions/test_env_var_catalogue.py tests/test_splicemem_halo.py
-
   echo "=== [2/4] Mandatory 5-Step Pre-Flight Efficiency & VRAM Gate ==="
   rm -rf /tmp/v14_preflight
   torchrun --nproc_per_node=4 --master_port=29614 \
     scripts/training/distillation/self_distill.py \
     "$CFG" \
-    --max_steps 5 \
-    --save_strategy no \
-    --output_dir /tmp/v14_preflight \
+    --max_steps=5 \
+    --save_strategy=no \
+    --output_dir=/tmp/v14_preflight \
     2>&1 | tee "${WORK_DIR}/logs/v14_preflight.log"
 
   python3 - "${WORK_DIR}/logs/v14_preflight.log" << 'PY'
