@@ -135,6 +135,7 @@ def run_one_swebench_task(
     max_turns: int,
     max_tokens: int,
     patches_dir: pathlib.Path,
+    turn_tags: bool = False,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     iid = task["instance_id"]
@@ -292,6 +293,8 @@ def run_one_swebench_task(
                             timeout=90,
                         )
                         obs = truncate_obs(rc_e, out_e)
+                    if turn_tags:
+                        obs = f"[Turn {turn + 1}/{max_turns} | cmd: {cmd_str.replace(chr(10), ' ')[:100]}]\n{obs}"
                     messages.append(
                         {
                             "role": "tool",
@@ -371,7 +374,7 @@ def run_one_swebench_task(
         "verify_rc": verify_rc,
         "verify_tail": verify_tail[-250:],
         "elapsed_s": round(time.perf_counter() - t0, 1),
-        "mode": "13L_NoPE_MultiTurn_Splice",
+        "mode": (splice_stats[-1].get("mode") if splice_stats else "13L_NoPE_MultiTurn_Splice"),
     }
 
 
@@ -380,6 +383,9 @@ def main() -> None:
     ap.add_argument("--llm-url", required=True)
     ap.add_argument("--v2-dir", default=str(pathlib.Path.home() / "halo_evals/SWE-bench_Pro-os/v2"))
     ap.add_argument("--per-repo", type=int, default=4, help="Stratified tasks per repo (11 repos x 4 = 44 tasks)")
+    ap.add_argument("--max-tasks", type=int, default=0, help="If >0, truncate selected task list to first N tasks")
+    ap.add_argument("--instance-ids", type=str, default="", help="Optional comma-separated or file path of exact instance_ids to run")
+    ap.add_argument("--turn-tags", action="store_true", help="Prepend [Turn k/N | cmd: ...] tag to every tool output")
     ap.add_argument("--only-hard51", action="store_true")
     ap.add_argument("--concurrency", type=int, default=2)
     ap.add_argument("--max-turns", type=int, default=24)
@@ -393,6 +399,15 @@ def main() -> None:
     tasks = select_stratified_v2_tasks(
         v2 / "tasks", v2 / "hard51_ids.txt", per_repo=args.per_repo, seed=args.seed, only_hard51=args.only_hard51
     )
+    if args.instance_ids:
+        p_ids = pathlib.Path(args.instance_ids)
+        if p_ids.exists():
+            want = {x.strip() for x in p_ids.read_text(encoding="utf-8").splitlines() if x.strip()}
+        else:
+            want = {x.strip() for x in args.instance_ids.split(",") if x.strip()}
+        tasks = [t for t in tasks if t["instance_id"] in want]
+    if args.max_tasks > 0:
+        tasks = tasks[: args.max_tasks]
     out_jsonl = pathlib.Path(args.out_jsonl)
     out_jsonl.parent.mkdir(parents=True, exist_ok=True)
     patches_dir = out_jsonl.parent / "swebench_patches"
@@ -428,7 +443,7 @@ def main() -> None:
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.concurrency) as ex:
         futs = {
-            ex.submit(run_one_swebench_task, t, args.llm_url, hf_tok, args.max_turns, args.max_tokens, patches_dir): t
+            ex.submit(run_one_swebench_task, t, args.llm_url, hf_tok, args.max_turns, args.max_tokens, patches_dir, args.turn_tags): t
             for t in todo
         }
         for fut in concurrent.futures.as_completed(futs):
@@ -453,7 +468,7 @@ def main() -> None:
     n = max(1, len(all_recs))
     summary = {
         "suite": "swe_bench_pro_v2_stratified",
-        "mode": "13L_NoPE_MultiTurn_Splice",
+        "mode": (all_recs[-1].get("mode") if all_recs else "13L_NoPE_MultiTurn_Splice"),
         "n": len(all_recs),
         "resolved": resolved_n,
         "resolve_rate_pct": round(100.0 * resolved_n / n, 2),

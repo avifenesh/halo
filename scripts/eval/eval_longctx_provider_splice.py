@@ -50,14 +50,31 @@ def chunk_tokens_to_blocks(
     block_tokens: int = 2048,
     max_total_tokens: int = 122000,
     device: torch.device = torch.device("cuda:0"),
+    segment_meta: Optional[List[Dict[str, Any]]] = None,
+    block_headers: bool = False,
 ) -> Tuple[List[torch.Tensor], int]:
-    """Tokenize each document/turn segment and pack into ~block_tokens independent blocks."""
+    """
+    Tokenize each document/session segment and pack into ~block_tokens independent blocks.
+    When block_headers=True, prepends a self-identifying provenance/chronology header
+    (e.g. `[Document 2/4: Equinix_10Q.txt | Part 3/12]` or `[Session 14/20 | 2025-04-02 | Part 2/4]`)
+    to EVERY block before 13L-NoPE encoding so Zero-RoPE attention preserves ownership & time!
+    """
     blk_tensors: List[torch.Tensor] = []
     total_toks = 0
-    for seg in texts:
+    for seg_i, seg in enumerate(texts):
+        meta = (segment_meta[seg_i] if (segment_meta and seg_i < len(segment_meta)) else {})
         ids = tokenizer.encode(seg, add_special_tokens=False)
-        for start in range(0, len(ids), block_tokens):
-            chunk = ids[start : start + block_tokens]
+        if not ids:
+            continue
+        payload_budget = max(256, block_tokens - (48 if block_headers else 0))
+        n_parts = max(1, (len(ids) + payload_budget - 1) // payload_budget)
+        for part_i, start in enumerate(range(0, len(ids), payload_budget)):
+            chunk = ids[start : start + payload_budget]
+            if block_headers and meta:
+                hdr_prefix = meta.get("header_prefix", f"Segment {seg_i + 1}")
+                hdr_str = f"[{hdr_prefix} | Part {part_i + 1}/{n_parts}]\n"
+                hdr_ids = tokenizer.encode(hdr_str, add_special_tokens=False)
+                chunk = hdr_ids + chunk
             if total_toks + len(chunk) > max_total_tokens:
                 rem = max_total_tokens - total_toks
                 if rem >= 64:
@@ -101,6 +118,8 @@ def load_aa_lcr_groups(extract_dir: pathlib.Path) -> List[Dict[str, Any]]:
             key = (cat, set_id)
             if key not in groups_map:
                 docs = []
+                seg_meta = []
+                n_docs = len(fnames)
                 for di, fn in enumerate(fnames):
                     p = doc_root / cat / set_id / fn
                     if not p.exists():
@@ -108,12 +127,14 @@ def load_aa_lcr_groups(extract_dir: pathlib.Path) -> List[Dict[str, Any]]:
                         matches = list(extract_dir.rglob(fn))
                         p = matches[0] if matches else p
                     txt = p.read_text(encoding="utf-8", errors="replace") if p.exists() else ""
-                    docs.append(f"BEGIN DOCUMENT {di + 1}:\n{txt}\nEND DOCUMENT {di + 1}\n\n")
+                    docs.append(f"BEGIN DOCUMENT {di + 1} ({fn}):\n{txt}\nEND DOCUMENT {di + 1}\n\n")
+                    seg_meta.append({"header_prefix": f"Document {di + 1}/{n_docs}: {fn}"})
                 groups_map[key] = {
                     "group_id": f"{cat}__{set_id}",
                     "document_category": cat,
                     "document_set_id": set_id,
                     "doc_segments": docs,
+                    "segment_meta": seg_meta,
                     "questions": [],
                 }
             groups_map[key]["questions"].append(
@@ -140,17 +161,24 @@ def load_beam_128k_groups() -> List[Dict[str, Any]]:
     for c_idx, row in enumerate(ds):
         conv_id = str(row.get("conversation_id", c_idx))
         chat = row["chat"]
-        # Pack sequential turns into ~6-turn session segments for clean ~2048-tok chunking
-        turn_lines: List[str] = []
+        # Keep each session as its own segment with chronological session + date metadata
+        session_segs: List[str] = []
+        session_meta: List[Dict[str, Any]] = []
+        n_sess = len(chat)
         for b_i, batch in enumerate(chat):
-            turn_lines.append(f"\n=== SESSION {b_i + 1} ===\n")
+            turn_lines: List[str] = [f"\n=== SESSION {b_i + 1} of {n_sess} ===\n"]
+            anchors: List[str] = []
             for turn in batch:
                 role = str(turn.get("role", "user")).upper()
                 ta = str(turn.get("time_anchor", "") or "").strip()
+                if ta and ta not in anchors:
+                    anchors.append(ta)
                 content = str(turn.get("content", "")).strip()
                 hdr = f"[{ta}] {role}:" if ta else f"{role}:"
                 turn_lines.append(f"{hdr}\n{content}\n\n")
-        full_conv = "".join(turn_lines)
+            session_segs.append("".join(turn_lines))
+            ta_str = f" | Time: {anchors[0]}" + (f" to {anchors[-1]}" if len(anchors) > 1 else "") if anchors else ""
+            session_meta.append({"header_prefix": f"Session {b_i + 1}/{n_sess}{ta_str}"})
 
         pq_raw = row["probing_questions"]
         pq = ast.literal_eval(pq_raw) if isinstance(pq_raw, str) else pq_raw
@@ -173,7 +201,8 @@ def load_beam_128k_groups() -> List[Dict[str, Any]]:
             {
                 "group_id": f"beam128k_conv_{conv_id}",
                 "conversation_id": conv_id,
-                "doc_segments": [full_conv],
+                "doc_segments": session_segs,
+                "segment_meta": session_meta,
                 "questions": qs,
             }
         )
@@ -385,6 +414,9 @@ def main() -> None:
     ap.add_argument("--top-k", type=int, default=64)
     ap.add_argument("--seed", type=int, default=2026)
     ap.add_argument("--smoke-groups", type=int, default=0)
+    ap.add_argument("--max-groups", type=int, default=0, help="Truncate total groups BEFORE sharding (exact matched subset)")
+    ap.add_argument("--max-groups-per-shard", type=int, default=0)
+    ap.add_argument("--block-headers", action="store_true", help="Prepend self-identifying [Doc/Session | Part] header to every spliced block")
     ap.add_argument("--extract-dir", type=str, default="/tmp/aa_lcr_text")
     ap.add_argument("--out-jsonl", type=str, required=True)
     args = ap.parse_args()
@@ -430,7 +462,11 @@ def main() -> None:
     prefix_ids = tok(prefix_str, add_special_tokens=False, return_tensors="pt").input_ids.to(device)
     prefix_len = int(prefix_ids.shape[1])
 
+    if args.max_groups > 0:
+        all_groups = all_groups[: args.max_groups]
     shard_groups = [g for gi, g in enumerate(all_groups) if (gi % args.num_shards) == args.shard_idx]
+    if args.max_groups_per_shard > 0:
+        shard_groups = shard_groups[: args.max_groups_per_shard]
     if args.smoke_groups > 0:
         shard_groups = shard_groups[: args.smoke_groups]
 
@@ -461,6 +497,8 @@ def main() -> None:
             block_tokens=args.block_tokens,
             max_total_tokens=args.max_ctx_tokens,
             device=device,
+            segment_meta=grp.get("segment_meta"),
+            block_headers=args.block_headers,
         )
         torch.cuda.synchronize()
         te0 = time.perf_counter()
@@ -517,7 +555,7 @@ def main() -> None:
                 rec["doc_tokens"] = total_doc_toks
                 rec["num_blocks"] = len(blk_ids)
                 rec["doc_encode_s"] = round(enc_s, 2)
-                rec["mode"] = "13L_NoPE_MultiBlock_Splice"
+                rec["mode"] = "13L_NoPE_MultiBlock_Splice_Headers" if args.block_headers else "13L_NoPE_MultiBlock_Splice"
                 rec["model_tag"] = args.model_tag
                 f.write(json.dumps(rec) + "\n")
                 done_idx.add(q["idx"])

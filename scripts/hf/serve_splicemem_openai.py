@@ -216,9 +216,17 @@ def parse_atem_completion(raw: str, tools: Optional[List[Dict[str, Any]]] = None
 
 
 class SpliceMemGPUWorker:
-    def __init__(self, model_path: str, max_ctx_tokens: int = 118000):
+    def __init__(
+        self,
+        model_path: str,
+        max_ctx_tokens: int = 118000,
+        two_tier_l1_tokens: int = 0,
+        two_tier_l1_turns: int = 2,
+    ):
         self.device = torch.device("cuda:0")
         self.max_ctx_tokens = max_ctx_tokens
+        self.two_tier_l1_tokens = two_tier_l1_tokens
+        self.two_tier_l1_turns = two_tier_l1_turns
         t0 = time.perf_counter()
         self.tok = AutoTokenizer.from_pretrained(model_path, local_files_only=True)
         self.model = AutoModelForImageTextToText.from_pretrained(
@@ -249,29 +257,33 @@ class SpliceMemGPUWorker:
         )
 
     @torch.no_grad()
-    def _chunked_prefill_global13(self, ids: torch.Tensor, chunk_size: int = 4096) -> Tuple[DynamicCache, DynamicCache]:
+    def _chunked_prefill_global13(
+        self, ids: torch.Tensor, chunk_size: int = 4096, keep_prefix_swa: int = 256
+    ) -> Tuple[DynamicCache, int]:
         """
         Chunked OOM-free prefill returning:
-          - prefix_cache_52l for the first <=512 tokens (system header, clean SWA KV)
-          - global13_cache with ONLY the 13 global NoPE layers across all `ids` (39 SWA layers DROPPED!)
+          - spliced cache with ONLY the 13 global NoPE layers across all `ids` (39 SWA layers DROPPED!)
+          - when keep_prefix_swa > 0 (legacy mode), keeps first keep_prefix_swa tokens in SWA
+          - when keep_prefix_swa == 0 (Two-Tier L1/L2 mode), keeps 0 stale SWA tokens in L2 so the
+            entire 2,048-token sliding window is cleanly devoted to the contiguous L1 hot tail!
         """
         total_len = int(ids.shape[1])
-        keep_swa = min(256, total_len)
+        keep_swa = min(keep_prefix_swa, total_len)
         full_cache = DynamicCache(config=self.lm.config)
         prefix_swa: Dict[int, Tuple[torch.Tensor, torch.Tensor]] = {}
 
-        # Run chunk 0 of size keep_swa first so prefix SWA KV is 100% immune to >2048 eviction!
-        first_ids = ids[:, :keep_swa]
-        pos0 = torch.arange(0, keep_swa, device=self.device, dtype=torch.long).unsqueeze(0)
-        full_cache = self.lm(
-            input_ids=first_ids, position_ids=pos0, past_key_values=full_cache, use_cache=True
-        ).past_key_values
-        for li in range(self.n_layers):
-            if li not in self.global_set:
-                prefix_swa[li] = (
-                    full_cache.layers[li].keys.clone(),
-                    full_cache.layers[li].values.clone(),
-                )
+        if keep_swa > 0:
+            first_ids = ids[:, :keep_swa]
+            pos0 = torch.arange(0, keep_swa, device=self.device, dtype=torch.long).unsqueeze(0)
+            full_cache = self.lm(
+                input_ids=first_ids, position_ids=pos0, past_key_values=full_cache, use_cache=True
+            ).past_key_values
+            for li in range(self.n_layers):
+                if li not in self.global_set:
+                    prefix_swa[li] = (
+                        full_cache.layers[li].keys.clone(),
+                        full_cache.layers[li].values.clone(),
+                    )
 
         # Prefill remaining history in chunks
         cur = keep_swa
@@ -286,14 +298,19 @@ class SpliceMemGPUWorker:
             ).past_key_values
             cur = nxt
 
-        # Build true 13L-NoPE spliced cache: 13 global layers over ALL history, 39 SWA truncated to keep_swa!
+        # Build true 13L-NoPE spliced cache: 13 global layers over ALL history, 39 SWA truncated/emptied!
         spliced = DynamicCache(config=self.lm.config)
         for li in range(self.n_layers):
             if li in self.global_set:
                 spliced.update(full_cache.layers[li].keys.contiguous(), full_cache.layers[li].values.contiguous(), li)
-            else:
+            elif keep_swa > 0:
                 kp, vp = prefix_swa[li]
                 spliced.update(kp, vp, li)
+            else:
+                # 0-length SWA tensor: 100% of archived history has ZERO SWA KV retained!
+                k0 = full_cache.layers[li].keys[:, :, :0, :].contiguous()
+                v0 = full_cache.layers[li].values[:, :, :0, :].contiguous()
+                spliced.update(k0, v0, li)
         del full_cache, prefix_swa
         return spliced, keep_swa
 
@@ -327,45 +344,73 @@ class SpliceMemGPUWorker:
             input_ids = torch.cat([input_ids[:, :keep_head], input_ids[:, -keep_tail:]], dim=1)
             total_prompt = int(input_ids.shape[1])
 
-        # Find exact boundary of the LAST message turn so:
-        #   - On multi-turn trajectories (len >= 3): ALL prior turns/tool outputs are 13L-NoPE spliced
-        #     (39 SWA layers dropped!) and the latest tool output + assistant trigger runs fresh SWA.
-        #   - On single-turn prompts: entire user prompt is 13L-NoPE spliced, only <|eot|><|start|>assistant runs fresh.
         ids_list = input_ids[0].tolist()
         start_positions = [i for i, tid in enumerate(ids_list) if tid == self.start_id]
-        # Last `<|start|>` is `<|start|>assistant`; second-to-last `<|start|>` is the latest user/tool turn!
-        if len(norm_msgs) >= 3 and len(start_positions) >= 3:
-            split_idx = start_positions[-2]
-            # Cap live suffix at 1800 tokens so it always stays inside SWA-2048
-            if (total_prompt - split_idx) > 1800:
-                split_idx = total_prompt - 1800
+
+        if self.two_tier_l1_tokens > 0:
+            # Two-Tier OS Memory Hierarchy:
+            #   - L2 Archive (0..split_idx): 100% 13L-NoPE (0 SWA KV retained -> 4.0x compression!)
+            #   - L1 Hot Working Window (split_idx..total_prompt, <= two_tier_l1_tokens <= 1792 < sw=2048):
+            #     contiguous full 52L SWA+RoPE covering the last `two_tier_l1_turns` turns (assistant call + tool output)!
+            # Each full agent turn = 2 messages (assistant + tool), plus final `<|start|>assistant` trigger -> 2*turns + 1 start tokens.
+            target_back = min(len(start_positions), 2 * self.two_tier_l1_turns + 1)
+            if len(norm_msgs) >= 3 and target_back >= 3:
+                split_idx = start_positions[-target_back]
+                # Never exceed two_tier_l1_tokens (strictly < sliding_window=2048 so SWA never overflows on prefill!)
+                if (total_prompt - split_idx) > self.two_tier_l1_tokens:
+                    split_idx = total_prompt - self.two_tier_l1_tokens
+            else:
+                # Early turn (<= 2 messages): keep at most two_tier_l1_tokens in L1 SWA, archive overflow in L2 13L-NoPE
+                split_idx = max(0, total_prompt - self.two_tier_l1_tokens)
+
+            hist_ids = input_ids[:, :split_idx]
+            suffix_ids = input_ids[:, split_idx:]
+            suffix_len = int(suffix_ids.shape[1])
+
+            if split_idx > 0:
+                spliced_cache, p_len = self._chunked_prefill_global13(hist_ids, chunk_size=4096, keep_prefix_swa=0)
+                spliced_tokens = split_idx
+            else:
+                spliced_cache = DynamicCache(config=self.lm.config)
+                p_len = 0
+                spliced_tokens = 0
+            mode_label = f"TwoTier_L1SWA_{self.two_tier_l1_turns}t_{self.two_tier_l1_tokens}tok_L2_13LNoPE"
         else:
-            # Single-turn: drop 39 SWA layers across the entire prompt before `<|eot|><|start|>assistant`
-            split_idx = total_prompt - 3
-            for i in range(total_prompt - 1, 0, -1):
-                if ids_list[i] == self.eot_id:
-                    split_idx = i
-                    break
+            # Legacy 0-turn-SWA mode
+            if len(norm_msgs) >= 3 and len(start_positions) >= 3:
+                split_idx = start_positions[-2]
+                if (total_prompt - split_idx) > 1800:
+                    split_idx = total_prompt - 1800
+            else:
+                split_idx = total_prompt - 3
+                for i in range(total_prompt - 1, 0, -1):
+                    if ids_list[i] == self.eot_id:
+                        split_idx = i
+                        break
+            hist_ids = input_ids[:, :split_idx]
+            suffix_ids = input_ids[:, split_idx:]
+            suffix_len = int(suffix_ids.shape[1])
+            spliced_cache, p_len = self._chunked_prefill_global13(hist_ids, chunk_size=4096, keep_prefix_swa=256)
+            spliced_tokens = max(0, split_idx - p_len)
+            mode_label = "13L_NoPE_SWA_Dropped_MultiTurn_Splice"
 
-        hist_ids = input_ids[:, :split_idx]
-        suffix_ids = input_ids[:, split_idx:]
-        suffix_len = int(suffix_ids.shape[1])
-
-        # Step 1: 13L-NoPE Splice of history (drops 39 local SWA layers across hist_ids!)
-        spliced_cache, p_len = self._chunked_prefill_global13(hist_ids, chunk_size=4096)
-        spliced_tokens = max(0, split_idx - p_len)
-
-        # Step 2: Run latest turn / trigger suffix against 13L-NoPE spliced history
+        # Step 2: Run L1 hot suffix against L2 13L-NoPE spliced archive
         dtype = next(self.lm.parameters()).dtype
         neg_inf = torch.finfo(dtype).min
-        g_past = spliced_cache.layers[3].keys.shape[2]
-        l_past = spliced_cache.layers[0].keys.shape[2]
+        if split_idx > 0:
+            g_past = spliced_cache.layers[3].keys.shape[2]
+            l_past = spliced_cache.layers[0].keys.shape[2]
+        else:
+            g_past = 0
+            l_past = 0
         tri = torch.tril(torch.ones((suffix_len, suffix_len), device=self.device, dtype=torch.bool))
         mg = torch.full((1, 1, suffix_len, g_past + suffix_len), neg_inf, device=self.device, dtype=dtype)
-        mg[0, 0, :, :g_past] = 0.0
+        if g_past > 0:
+            mg[0, 0, :, :g_past] = 0.0
         mg[0, 0, :, g_past:].masked_fill_(tri, 0.0)
         ml = torch.full((1, 1, suffix_len, l_past + suffix_len), neg_inf, device=self.device, dtype=dtype)
-        ml[0, 0, :, :l_past] = 0.0
+        if l_past > 0:
+            ml[0, 0, :, :l_past] = 0.0
         ml[0, 0, :, l_past:].masked_fill_(tri, 0.0)
         pos_q = torch.arange(p_len, p_len + suffix_len, device=self.device, dtype=torch.long).unsqueeze(0)
 
@@ -439,7 +484,7 @@ class SpliceMemGPUWorker:
                 "total_tokens": total_prompt + len(gen_ids),
             },
             "splicemem_stats": {
-                "mode": "13L_NoPE_SWA_Dropped_MultiTurn_Splice",
+                "mode": mode_label,
                 "spliced_13l_tokens": spliced_tokens,
                 "live_swa_suffix_tokens": suffix_len,
                 "elapsed_s": round(dt_total, 2),
@@ -448,9 +493,13 @@ class SpliceMemGPUWorker:
         }
 
 
-def build_worker_app(model_path: str) -> FastAPI:
+def build_worker_app(model_path: str, two_tier_l1_tokens: int = 0, two_tier_l1_turns: int = 2) -> FastAPI:
     app = FastAPI()
-    worker = SpliceMemGPUWorker(model_path)
+    worker = SpliceMemGPUWorker(
+        model_path,
+        two_tier_l1_tokens=two_tier_l1_tokens,
+        two_tier_l1_turns=two_tier_l1_turns,
+    )
 
     @app.get("/health")
     async def health():
@@ -525,11 +574,17 @@ def main() -> None:
     ap.add_argument("--role", required=True, choices=["worker", "router"])
     ap.add_argument("--model-path", type=str, default="/tmp/cand")
     ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--two-tier-l1-tokens", type=int, default=0, help="If >0 (e.g. 1792), enable Two-Tier L1-SWA tail + L2 13L-NoPE archive")
+    ap.add_argument("--two-tier-l1-turns", type=int, default=2, help="Number of recent full turns to retain in L1 SWA")
     ap.add_argument("--workers", type=str, default="http://127.0.0.1:8100,http://127.0.0.1:8101,http://127.0.0.1:8102,http://127.0.0.1:8103")
     args = ap.parse_args()
 
     if args.role == "worker":
-        app = build_worker_app(args.model_path)
+        app = build_worker_app(
+            args.model_path,
+            two_tier_l1_tokens=args.two_tier_l1_tokens,
+            two_tier_l1_turns=args.two_tier_l1_turns,
+        )
         uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
     else:
         wlist = [u.strip() for u in args.workers.split(",") if u.strip()]
