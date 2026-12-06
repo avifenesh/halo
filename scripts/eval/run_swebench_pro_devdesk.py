@@ -187,6 +187,13 @@ def run_one_swebench_task(
     _, root_out = run_cmd(["docker", "exec", agent_cid, "bash", "-c", "[ -d /app ] && echo /app || echo /testbed"], timeout=15)
     repo_root = root_out.strip() or "/app"
 
+    # Snapshot pre-existing untracked files so newly created agent files are captured via `git add -N`
+    _, pre_untracked_out = run_cmd(
+        ["docker", "exec", "-w", repo_root, agent_cid, "bash", "-c", "git ls-files --others --exclude-standard"],
+        timeout=30,
+    )
+    pre_untracked = {line.strip() for line in pre_untracked_out.splitlines() if line.strip()}
+
     sys_prompt = (
         "You are an expert software engineer solving a real repository issue inside an isolated Linux container.\n"
         "Use the `bash` tool to explore the codebase, reproduce the bug, edit source files cleanly, and verify your fix.\n"
@@ -306,14 +313,22 @@ def run_one_swebench_task(
                 if done_flag:
                     break
 
-        # Capture git diff patch before destroying agent container
-        _, patch_text = run_cmd(
-            ["docker", "exec", "-w", repo_root, agent_cid, "bash", "-c", "git status --porcelain; git diff"],
+        # Capture git diff patch before destroying agent container, including newly created non-ignored files!
+        _, post_untracked_out = run_cmd(
+            ["docker", "exec", "-w", repo_root, agent_cid, "bash", "-c", "git ls-files --others --exclude-standard"],
             timeout=30,
         )
-        # Cleanly capture ONLY `git diff` (include newly tracked non-temp files via git diff HEAD after git add -N if needed)
+        new_untracked = [
+            f for f in sorted({line.strip() for line in post_untracked_out.splitlines() if line.strip()} - pre_untracked)
+            if not (f.endswith(".pyc") or f.endswith(".pyo") or "/__pycache__/" in f or f.startswith("__pycache__/"))
+        ]
+        if new_untracked:
+            run_cmd(
+                ["docker", "exec", "-w", repo_root, agent_cid, "git", "add", "-N", "--", *new_untracked],
+                timeout=30,
+            )
         _, pure_diff = run_cmd(
-            ["docker", "exec", "-w", repo_root, agent_cid, "bash", "-c", "git diff"],
+            ["docker", "exec", "-w", repo_root, agent_cid, "bash", "-c", "git diff HEAD"],
             timeout=30,
         )
     finally:

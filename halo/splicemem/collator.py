@@ -100,37 +100,55 @@ class SpliceMemSelfDistillCollator:
 
         if has_blocks:
             prefix = str(row.get("prefix") or "")
-            blk_list = [str(b) for b in blocks]
-            if self.perm_aug and len(blk_list) > 1:
-                self._rng.shuffle(blk_list)
+            canon_blocks = [str(b) for b in blocks]
             q_str = str(row["query_suffix"]) if row.get("query_suffix") else f"\nQuestion: {row['question']}<|eot|><|start|>assistant"
             ans = str(row.get("raw_completion") or row.get("assistant_response") or "")
             if ans and not ans.endswith(("<|eot|>", "<|end_of_text|>")):
                 ans = ans + "<|eot|>"
 
             p_ids = self.tokenizer(prefix, add_special_tokens=False).input_ids
-            b_ids_list = [self.tokenizer(b, add_special_tokens=False).input_ids for b in blk_list]
+            canon_b_ids = [self.tokenizer(b, add_special_tokens=False).input_ids for b in canon_blocks]
             q_ids = self.tokenizer(q_str, add_special_tokens=False).input_ids
             a_ids = self.tokenizer(ans, add_special_tokens=False).input_ids
 
+            # Order-privileged self-distillation: when canonical_teacher_order=True, teacher sees the exact
+            # same kept blocks in canonical chronological/document/turn order with monotonic RoPE + full 52L SWA,
+            # while student sees them randomly permuted under restarted-RoPE 13L-NoPE. Because total block length
+            # is invariant under permutation, q_start and every query_suffix+completion token stay 100% aligned!
+            canon_teacher = bool(row.get("canonical_teacher_order", False))
+            if canon_teacher:
+                b_ids_for_fit = canon_b_ids
+            else:
+                b_ids_for_fit = list(canon_b_ids)
+                if self.perm_aug and len(b_ids_for_fit) > 1:
+                    self._rng.shuffle(b_ids_for_fit)
+
             # Fit within max_length while keeping prefix + query + completion intact (drop trailing overflow blocks if any)
             budget = self.max_length - len(p_ids) - len(q_ids) - len(a_ids)
-            kept_blocks: list[list[int]] = []
+            kept_canon: list[list[int]] = []
             used = 0
-            for b_ids in b_ids_list:
+            for b_ids in b_ids_for_fit:
                 if used + len(b_ids) <= budget:
-                    kept_blocks.append(b_ids)
+                    kept_canon.append(b_ids)
                     used += len(b_ids)
-                elif not kept_blocks and budget > 32:
-                    kept_blocks.append(b_ids[:budget])
-                    used += len(kept_blocks[-1])
+                elif not kept_canon and budget > 32:
+                    kept_canon.append(b_ids[:budget])
+                    used += len(kept_canon[-1])
                     break
-            prompt_ids = p_ids + [t for b in kept_blocks for t in b] + q_ids
+
+            kept_student = list(kept_canon)
+            if canon_teacher and self.perm_aug and len(kept_student) > 1:
+                self._rng.shuffle(kept_student)
+            kept_teacher = kept_canon if canon_teacher else kept_student
+
+            prompt_ids = p_ids + [t for b in kept_student for t in b] + q_ids
+            teacher_prompt_ids = p_ids + [t for b in kept_teacher for t in b] + q_ids
             full_ids = (prompt_ids + a_ids)[: self.max_length]
+            teacher_full_ids = (teacher_prompt_ids + a_ids)[: self.max_length]
             prompt_len = min(len(prompt_ids), len(full_ids))
-            block_lens = [len(b) for b in kept_blocks]
+            block_lens = [len(b) for b in kept_student]
             pos_student = build_position_ids_splice(len(p_ids), block_lens, len(full_ids))
-            pos_teacher = list(range(len(full_ids)))
+            pos_teacher = list(range(len(teacher_full_ids)))
             meta_vals = [1, len(p_ids), *block_lens]
 
             is_concise = bool(row.get("concise_target")) or str(row.get("origin", "")).startswith("concise")
@@ -145,6 +163,7 @@ class SpliceMemSelfDistillCollator:
                 p_ids = p_ids[: self.max_length - max_a]
                 a_ids = a_ids[:max_a]
             full_ids = (p_ids + a_ids)[: self.max_length]
+            teacher_full_ids = full_ids
             prompt_len = min(len(p_ids), len(full_ids))
             pos_student = list(range(len(full_ids)))
             pos_teacher = pos_student
@@ -157,6 +176,7 @@ class SpliceMemSelfDistillCollator:
             labels[-1] = full_ids[-1]
 
         ids_t = torch.tensor([full_ids], dtype=torch.long)
+        t_ids_t = torch.tensor([teacher_full_ids], dtype=torch.long)
         lbl_t = torch.tensor([labels], dtype=torch.long)
         ones_t = torch.ones_like(ids_t)
         return {
@@ -164,7 +184,7 @@ class SpliceMemSelfDistillCollator:
             "attention_mask": ones_t,
             "position_ids": torch.tensor([pos_student], dtype=torch.long),
             "labels": lbl_t,
-            "teacher_input_ids": ids_t.clone(),
+            "teacher_input_ids": t_ids_t,
             "teacher_attention_mask": ones_t.clone(),
             "teacher_position_ids": torch.tensor([pos_teacher], dtype=torch.long),
             "teacher_labels": lbl_t.clone(),
