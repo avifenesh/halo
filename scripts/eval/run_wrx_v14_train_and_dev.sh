@@ -120,9 +120,11 @@ if [[ "$MODE" == "dev" || "$MODE" == "full" ]]; then
             --max-new-tokens 384 --temperature 0.6 --top-p 0.95 --top-k 64 --seed 17 \
             --out "${OUT_DEV}/devhard60_${NAME}.json" > "${OUT_DEV}/devhard60_${NAME}.log" 2>&1
         fi
-        if [[ -f "${DEV_DATA}/dev_omni_60.jsonl" ]]; then
+        OMNI_JSONL="${DEV_DATA}/dev_omni_60.jsonl"
+        [[ -f "$OMNI_JSONL" ]] || OMNI_JSONL="${REPO_DIR}/artifacts/splicemem/dev_omni_60.jsonl"
+        if [[ -f "$OMNI_JSONL" ]]; then
           CUDA_VISIBLE_DEVICES=$g python3 -u "${REPO_DIR}/scripts/eval/eval_dev_omni_60.py" \
-            --data "${DEV_DATA}/dev_omni_60.jsonl" \
+            --data "$OMNI_JSONL" \
             --model-path "$BASE_DIR" --adapter-path "$C" \
             --out-json "${OUT_DEV}/devomni60_${NAME}.json" > "${OUT_DEV}/devomni60_${NAME}.log" 2>&1
         fi
