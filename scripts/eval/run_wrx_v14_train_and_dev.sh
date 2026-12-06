@@ -10,7 +10,7 @@ set -euo pipefail
 
 REPO_DIR="${1:-/mnt/Data/halo_v14/repo}"
 WORK_DIR="${2:-/mnt/Data/halo_v14}"
-MODE="${3:-full}" # "preflight" | "train" | "dev" | "full"
+MODE="${3:-full}" # "preflight" | "train" | "dev" | "train_and_dev" | "full"
 
 export HF_HOME=/mnt/Data/hf
 export HF_HUB_OFFLINE=1
@@ -57,7 +57,7 @@ if [[ "$MODE" == "preflight" || "$MODE" == "full" ]]; then
   python3 - "${WORK_DIR}/logs/v14_preflight.log" << 'PY'
 import re, sys, pathlib
 txt = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="ignore")
-losses = re.findall(r"'loss':\s*([0-9eE.+\-naninf]+)", txt)
+losses = re.findall(r"'loss':\s*['\"]?([0-9eE.+\-naninf]+)['\"]?", txt)
 print("[preflight] Observed losses:", losses)
 assert len(losses) >= 3, f"Expected >=3 logged steps, got {len(losses)}"
 for lv in losses:
@@ -68,7 +68,7 @@ PY
   rm -rf /tmp/v14_preflight
 fi
 
-if [[ "$MODE" == "train" || "$MODE" == "full" ]]; then
+if [[ "$MODE" == "train" || "$MODE" == "train_and_dev" || "$MODE" == "full" ]]; then
   echo "=== [3/4] Full 325-Step Native Halo 1.3.0 FSDP2 Training: SpliceMem-v14-Clean ==="
   torchrun --nproc_per_node=4 --master_port=29615 \
     scripts/training/distillation/self_distill.py \
@@ -78,7 +78,7 @@ if [[ "$MODE" == "train" || "$MODE" == "full" ]]; then
   ls -ld "${RUN_DIR}"/checkpoint-*
 fi
 
-if [[ "$MODE" == "dev" || "$MODE" == "full" ]]; then
+if [[ "$MODE" == "dev" || "$MODE" == "train_and_dev" || "$MODE" == "full" ]]; then
   echo "=== [4/4] Zero-Leak 4-GPU Parallel Dev Checkpoint Selection (ZERO test peeking!) ==="
   OUT_DEV="${WORK_DIR}/out/v14_dev_sweep"
   DEV_DATA="${WORK_DIR}/data/dev"

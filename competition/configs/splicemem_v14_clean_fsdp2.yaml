@@ -46,9 +46,9 @@ remove_unused_columns: false
 train_sampling_strategy: sequential
 
 # --- FSDP2 Stage-2 Schedule (WRX 4x RTX PRO 6000 Blackwell 96GB, 325 steps = 1.0 epoch, ckpt every 50 steps) ---
-fsdp_reshard_after_forward: false
-fsdp_reshard_after_backward: false
-fsdp_defer_grad_sync: true
+fsdp_reshard_after_forward: true
+fsdp_reshard_after_backward: true
+fsdp_defer_grad_sync: false
 per_device_train_batch_size: 1
 per_device_eval_batch_size: 1
 gradient_accumulation_steps: 4
