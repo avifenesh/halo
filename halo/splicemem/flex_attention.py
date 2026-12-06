@@ -69,13 +69,16 @@ def register_splicemem_flex() -> str:
     return "splicemem_flex"
 
 
-def build_position_ids_splice(prefix_len: int, block_lens: Sequence[int], total_len: int) -> list[int]:
-    """Restarted per-block RoPE position IDs matching independent block prefill + SWA-dropped query/answer."""
+def build_position_ids_splice(
+    prefix_len: int, block_lens: Sequence[int], total_len: int, l1_len: int = 0
+) -> list[int]:
+    """Restarted per-block RoPE position IDs for independent L2 blocks + continuous RoPE for optional L1 + query/answer."""
     pos = list(range(prefix_len))
     for bl in block_lens:
         pos.extend(range(prefix_len, prefix_len + int(bl)))
     rem = total_len - len(pos)
     if rem > 0:
+        # Both L1 zoomed blocks (if l1_len > 0) and query+answer share contiguous RoPE starting at prefix_len.
         pos.extend(range(prefix_len, prefix_len + rem))
     return pos[:total_len]
 
@@ -86,12 +89,16 @@ def build_splice_flex_masks(
     total_len: int,
     sw: int,
     device: torch.device,
+    l1_len: int = 0,
 ) -> dict[str, Any]:
-    """Exact SpliceMem FlexAttention dual BlockMasks:
-    - ``full_attention`` (13 Global-NoPE layers): causal, blocks are mutually invisible (independent prefill),
-      query+answer attends to prefix + all blocks + causal query+answer.
-    - ``sliding_attention`` (39 Local-SWA layers): causal within ``sw`` using restarted positions, blocks are
-      mutually invisible, and query+answer attends ONLY to prefix + query+answer (zero block SWA KV).
+    """Exact SpliceMem FlexAttention dual BlockMasks (Pure 13L-NoPE when l1_len=0; Mixed-Tier Residual-L2 when l1_len>0):
+    - ``full_attention`` (13 Global-NoPE layers):
+      * L2 blocks (`block_id in 1..N_l2`): causal within prefix + own block (independent prefill).
+      * Optional L1 zoomed blocks (`l1_bid`, length `l1_len`): causal within prefix + L1 (matching Full-52L L1 prefill).
+      * Query+answer (`q_bid`): attends to prefix + ALL L2 blocks + ALL L1 blocks + causal query+answer.
+    - ``sliding_attention`` (39 Local-SWA layers):
+      * L2 blocks: causal within `sw` on prefix + own block (zero L2 block SWA KV exposed to L1 or query).
+      * L1 blocks + query+answer: contiguous causal SWA within `sw` across prefix + L1 + query+answer.
     """
     from torch.nn.attention.flex_attention import create_block_mask
 
@@ -101,10 +108,21 @@ def build_splice_flex_masks(
         b = int(blen)
         block_id_list.extend([bi] * b)
         pos_list.extend(range(prefix_len, prefix_len + b))
-    qc_len = max(0, total_len - len(block_id_list))
-    q_bid = len(block_lens) + 1
-    block_id_list.extend([q_bid] * qc_len)
-    pos_list.extend(range(prefix_len, prefix_len + qc_len))
+    l1_l = max(0, int(l1_len))
+    if l1_l > 0:
+        l1_bid = len(block_lens) + 1
+        q_bid = len(block_lens) + 2
+        block_id_list.extend([l1_bid] * l1_l)
+        pos_list.extend(range(prefix_len, prefix_len + l1_l))
+        qc_len = max(0, total_len - len(block_id_list))
+        block_id_list.extend([q_bid] * qc_len)
+        pos_list.extend(range(prefix_len + l1_l, prefix_len + l1_l + qc_len))
+    else:
+        l1_bid = -1
+        q_bid = len(block_lens) + 1
+        qc_len = max(0, total_len - len(block_id_list))
+        block_id_list.extend([q_bid] * qc_len)
+        pos_list.extend(range(prefix_len, prefix_len + qc_len))
 
     block_id = torch.tensor(block_id_list[:total_len], device=device, dtype=torch.int32)
     pos_1d = torch.tensor(pos_list[:total_len], device=device, dtype=torch.int32)
@@ -115,11 +133,11 @@ def build_splice_flex_masks(
         idx = torch.arange(total_len, device=device, dtype=torch.int32)
         q_i, k_i = idx[:, None], idx[None, :]
         g_allow = (q_i >= k_i) & ((block_id[k_i] == 0) | (block_id[q_i] == block_id[k_i]) | (block_id[q_i] == q_bid))
-        l_allow = (
-            (q_i >= k_i)
-            & ((pos_1d[q_i] - pos_1d[k_i]) < sw)
-            & ((block_id[k_i] == 0) | (block_id[q_i] == block_id[k_i]))
-        )
+        if l1_l > 0:
+            l_same_or_l1q = (block_id[q_i] == block_id[k_i]) | ((block_id[q_i] == q_bid) & (block_id[k_i] == l1_bid))
+        else:
+            l_same_or_l1q = block_id[q_i] == block_id[k_i]
+        l_allow = (q_i >= k_i) & ((pos_1d[q_i] - pos_1d[k_i]) < sw) & ((block_id[k_i] == 0) | l_same_or_l1q)
         return {
             "full_attention": g_allow[None, None],
             "sliding_attention": l_allow[None, None],
@@ -130,12 +148,24 @@ def build_splice_flex_masks(
             (block_id[kv_idx] == 0) | (block_id[q_idx] == block_id[kv_idx]) | (block_id[q_idx] == q_bid)
         )
 
-    def l_mod(b, h, q_idx, kv_idx):
-        return (
-            (q_idx >= kv_idx)
-            & ((pos_1d[q_idx] - pos_1d[kv_idx]) < sw)
-            & ((block_id[kv_idx] == 0) | (block_id[q_idx] == block_id[kv_idx]))
-        )
+    if l1_l > 0:
+        def l_mod(b, h, q_idx, kv_idx):
+            return (
+                (q_idx >= kv_idx)
+                & ((pos_1d[q_idx] - pos_1d[kv_idx]) < sw)
+                & (
+                    (block_id[kv_idx] == 0)
+                    | (block_id[q_idx] == block_id[kv_idx])
+                    | ((block_id[q_idx] == q_bid) & (block_id[kv_idx] == l1_bid))
+                )
+            )
+    else:
+        def l_mod(b, h, q_idx, kv_idx):
+            return (
+                (q_idx >= kv_idx)
+                & ((pos_1d[q_idx] - pos_1d[kv_idx]) < sw)
+                & ((block_id[kv_idx] == 0) | (block_id[q_idx] == block_id[kv_idx]))
+            )
 
     return {
         "full_attention": create_block_mask(g_mod, B=1, H=None, Q_LEN=total_len, KV_LEN=total_len, device=device),
@@ -181,11 +211,16 @@ def build_splicemem_batch_masks(
             "scale effective batch size with gradient_accumulation_steps."
         )
     row = meta[0].tolist()
-    is_splice = int(row[0]) == 1
+    mode = int(row[0])
     teacher_masks = build_full_flex_masks(seq_len, sw, device)
-    if not is_splice:
+    if mode == 0:
         return teacher_masks, teacher_masks
     prefix_len = int(row[1])
+    if mode == 2:
+        l1_len = int(row[2])
+        block_lens = [int(x) for x in row[3:] if int(x) > 0]
+        student_masks = build_splice_flex_masks(prefix_len, block_lens, seq_len, sw, device, l1_len=l1_len)
+        return student_masks, teacher_masks
     block_lens = [int(x) for x in row[2:] if int(x) > 0]
-    student_masks = build_splice_flex_masks(prefix_len, block_lens, seq_len, sw, device)
+    student_masks = build_splice_flex_masks(prefix_len, block_lens, seq_len, sw, device, l1_len=0)
     return student_masks, teacher_masks

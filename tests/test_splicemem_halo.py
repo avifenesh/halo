@@ -17,6 +17,7 @@ from halo.env import (
     splicemem_hidden_align_layers,
     splicemem_init_adapter,
     splicemem_perm_aug,
+    splicemem_residual_l2_prob,
 )
 from halo.splicemem.collator import SpliceMemSelfDistillCollator
 from halo.splicemem.flex_attention import (
@@ -49,10 +50,13 @@ class TestSpliceMemHalo(unittest.TestCase):
         self.assertEqual(splicemem_hidden_align_coef(), 0.0)
         self.assertEqual(splicemem_hidden_align_layers(), ())
         self.assertEqual(splicemem_init_adapter(), "")
+        self.assertEqual(splicemem_residual_l2_prob(), 0.0)
         with env_pinned("HALO_SPLICEMEM_HIDDEN_ALIGN_COEF", "0.5"):
             self.assertAlmostEqual(splicemem_hidden_align_coef(), 0.5)
         with env_pinned("HALO_SPLICEMEM_HIDDEN_ALIGN_LAYERS", "15,27,39"):
             self.assertEqual(splicemem_hidden_align_layers(), (15, 27, 39))
+        with env_pinned("HALO_SPLICEMEM_RESIDUAL_L2_PROB", "0.35"):
+            self.assertAlmostEqual(splicemem_residual_l2_prob(), 0.35)
 
     def test_hidden_align_pair_and_decoder_layers(self):
         from halo.trainers.distillation.self_distillation import _find_decoder_layers, _hidden_align_pair
@@ -115,6 +119,40 @@ class TestSpliceMemHalo(unittest.TestCase):
         self.assertEqual(float(b_rp["splicemem_ref_scale"][0]), 1.0)
         self.assertEqual(b_rp["position_ids"][0].tolist(), b_rp["teacher_position_ids"][0].tolist())
 
+    def test_residual_l2_collator_and_exact_masks(self):
+        tok = _DummyTokenizer()
+        col = SpliceMemSelfDistillCollator(tok, max_length=512, perm_aug=True, residual_l2_prob=1.0, seed=7)
+        sp_row = {
+            "prefix": "SYS:",
+            "blocks": ["BLK_0_AAAA", "BLK_1_BBBB", "BLK_2_CCCC", "BLK_3_DDDD"],
+            "question": "Compare?",
+            "raw_completion": " to=user<|message|>OK<|eot|>",
+            "canonical_teacher_order": True,
+            "evidence_block_indices": [1, 3],
+        }
+        b = col([sp_row])
+        require_aligned_responses(b)
+        self.assertEqual(int(b["splicemem_meta"][0, 0]), 2)
+        prefix_len = int(b["splicemem_meta"][0, 1])
+        l1_len = int(b["splicemem_meta"][0, 2])
+        l2_lens = [int(x) for x in b["splicemem_meta"][0, 3:].tolist() if int(x) > 0]
+        self.assertGreater(l1_len, 0)
+        self.assertGreater(len(l2_lens), 0)
+        total_len = b["input_ids"].size(1)
+        st_masks, _ = build_splicemem_batch_masks(b["splicemem_meta"], total_len, sw=64, device=torch.device("cpu"))
+        g_m = st_masks["full_attention"][0, 0]
+        l_m = st_masks["sliding_attention"][0, 0]
+        l2_end = prefix_len + sum(l2_lens)
+        l1_end = l2_end + l1_len
+        q_pos = l1_end
+        # Query MUST see ALL L2 + L1 tokens in Global 13L, MUST see L1 in SWA, and MUST NOT see L2 in SWA!
+        self.assertTrue(bool(g_m[q_pos, prefix_len:l2_end].all()))
+        self.assertTrue(bool(g_m[q_pos, l2_end:l1_end].all()))
+        self.assertFalse(bool(l_m[q_pos, prefix_len:l2_end].any()))
+        self.assertTrue(bool(l_m[q_pos, l2_end:l1_end].all()))
+        # L1 tokens MUST NOT see L2 tokens even in Global 13L (exact match to Full-52L L1 prefill before L2 splice!)
+        self.assertFalse(bool(g_m[l2_end:l1_end, prefix_len:l2_end].any()))
+
     @unittest.skipUnless(torch.cuda.is_available(), "CUDA required for FlexAttention equivalence test")
     def test_flex_matches_dense_dual_masks_cuda(self):
         device = torch.device("cuda:0")
@@ -162,6 +200,42 @@ class TestSpliceMemHalo(unittest.TestCase):
         out_tg, _ = flex_fn(dummy_mod, q, k, v, te_masks["full_attention"])
         self.assertEqual(tuple(out_tg.shape), (1, total_len, 8, 128))
 
+        # Verify mode=2 (Mixed-Tier Residual-L2: L2 13L-NoPE + L1 Full-52L) FlexAttention matches exact dense mask!
+        l2_lens, l1_len = [64, 48], 80
+        meta_m2 = torch.tensor([[2, prefix_len, l1_len, *l2_lens]], device=device, dtype=torch.long)
+        st_m2, _ = build_splicemem_batch_masks(meta_m2, total_len, sw, device)
+        bid2 = [0] * prefix_len
+        pos2 = list(range(prefix_len))
+        for bi, bl in enumerate(l2_lens, start=1):
+            bid2.extend([bi] * bl)
+            pos2.extend(range(prefix_len, prefix_len + bl))
+        l1_bid2 = len(l2_lens) + 1
+        q_bid2 = len(l2_lens) + 2
+        bid2.extend([l1_bid2] * l1_len)
+        pos2.extend(range(prefix_len, prefix_len + l1_len))
+        bid2.extend([q_bid2] * qc_len)
+        pos2.extend(range(prefix_len + l1_len, prefix_len + l1_len + qc_len))
+        bid2_t = torch.tensor(bid2, device=device)
+        pos2_t = torch.tensor(pos2, device=device)
+        g2_allow = (q_i >= k_i) & ((bid2_t[k_i] == 0) | (bid2_t[q_i] == bid2_t[k_i]) | (bid2_t[q_i] == q_bid2))
+        l2_allow = (
+            (q_i >= k_i)
+            & ((pos2_t[q_i] - pos2_t[k_i]) < sw)
+            & (
+                (bid2_t[k_i] == 0)
+                | (bid2_t[q_i] == bid2_t[k_i])
+                | ((bid2_t[q_i] == q_bid2) & (bid2_t[k_i] == l1_bid2))
+            )
+        )
+        for name, allow in [("full_attention", g2_allow), ("sliding_attention", l2_allow)]:
+            out_flex2, _ = flex_fn(dummy_mod, q, k, v, st_m2[name])
+            dense_mask2 = torch.where(allow, 0.0, float("-inf")).to(torch.bfloat16)[None, None]
+            out_ref2 = torch.nn.functional.scaled_dot_product_attention(
+                q, k, v, attn_mask=dense_mask2, enable_gqa=True
+            ).transpose(1, 2).contiguous()
+            max_diff2 = (out_flex2 - out_ref2).abs().max().item()
+            self.assertLess(max_diff2, 0.03, f"mode=2 {name} Flex vs dense mismatch: {max_diff2}")
+
     @unittest.skipUnless(torch.cuda.is_available(), "CUDA required for short/long backward FlexAttention test")
     def test_short_and_long_gqa16_backward_cuda(self):
         """Regression test for PyTorch 2.11 Inductor flex_decoding NoValidChoicesError on L < 128 & GQA-16."""
@@ -173,13 +247,18 @@ class TestSpliceMemHalo(unittest.TestCase):
         dummy_mod = type("M", (), {"training": True})()
 
         for seq_len, sw in [(48, 2048), (96, 2048), (127, 2048), (128, 2048), (256, 2048), (320, 2048), (2176, 2048)]:
-            # Test both replay (is_splice=0) and splice (is_splice=1) with Glimmer's exact GQA-16 (32Q, 2KV, 128D)
-            for is_sp in (0, 1):
-                if is_sp:
+            # Test replay (0), pure splice (1), and mixed-tier residual-L2 (2) with Glimmer's GQA-16 (32Q, 2KV, 128D)
+            for is_sp in (0, 1, 2):
+                if is_sp == 1:
                     p = min(16, seq_len // 4)
                     b1 = max(8, (seq_len - p) // 3)
                     b2 = max(8, (seq_len - p) // 3)
                     meta = torch.tensor([[1, p, b1, b2]], device=device, dtype=torch.long)
+                elif is_sp == 2:
+                    p = min(16, seq_len // 4)
+                    l1 = max(8, (seq_len - p) // 3)
+                    b1 = max(8, (seq_len - p - l1) // 2)
+                    meta = torch.tensor([[2, p, l1, b1]], device=device, dtype=torch.long)
                 else:
                     meta = torch.tensor([[0, 0]], device=device, dtype=torch.long)
                 st_masks, te_masks = build_splicemem_batch_masks(meta, seq_len, sw, device)

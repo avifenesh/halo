@@ -1,0 +1,19 @@
+{
+  "out_path": "/Users/avifenesh/projects/halo-hq/self_distill/data/splicemem/v14_high_effort_prompts.jsonl",
+  "total_prompts": 1400,
+  "by_domain": {
+    "math_olympiad": 350,
+    "stem_phd_mcq": 400,
+    "instruction_following_hard": 400,
+    "tool_calling_atem": 250
+  },
+  "leaked_dropped": {
+    "math": 67,
+    "stem": 32,
+    "if": 0,
+    "tool": 3
+  },
+  "exact_eval_prompts_guarded": 3866,
+  "eight_grams_guarded": 124353,
+  "suites_guarded": 17
+}

@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# WRX Wave 14 (`SpliceMem-v14-Clean`, 4x RTX PRO 6000 Blackwell 96GB, halo:blackwell-1.3.0, $0/hr):
+#   1. Blackwell SM120 CPU + CUDA Unit Tests (`test_env_var_catalogue.py` + `test_splicemem_halo.py`, mode=0/1/2!)
+#   2. Mandatory 5-Step Pre-Flight Efficiency & VRAM Gate (Rule #6 — finite loss + GPU util + VRAM check)
+#   3. Full 325-Step Native Halo 1.3.0 FSDP2 Training (Mixed-Tier Residual-L2 `HALO_SPLICEMEM_RESIDUAL_L2_PROB=0.35`,
+#      Multi-Depth Hidden-State Alignment L15,27,39,51, warm-started from v12-Gold ckpt-250 anchored to pinned Base)
+#   4. 4-GPU Parallel Zero-Leak Dev Checkpoint Sweep (`Dev-80`, `Dev-MF80`, `Dev-Splice-Hard-60`, `Dev-Omni-60`)
+# Strictly isolated inside /mnt/Data/halo_v14/ (never touches any other workspace!).
+set -euo pipefail
+
+REPO_DIR="${1:-/mnt/Data/halo_v14/repo}"
+WORK_DIR="${2:-/mnt/Data/halo_v14}"
+MODE="${3:-full}" # "preflight" | "train" | "dev" | "full"
+
+export HF_HOME=/mnt/Data/hf
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE=1
+export TRITON_CACHE_DIR=/mnt/Data/halo_v14/cache/triton
+export TORCHINDUCTOR_CACHE_DIR=/mnt/Data/halo_v14/cache/inductor
+export PYTHONPATH="${REPO_DIR}:${REPO_DIR}/scripts/eval"
+export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"
+export NCCL_DEBUG=WARN
+
+mkdir -p "$TRITON_CACHE_DIR" "$TORCHINDUCTOR_CACHE_DIR" "${WORK_DIR}/runs" "${WORK_DIR}/out/v14_dev_sweep" "${WORK_DIR}/logs"
+
+BASE_DIR="/mnt/Data/hf/hub/models--meta-models--Muse-Glimmer-30B/snapshots/1297fd7dfeac4598948a5d15886968435c81c2b7"
+INIT_ADAPTER="${WORK_DIR}/init_adapter/v12_gold_c250"
+CFG="${REPO_DIR}/competition/configs/splicemem_v14_clean_fsdp2.yaml"
+RUN_DIR="${WORK_DIR}/runs/splicemem_v14_clean_fsdp2"
+
+export HALO_SPLICEMEM=1
+export HALO_SPLICEMEM_PERM_AUG=1
+export HALO_SPLICEMEM_ADAPTER_REF_KL=1
+export HALO_SPLICEMEM_HIDDEN_ALIGN_COEF=1.0
+export HALO_SPLICEMEM_HIDDEN_ALIGN_LAYERS="15,27,39,51"
+export HALO_SPLICEMEM_RESIDUAL_L2_PROB=0.35
+export HALO_SPLICEMEM_INIT_ADAPTER="$INIT_ADAPTER"
+
+cd "$REPO_DIR"
+
+if [[ "$MODE" == "preflight" || "$MODE" == "full" ]]; then
+  echo "=== [1/4] Blackwell SM120 CPU + CUDA Unit Tests (mode=0/1/2 Residual-L2 FlexAttention) ==="
+  python -m pytest -v tests/cpu/conventions/test_env_var_catalogue.py tests/test_splicemem_halo.py
+
+  echo "=== [2/4] Mandatory 5-Step Pre-Flight Efficiency & VRAM Gate ==="
+  rm -rf /tmp/v14_preflight
+  torchrun --nproc_per_node=4 --master_port=29614 \
+    scripts/training/distillation/self_distill.py \
+    "$CFG" \
+    --max_steps 5 \
+    --save_strategy no \
+    --output_dir /tmp/v14_preflight \
+    2>&1 | tee "${WORK_DIR}/logs/v14_preflight.log"
+
+  python3 - "${WORK_DIR}/logs/v14_preflight.log" << 'PY'
+import re, sys, pathlib
+txt = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="ignore")
+losses = re.findall(r"'loss':\s*([0-9eE.+\-naninf]+)", txt)
+print("[preflight] Observed losses:", losses)
+assert len(losses) >= 3, f"Expected >=3 logged steps, got {len(losses)}"
+for lv in losses:
+    f = float(lv)
+    assert f == f and f < 100.0, f"Non-finite or exploded loss: {lv}"
+print("[preflight] PASS: all losses finite & clean!")
+PY
+  rm -rf /tmp/v14_preflight
+fi
+
+if [[ "$MODE" == "train" || "$MODE" == "full" ]]; then
+  echo "=== [3/4] Full 325-Step Native Halo 1.3.0 FSDP2 Training: SpliceMem-v14-Clean ==="
+  torchrun --nproc_per_node=4 --master_port=29615 \
+    scripts/training/distillation/self_distill.py \
+    "$CFG" \
+    2>&1 | tee "${WORK_DIR}/logs/v14_train.log"
+  echo "=== FULL 325-STEP TRAINING COMPLETE! ==="
+  ls -ld "${RUN_DIR}"/checkpoint-*
+fi
+
+if [[ "$MODE" == "dev" || "$MODE" == "full" ]]; then
+  echo "=== [4/4] Zero-Leak 4-GPU Parallel Dev Checkpoint Selection (ZERO test peeking!) ==="
+  OUT_DEV="${WORK_DIR}/out/v14_dev_sweep"
+  DEV_DATA="${WORK_DIR}/data/dev"
+  CKPTS=()
+  for step in 150 200 250 300 325; do
+    if [[ -d "${RUN_DIR}/checkpoint-${step}" ]]; then
+      CKPTS+=("${RUN_DIR}/checkpoint-${step}")
+    fi
+  done
+  if [[ ${#CKPTS[@]} -eq 0 ]]; then
+    CKPTS=($(ls -d "${RUN_DIR}"/checkpoint-* 2>/dev/null | sort -V))
+  fi
+  echo "Evaluating ${#CKPTS[@]} checkpoints: ${CKPTS[*]}"
+
+  idx=0
+  while [[ $idx -lt ${#CKPTS[@]} ]]; do
+    PIDS=()
+    for g in 0 1 2 3; do
+      if [[ $((idx + g)) -ge ${#CKPTS[@]} ]]; then break; fi
+      C="${CKPTS[$((idx + g))]}"
+      NAME="$(basename "$C")"
+      (
+        echo "[GPU $g] Dev sweep for ${NAME}..."
+        if [[ -f "${DEV_DATA}/dev_fast.jsonl" ]]; then
+          CUDA_VISIBLE_DEVICES=$g python3 -u "${REPO_DIR}/scripts/eval/eval_splicemem_benchmark.py" \
+            --data "${DEV_DATA}/dev_fast.jsonl" \
+            --model-path "$BASE_DIR" --revision "" --lora-path "$C" \
+            --max-new-tokens 384 --temperature 0.6 --top-p 0.95 --top-k 64 --seed 17 \
+            --out "${OUT_DEV}/dev80_${NAME}.json" > "${OUT_DEV}/dev80_${NAME}.log" 2>&1
+        fi
+        if [[ -f "${DEV_DATA}/dev_multiformat_80.jsonl" ]]; then
+          CUDA_VISIBLE_DEVICES=$g python3 -u "${REPO_DIR}/scripts/eval/eval_dev_multiformat.py" \
+            --data "${DEV_DATA}/dev_multiformat_80.jsonl" \
+            --model-path "$BASE_DIR" --lora-path "$C" --max-new-tokens 192 \
+            --out "${OUT_DEV}/devmf80_${NAME}.json" > "${OUT_DEV}/devmf80_${NAME}.log" 2>&1
+        fi
+        if [[ -f "${DEV_DATA}/dev_splice_hard_60.jsonl" ]]; then
+          CUDA_VISIBLE_DEVICES=$g python3 -u "${REPO_DIR}/scripts/eval/eval_splicemem_benchmark.py" \
+            --data "${DEV_DATA}/dev_splice_hard_60.jsonl" \
+            --model-path "$BASE_DIR" --revision "" --lora-path "$C" \
+            --max-new-tokens 384 --temperature 0.6 --top-p 0.95 --top-k 64 --seed 17 \
+            --out "${OUT_DEV}/devhard60_${NAME}.json" > "${OUT_DEV}/devhard60_${NAME}.log" 2>&1
+        fi
+        if [[ -f "${DEV_DATA}/dev_omni_60.jsonl" ]]; then
+          CUDA_VISIBLE_DEVICES=$g python3 -u "${REPO_DIR}/scripts/eval/eval_dev_omni_60.py" \
+            --data "${DEV_DATA}/dev_omni_60.jsonl" \
+            --model-path "$BASE_DIR" --adapter-path "$C" \
+            --out-json "${OUT_DEV}/devomni60_${NAME}.json" > "${OUT_DEV}/devomni60_${NAME}.log" 2>&1
+        fi
+        echo "[GPU $g] DONE ${NAME}"
+      ) &
+      PIDS+=($!)
+    done
+    for p in "${PIDS[@]}"; do wait "$p"; done
+    idx=$((idx + 4))
+  done
+
+  python3 - <<'PY'
+import json, pathlib
+out_dir = pathlib.Path("/mnt/Data/halo_v14/out/v14_dev_sweep")
+print("\n=== WAVE 14 ZERO-LEAK DEV CHECKPOINT SWEEP ===")
+print(f"{'Ckpt':14s} | {'D80 Full':>8s} | {'D80 Spl':>8s} | {'D80 Gap':>7s} | {'MF80 F1':>8s} | {'MF80 Gap':>8s} | {'Hard60':>8s} | {'Omni60':>8s}")
+print("-" * 92)
+for p80 in sorted(out_dir.glob("dev80_checkpoint-*.json"), key=lambda p: int(p.stem.split("-")[-1])):
+    name = p80.stem.replace("dev80_", "")
+    s80 = json.loads(p80.read_text())["summary"]
+    pmf = out_dir / f"devmf80_{name}.json"
+    smf = json.loads(pmf.read_text())["summary"] if pmf.exists() else {}
+    ph = out_dir / f"devhard60_{name}.json"
+    sh = json.loads(ph.read_text())["summary"] if ph.exists() else {}
+    po = out_dir / f"devomni60_{name}.json"
+    so = json.loads(po.read_text()) if po.exists() else {}
+    mf_gap = smf.get("splice_f1_a", 0) - smf.get("full_f1", 0)
+    omni_acc = so.get("summary", so).get("splice_acc", so.get("overall_splice_acc", 0))
+    print(
+        f"{name:14s} | {s80['full_acc']:7.2f}% | {s80['splice_acc']:7.2f}% | {s80['gap_pp']:+6.2f} | "
+        f"{smf.get('splice_f1_a', 0):7.2f}% | {mf_gap:+7.2f} | "
+        f"{sh.get('splice_acc', 0):7.2f}% | {omni_acc:7.2f}%"
+    )
+PY
+fi

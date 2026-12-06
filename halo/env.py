@@ -221,3 +221,9 @@ def splicemem_hidden_align_layers() -> tuple[int, ...]:
 def splicemem_init_adapter() -> str:
     """Optional path to a prior PEFT LoRA adapter directory used to warm-initialize fresh Stage-2 LoRA weights."""
     return (env_str("HALO_SPLICEMEM_INIT_ADAPTER") or "").strip()
+
+
+def splicemem_residual_l2_prob() -> float:
+    """Probability [0.0, 1.0] of formatting a multi-block SpliceMem training row as Mixed-Tier Residual-L2 (L1 Full-52L + L2 13L-NoPE)."""
+    val = env_float("HALO_SPLICEMEM_RESIDUAL_L2_PROB", 0.0)
+    return 0.0 if val is None else min(1.0, max(0.0, val))

@@ -61,6 +61,7 @@ from halo.env import (
     splicemem_concise_opd_scale,
     splicemem_enabled,
     splicemem_perm_aug,
+    splicemem_residual_l2_prob,
 )
 from halo.model_loading.parallel.frozen_models import load_frozen_reference_model
 from halo.model_loading.parallel.peft_setup import configure_adapter_training
@@ -404,6 +405,7 @@ def main():
             max_length=sft_config.max_length,
             perm_aug=splicemem_perm_aug(),
             concise_opd_scale=splicemem_concise_opd_scale(),
+            residual_l2_prob=splicemem_residual_l2_prob(),
             seed=sft_config.seed,
         )
     elif is_vlm:
