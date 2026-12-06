@@ -1,0 +1,24 @@
+{
+  "suite": "aime_2026",
+  "n": 30,
+  "passed": 29,
+  "accuracy_pct": 96.67,
+  "meta_official_baseline_pct": 94.7,
+  "delta_vs_meta_pp": 1.97,
+  "mean_gen_tokens": 7407.6,
+  "cap_rate_pct": 0.0,
+  "by_subgroup": {
+    "aime_2026": {
+      "passed": 29,
+      "total": 30,
+      "acc_pct": 96.67
+    }
+  },
+  "mode": "Unified_TwoTier_L1_SWA_Full52L",
+  "model_tag": "base_full52l",
+  "max_tokens": 32768,
+  "mean_prompt_tokens": 174.7,
+  "max_prompt_tokens": 400,
+  "pct_prompts_le_2048": 100.0,
+  "elapsed_min": 25.54
+}
