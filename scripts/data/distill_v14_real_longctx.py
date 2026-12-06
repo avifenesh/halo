@@ -575,33 +575,35 @@ async def distill_multisession_pack(
     usr_h1 = (
         f"Write Sessions 1 to 4 of an 8-session conversation about a user working on: {theme} ({domain}).\n"
         f"Dates: Session 1 = {dates[0]}, Session 2 = {dates[1]}, Session 3 = {dates[2]}, Session 4 = {dates[3]}.\n"
-        "Each session should have 6-8 substantive back-and-forth turns (~550-750 words per session) with concrete "
+        "Each session should have 6-8 substantive back-and-forth turns (~500-700 words per session) with concrete "
         "technical/personal details, distinct project milestones introduced in clear chronological order, and specific numbers.\n"
-        'Return STRICT JSON: {"sessions": ["USER: ...\\nASSISTANT: ...", "...", "...", "..."]}'
+        "Format strictly as plain text with exact delimiter lines:\n"
+        "=== SESSION 1 ===\nUSER: ...\nASSISTANT: ...\n=== SESSION 2 ===\n...\n=== SESSION 3 ===\n...\n=== SESSION 4 ===\n..."
     )
     t1, _, b1, _ = await api.call_pool(client, api.teachers, True, sys_gen, usr_h1, max_tokens=8192, temperature=0.7)
-    o1 = extract_json_obj(t1)
-    if not o1 or not isinstance(o1.get("sessions"), list) or len(o1["sessions"]) != 4:
+    s_half1 = [p.strip() for p in re.split(r"===\s*SESSION\s*[1-4]\s*===", t1) if len(p.strip()) > 300]
+    if len(s_half1) < 4:
         return []
-    s_half1 = [str(s).strip() for s in o1["sessions"]]
-    if any(len(s) < 1200 for s in s_half1):
+    s_half1 = s_half1[:4]
+    if any(len(s) < 900 for s in s_half1):
         return []
 
     usr_h2 = (
         f"Continue the exact same conversation for Sessions 5 to 8 about: {theme}.\n"
         f"Dates: Session 5 = {dates[4]}, Session 6 = {dates[5]}, Session 7 = {dates[6]}, Session 8 = {dates[7]}.\n"
         f"Summary of earlier sessions:\n" + "\n".join(f"S{i+1} ({dates[i]}): {s[:600]}..." for i, s in enumerate(s_half1)) + "\n\n"
-        "In Sessions 5-8 (6-8 turns, ~550-750 words each): introduce NEW chronological milestones, explicitly UPDATE "
+        "In Sessions 5-8 (6-8 turns, ~500-700 words each): introduce NEW chronological milestones, explicitly UPDATE "
         "at least 2 earlier decisions/numbers (creating clear knowledge updates / contradictions with earlier sessions), "
         "and keep realistic multi-session continuity.\n"
-        'Return STRICT JSON: {"sessions": ["USER: ...\\nASSISTANT: ...", "...", "...", "..."]}'
+        "Format strictly as plain text with exact delimiter lines:\n"
+        "=== SESSION 5 ===\nUSER: ...\nASSISTANT: ...\n=== SESSION 6 ===\n...\n=== SESSION 7 ===\n...\n=== SESSION 8 ===\n..."
     )
     t2, _, b2, _ = await api.call_pool(client, api.teachers, True, sys_gen, usr_h2, max_tokens=8192, temperature=0.7)
-    o2 = extract_json_obj(t2)
-    if not o2 or not isinstance(o2.get("sessions"), list) or len(o2["sessions"]) != 4:
+    s_half2 = [p.strip() for p in re.split(r"===\s*SESSION\s*[5-8]\s*===", t2) if len(p.strip()) > 300]
+    if len(s_half2) < 4:
         return []
-    s_half2 = [str(s).strip() for s in o2["sessions"]]
-    if any(len(s) < 1200 for s in s_half2):
+    s_half2 = s_half2[:4]
+    if any(len(s) < 900 for s in s_half2):
         return []
 
     all_sessions = s_half1 + s_half2
@@ -644,7 +646,7 @@ async def distill_multisession_pack(
     )
     v_usr = f"QA ITEMS:\n{json.dumps(oq['qa'], indent=2)}\n\nTRANSCRIPT:\n{full_hist[:40000]}"
     tv, _, bv, _ = await api.call_pool(
-        client, api.verifiers, False, v_sys, v_usr, max_tokens=1024, temperature=0.0, exclude_family=q_fam
+        client, api.verifiers, False, v_sys, v_usr, max_tokens=1536, temperature=0.0, exclude_family=q_fam
     )
     ov = extract_json_obj(tv)
     verdicts = (ov.get("verdicts") if isinstance(ov, dict) else None) or []
@@ -714,9 +716,19 @@ async def main_async(args: argparse.Namespace) -> None:
                 by_pillar[p] = by_pillar.get(p, 0) + 1
     print(f"[v14-distill] Existing verified rows={len(done_ids)} | {by_pillar}", flush=True)
 
-    # Oversample candidate packs by 1.5x to account for strict cross-family rejection!
-    fin_packs = load_real_finance_packs(rng, int(args.target_finance * 1.5)) if args.target_finance > 0 else []
-    doc_packs = load_real_general_doc_packs(rng, int(args.target_docs * 1.5)) if args.target_docs > 0 else []
+    # Oversample candidate packs by 1.5x (cached locally for instant resume!)
+    cache_p = pathlib.Path("/tmp/v14_real_packs_cache.json")
+    if cache_p.exists():
+        cached = json.loads(cache_p.read_text(encoding="utf-8"))
+        fin_packs = cached.get("fin_packs", []) if args.target_finance > 0 else []
+        doc_packs = cached.get("doc_packs", []) if args.target_docs > 0 else []
+        print(f"[data] Loaded cached packs: {len(fin_packs)} fin, {len(doc_packs)} docs", flush=True)
+    else:
+        fin_packs = load_real_finance_packs(rng, int(args.target_finance * 1.5)) if args.target_finance > 0 else []
+        doc_packs = load_real_general_doc_packs(rng, int(args.target_docs * 1.5)) if args.target_docs > 0 else []
+        if fin_packs and doc_packs:
+            cache_p.write_text(json.dumps({"fin_packs": fin_packs, "doc_packs": doc_packs}), encoding="utf-8")
+            print(f"[data] Cached {len(fin_packs)} fin + {len(doc_packs)} docs -> {cache_p}", flush=True)
     n_chrono_convos = int((args.target_chrono // 3) + 25) if args.target_chrono > 0 else 0
 
     lock = asyncio.Lock()
