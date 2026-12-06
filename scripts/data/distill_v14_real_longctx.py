@@ -183,6 +183,12 @@ class MultiAPI:
         if os.environ.get("MISTRAL_API_KEY"):
             self.verifiers.append(("mistral_large", "mistral", "https://api.mistral.ai/v1/chat/completions", os.environ["MISTRAL_API_KEY"], "mistral-large-2512"))
 
+        self.transcript_writers: List[Tuple[str, str, str, str, str]] = []
+        if os.environ.get("MISTRAL_API_KEY"):
+            self.transcript_writers.append(("mistral_large", "mistral", "https://api.mistral.ai/v1/chat/completions", os.environ["MISTRAL_API_KEY"], "mistral-large-2512"))
+        if not self.transcript_writers:
+            self.transcript_writers = list(self.teachers)
+
         self._t_idx = 0
         self._v_idx = 0
         self.stats: Dict[str, int] = {"ok": 0, "http_err": 0, "empty_content": 0, "exc": 0}
@@ -278,8 +284,14 @@ def extract_json_obj(text: str) -> Optional[Dict[str, Any]]:
         m2 = re.search(r"\{.*\}", text, re.S)
         if m2:
             text = m2.group(0)
+    for strict in (True, False):
+        try:
+            return json.loads(text, strict=strict)
+        except Exception:
+            pass
     try:
-        return json.loads(text)
+        cleaned = re.sub(r",\s*([}\]])", r"\1", text)
+        return json.loads(cleaned, strict=False)
     except Exception:
         return None
 
@@ -484,7 +496,7 @@ async def distill_multidoc_pack(
         )
 
     txt, _, t_backend, t_fam = await api.call_pool(
-        client, api.teachers, True, sys_p, usr_p, max_tokens=6144, temperature=0.35
+        client, api.teachers, True, sys_p, usr_p, max_tokens=8192, temperature=0.35
     )
     obj = extract_json_obj(txt)
     if not obj:
@@ -581,7 +593,7 @@ async def distill_multisession_pack(
         "Format strictly as plain text with exact delimiter lines:\n"
         "=== SESSION 1 ===\nUSER: ...\nASSISTANT: ...\n=== SESSION 2 ===\n...\n=== SESSION 3 ===\n...\n=== SESSION 4 ===\n..."
     )
-    t1, _, b1, _ = await api.call_pool(client, api.teachers, True, sys_gen, usr_h1, max_tokens=8192, temperature=0.7)
+    t1, _, b1, _ = await api.call_pool(client, api.transcript_writers, True, sys_gen, usr_h1, max_tokens=6144, temperature=0.7)
     s_half1 = [p.strip() for p in re.split(r"(?im)^[ \t]*(?:#+\s*|\*\*)?={0,5}\s*SESSION\s*[1-4]\b[^\n]*$", t1) if len(p.strip()) > 300]
     if len(s_half1) < 4:
         api.stats["ch_rej_h1_split"] = api.stats.get("ch_rej_h1_split", 0) + 1
@@ -601,7 +613,7 @@ async def distill_multisession_pack(
         "Format strictly as plain text with exact delimiter lines:\n"
         "=== SESSION 5 ===\nUSER: ...\nASSISTANT: ...\n=== SESSION 6 ===\n...\n=== SESSION 7 ===\n...\n=== SESSION 8 ===\n..."
     )
-    t2, _, b2, _ = await api.call_pool(client, api.teachers, True, sys_gen, usr_h2, max_tokens=8192, temperature=0.7)
+    t2, _, b2, _ = await api.call_pool(client, api.transcript_writers, True, sys_gen, usr_h2, max_tokens=6144, temperature=0.7)
     s_half2 = [p.strip() for p in re.split(r"(?im)^[ \t]*(?:#+\s*|\*\*)?={0,5}\s*SESSION\s*[5-8]\b[^\n]*$", t2) if len(p.strip()) > 300]
     if len(s_half2) < 4:
         api.stats["ch_rej_h2_split"] = api.stats.get("ch_rej_h2_split", 0) + 1
@@ -638,7 +650,7 @@ async def distill_multisession_pack(
         "different sessions (e.g., total duration between dated milestones or combined constraints).\n\n"
         'Return STRICT JSON: {"qa": [{"ability": "...", "question": "...", "reasoning": "...", "final_answer": "...", "evidence_block_indices": [0, 3, 6]}, ...]}'
     )
-    tq, _, bq, q_fam = await api.call_pool(client, api.teachers, True, q_sys, q_usr, max_tokens=6144, temperature=0.25)
+    tq, _, bq, q_fam = await api.call_pool(client, api.teachers, True, q_sys, q_usr, max_tokens=10240, temperature=0.25)
     oq = extract_json_obj(tq)
     if not oq or not isinstance(oq.get("qa"), list):
         api.stats["ch_rej_qa_json"] = api.stats.get("ch_rej_qa_json", 0) + 1
