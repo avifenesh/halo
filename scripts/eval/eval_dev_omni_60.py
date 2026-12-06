@@ -27,7 +27,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "eval"))
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "hf"))
 
-from eval_provider_benchmarks_splice import project_glimmer_logits
+from eval_splicemem_longctx import encode_blocks_fast, greedy_decode_from_cache, splice_blocks
 from serve_splicemem_openai import parse_atem_completion
 
 
@@ -96,49 +96,22 @@ def run_splice_generate(
     max_new: int = 768,
 ) -> str:
     device = next(lm.parameters()).device
-    global_set = set(global_layers)
     p_ids = tok(prefix, add_special_tokens=False).input_ids
     p_t = torch.tensor([p_ids], dtype=torch.long, device=device)
     p_len = len(p_ids)
 
-    # 1. Prefill prefix (all 52 layers)
-    p_cache = DynamicCache()
-    lm(input_ids=p_t, position_ids=torch.arange(p_len, device=device)[None], past_key_values=p_cache, use_cache=True)
-
-    # 2. Independently prefill each L2 block (restarted position_ids, retain ONLY 13 Global-NoPE KV!)
-    g_ks: Dict[int, List[torch.Tensor]] = {li: [p_cache.layers[li].keys] for li in global_layers}
-    g_vs: Dict[int, List[torch.Tensor]] = {li: [p_cache.layers[li].values] for li in global_layers}
+    blk_ids_list = []
     for blk in blocks:
         b_ids = tok(blk, add_special_tokens=False).input_ids
-        if not b_ids:
-            continue
-        b_t = torch.tensor([b_ids], dtype=torch.long, device=device)
-        b_cache = DynamicCache()
-        for li in range(n_layers):
-            b_cache.update(p_cache.layers[li].keys.clone(), p_cache.layers[li].values.clone(), li)
-        pos = torch.arange(p_len, p_len + len(b_ids), device=device)[None]
-        lm(input_ids=b_t, position_ids=pos, past_key_values=b_cache, use_cache=True)
-        for li in global_layers:
-            g_ks[li].append(b_cache.layers[li].keys[:, :, p_len:, :].contiguous())
-            g_vs[li].append(b_cache.layers[li].values[:, :, p_len:, :].contiguous())
-        del b_cache
+        if b_ids:
+            blk_ids_list.append(torch.tensor([b_ids], dtype=torch.long, device=device))
 
-    # 3. Assemble Splice KV cache: 13 Global-NoPE = prefix + ALL L2 blocks; 39 Local-SWA = prefix ONLY (ZERO L2 SWA KV!)
-    cache = DynamicCache()
-    for li in range(n_layers):
-        if li in global_set:
-            cache.update(torch.cat(g_ks[li], dim=2), torch.cat(g_vs[li], dim=2), li)
-        else:
-            cache.update(p_cache.layers[li].keys.clone(), p_cache.layers[li].values.clone(), li)
-    del p_cache, g_ks, g_vs
+    prefix_cache, per_blk = encode_blocks_fast(lm, p_t, blk_ids_list, global_layers, batch_size=8)
+    cache = splice_blocks(prefix_cache, per_blk, global_layers, list(range(len(blk_ids_list))))
+    del prefix_cache, per_blk
 
-    # 4. Prefill query_suffix (Two-Tier L1 Hot Tail!) + greedy decode
     q_ids = tok(query_suffix, add_special_tokens=False).input_ids
     q_t = torch.tensor([q_ids], dtype=torch.long, device=device)
-    q_pos = torch.arange(p_len, p_len + len(q_ids), device=device)[None]
-    out = lm(input_ids=q_t, position_ids=q_pos, past_key_values=cache, use_cache=True)
-    logits = project_glimmer_logits(model, out.last_hidden_state[:, -1:, :])[:, 0, :]
-    nxt = int(torch.argmax(logits, dim=-1).item())
 
     stop_ids = {tok.eos_token_id}
     for s in ("<|eot|>", "<|end_of_text|>"):
@@ -146,18 +119,7 @@ def run_splice_generate(
         if isinstance(tid, int) and tid >= 0:
             stop_ids.add(tid)
 
-    gen: List[int] = []
-    cur_pos = p_len + len(q_ids)
-    for _ in range(max_new):
-        gen.append(nxt)
-        if nxt in stop_ids:
-            break
-        nt = torch.tensor([[nxt]], dtype=torch.long, device=device)
-        np_t = torch.tensor([[cur_pos]], dtype=torch.long, device=device)
-        out = lm(input_ids=nt, position_ids=np_t, past_key_values=cache, use_cache=True)
-        logits = project_glimmer_logits(model, out.last_hidden_state[:, -1:, :])[:, 0, :]
-        nxt = int(torch.argmax(logits, dim=-1).item())
-        cur_pos += 1
+    gen, _ = greedy_decode_from_cache(model, lm, q_t, cache, p_len, max_new, stop_ids, is_spliced=True)
     del cache
     return tok.decode(gen, skip_special_tokens=False)
 
