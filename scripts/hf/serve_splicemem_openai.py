@@ -542,7 +542,17 @@ def build_router_app(worker_urls: List[str]) -> FastAPI:
 
     @app.get("/health")
     async def health():
-        return {"status": "ok", "workers": len(worker_urls), "in_flight": in_flight, "mode": "13L_NoPE_Splice"}
+        ready = 0
+        for u in worker_urls:
+            try:
+                r = await client.get(f"{u}/health", timeout=2.0)
+                if r.status_code == 200:
+                    ready += 1
+            except Exception:
+                pass
+        if ready < len(worker_urls):
+            raise HTTPException(status_code=503, detail=f"workers warming up ({ready}/{len(worker_urls)})")
+        return {"status": "ok", "workers": len(worker_urls), "ready": ready, "in_flight": in_flight, "mode": "13L_NoPE_Splice"}
 
     @app.get("/v1/models")
     async def list_models():

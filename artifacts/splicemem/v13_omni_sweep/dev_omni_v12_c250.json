@@ -1,0 +1,447 @@
+{
+  "model_path": "/workspace/base",
+  "adapter_path": "/workspace/init_adapter/checkpoint-250",
+  "n": 60,
+  "overall_acc": 68.33,
+  "buckets": {
+    "chrono": 55.0,
+    "multidoc": 100.0,
+    "twotier_code": 50.0
+  },
+  "categories": {
+    "chrono_abstention": 100.0,
+    "chrono_event_ordering": 20.0,
+    "chrono_knowledge_update": 100.0,
+    "chrono_multi_session_agg": 0.0,
+    "chrono_temporal_duration": 50.0,
+    "multidoc_financial": 100.0,
+    "multidoc_legal_override": 100.0,
+    "multidoc_tech_compare": 100.0,
+    "twotier_code_edit": 0.0,
+    "twotier_code_submit": 100.0,
+    "twotier_code_test": 100.0
+  },
+  "elapsed_s": 676.7,
+  "results": [
+    {
+      "id": "dev_omni_chrono_order_00",
+      "category": "chrono_event_ordering",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": " 10k trail race\n\nCheck format: List these 4 milestones... separated by ' -> '\n\nReturn ONLY final answer.\n\n<|eom|><|start|>assistant to=user<|message|>installed solar roof panels -> signed apartment lease -> rebuilt vintage espresso machine -> completed first 10k trail race<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_order_01",
+      "category": "chrono_event_ordering",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": "-17. Weather was mild and work stayed steady.\nAssistant: Glad to hear things are steady! Anything notable this week?\nUser (Tomasz Kowalczyk): Big milestone \u2014 today I installed solar roof panels!\nAssistant: Congratulations on that milestone!\n\nSo installed solar roof panels = 2025-"
+    },
+    {
+      "id": "dev_omni_chrono_order_02",
+      "category": "chrono_event_ordering",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": "estone \u2014 today I passed scuba certification exam!\nAssistant: Congratulations on that milestone!\n\nHmm duplicate milestone? Maybe user repeated? Could be error in data. Need chronological order. Possibly the later date is the actual? Or maybe first is correct and second is mistaken"
+    },
+    {
+      "id": "dev_omni_chrono_order_03",
+      "category": "chrono_event_ordering",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": " rescue puppy -> booked autumn rail pass -> completed first 10k trail race\n\nEnsure no extra text. Reply with ONLY final answer.\n\n<|eom|><|start|>assistant to=user<|message|>rebuilt vintage espresso machine -> adopted a rescue puppy -> booked autumn rail pass -> completed first 10"
+    },
+    {
+      "id": "dev_omni_chrono_order_04",
+      "category": "chrono_event_ordering",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "ed a rescue puppy -> signed apartment lease -> published photography zine\n\nCheck dates: yes.\n\nReturn only final answer.<|eom|><|start|>assistant to=user<|message|>finished carpentry workbench -> adopted a rescue puppy -> signed apartment lease -> published photography zine<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_update_00",
+      "category": "chrono_knowledge_update",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "25-04-08. That session states: \"Final change! I left Dunedin and permanently moved to Valletta with a revised housing budget of $3844.\" Therefore current city is Valletta and current monthly housing budget is $3844.<|eom|><|start|>assistant to=user<|message|>Valletta $3844<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_update_01",
+      "category": "chrono_knowledge_update",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "ion 11/12, Session 12/12. Latest session is Session 12/12 dated 2025-04-23. It states she left Valletta and permanently moved to Halifax with revised housing budget $3171. So current city is Halifax and budget $3171.<|eom|><|start|>assistant to=user<|message|>Halifax $3171<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_update_02",
+      "category": "chrono_knowledge_update",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "edin $1852, Session 10/12 (2025-04-26) with Antwerp $2352, Session 12/12 (2025-05-08) with Bilbao $3575. Latest session is 12/12 dated 2025-05-08, so current city is Bilbao and current monthly housing budget is $3575.<|eom|><|start|>assistant to=user<|message|>Bilbao $3575<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_update_03",
+      "category": "chrono_knowledge_update",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "12/12 dated 2025-05-23. It states: \"Final change! I left Bilbao and permanently moved to Dunedin with a revised housing budget of $3465.\" Therefore current city is Dunedin and current monthly housing budget is $3465.<|eom|><|start|>assistant to=user<|message|>Dunedin $3465<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_update_04",
+      "category": "chrono_knowledge_update",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": " Session 5/12 (2025-04-26) with Thessaloniki $2519, and Session 12/12 (2025-06-07) with Halifax $3228. Latest session is 12/12 dated 2025-06-07, so current city is Halifax and current monthly housing budget is $3228.<|eom|><|start|>assistant to=user<|message|>Halifax $3228<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_dur_00",
+      "category": "chrono_temporal_duration",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "+30+4 = 64. If counting exclusive start date to end date, 64 days. If inclusive both ends, 65. Question says elapsed between when enrolled and when completed. Typically elapsed = difference. 2025-03-01 to 2025-05-04 is 64 days.<|eom|><|start|>assistant to=user<|message|>64<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_dur_01",
+      "category": "chrono_temporal_duration",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Tomasz Kowalczyk enrolled in first archery class on 2025-05-15 (Session 7/10). Completed final archery showcase on 2025-06-11 (Session 10/10). Elapsed days = 2025-06-11 minus 2025-05-15 = 27 days.<|eom|><|start|>assistant to=user<|message|>27<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_dur_02",
+      "category": "chrono_temporal_duration",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": "il 22 to April 30 = 8 days (23-30). May = 31 days. June 1-25 = 25 days. Total = 8+31+25 = 64 days. If counting exclusive start date to end date, 64 days. If inclusive both ends, 65. Typically elapsed between = end - start = 64.<|eom|><|start|>assistant to=user<|message|>64<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_dur_03",
+      "category": "chrono_temporal_duration",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Rami Haddad enrolled in first sailing class on 2025-05-23 (Session 3/10). Completed final sailing showcase on 2025-07-23 (Session 10/10). Elapsed days = 2025-07-23 minus 2025-05-23 = 61 days.<|eom|><|start|>assistant to=user<|message|>61<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_agg_00",
+      "category": "chrono_multi_session_agg",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": "78 today (2025-05-16) toward our studio equipment fund. -> include 78\n\nTotal = 49+171=220, +96=316, +96=412, +78=490\n\nCheck: 49+171=220, +96=316, +96=412, +78=490.\n\nAnswer: 490\n\nReturn ONLY exact total integer dollar amount.\n\n<|eom|><|start|>assistant to=user<|message|>490<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_agg_01",
+      "category": "chrono_multi_session_agg",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": "ser (Mateo Castellanos): Spent $68 on coffee and transit pass on 2025-05-26.\n=> exclude\n\nTotal = 225 + 263 + 246 = 734\n\nCheck: 225+263=488, +246=734.\n\nAnswer: 734\n\nReply with ONLY exact total integer dollar amount.\n\nOutput 734<|eom|><|start|>assistant to=user<|message|>734<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_agg_02",
+      "category": "chrono_multi_session_agg",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": " $32 on coffee and transit pass on 2025-04-21. Exclude.\n\nAny other Priya? That's it.\n\nTotal = 190 + 125 = 315\n\nCheck if any other Priya payments? Session 5,8 only.\n\nAnswer: 315\n\nReturn ONLY exact total integer dollar amount.\n\n<|eom|><|start|>assistant to=user<|message|>315<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_abstain_00",
+      "category": "chrono_abstention",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "o beagle. Session 5/10 mentions Owen Gallagher with pet Milo beagle. Session 10/10 mentions Owen Gallagher with pet Milo beagle. No session mentions a car or license plate for Owen Gallagher. Therefore not mentioned.<|eom|><|start|>assistant to=user<|message|>Not mentioned<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_abstain_01",
+      "category": "chrono_abstention",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "ession 3: pet Sora (shiba). Session 5: pet Sora (shiba). Session 7: pet Sora (shiba). Session 10: pet Sora (shiba). No license plate number ever mentioned for Camille Lefevre's car. Therefore answer is Not mentioned.<|eom|><|start|>assistant to=user<|message|>Not mentioned<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_abstain_02",
+      "category": "chrono_abstention",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": " 8/10: Bram Vermeulen, pet Toby tabby. Session 9/10: Bram Vermeulen, pet Toby tabby. Session 10/10: Bram Vermeulen, pet Toby tabby. No license plate number mentioned in any session. Therefore answer is Not mentioned.<|eom|><|start|>assistant to=user<|message|>Not mentioned<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_00",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "dit_Supplement.pdf | Part 1/2 says Footnote 7 (Q1_2025 Restatement): Add back $8M in deferred warranty credit to Q1_2025 Reported Operating EBITDA.\n\nSo 139.\n\nReply with ONLY exact integer number in $M. So 139\n\nNo extra text.\n\n<|eom|><|start|>assistant to=user<|message|>139<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_01",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "Certain one-time items are reconciled in the Annual Audit Supplement. But we have footnote 7.\n\nAnswer: 122\n\nNeed exact integer number in $M. Reply with ONLY the exact integer number in $M.\n\nSo output 122\n\nEnsure no extra text.<|eom|><|start|>assistant to=user<|message|>122<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_02",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "r nuance? Note: Certain one-time items are reconciled in the Annual Audit Supplement. But footnote says add back.\n\nSo answer 162.\n\nReply with ONLY exact integer number in $M. So \"162\"\n\nProbably just 162.\n\nEnsure no extra text.<|eom|><|start|>assistant to=user<|message|>162<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_03",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "t_Supplement.pdf | Part 1/2\nFootnote 7 (Q4_2025 Restatement): Add back $13M in deferred warranty credit to Q4_2025 Reported Operating EBITDA.\n\nYes.\n\nSo answer 92.\n\nNeed ONLY exact integer number in $M. So \"92\"\n\nNo extra text.\n\n<|eom|><|start|>assistant to=user<|message|>92<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_04",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "es.\n\nSo answer 62.\n\nCheck if any other part? Document 5/5 Part 2/2 says All quarters except Q1_2025 required zero EBITDA restatement. So consistent.\n\nAnswer: 62\n\nReturn ONLY exact integer number in $M. So \"62\"\n\nNo extra text.\n\n<|eom|><|start|>assistant to=user<|message|>62<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_05",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "$20M = $133M.\n\nCheck if any other nuance? Note: Certain one-time items are reconciled in the Annual Audit Supplement. That's fine.\n\nAnswer integer number in $M: 133\n\nReply with ONLY exact integer number in $M.\n\nSo output 133\n\n<|eom|><|start|>assistant to=user<|message|>133<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_06",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "ck if any other nuance? Document 4/5 is QuarryLink Materials \u2014 Q4_2025 Segment Commentary with Operating EBITDA $136M. Not relevant.\n\nAnswer integer number in $M: 117\n\nReply with ONLY exact integer number in $M.\n\nSo output 117<|eom|><|start|>assistant to=user<|message|>117<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_07",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "arbor Marine Q4_2025 Report Part 1/2 shows Reported Operating EBITDA: $84M. Footnote 7 of FY2025 Audit Supplement states Add back $19M in deferred warranty credit to Q4_2025 Reported Operating EBITDA. Restated = 84 + 19 = 103.<|eom|><|start|>assistant to=user<|message|>103<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_legal_00",
+      "category": "multidoc_legal_override",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "g is $807,000.\n\nCheck if any other supersession? Amendment 3 supersedes Section 9.2 only. So Liability Cap stays at $807,000.\n\nAnswer: 807000\n\nNeed exact integer number. Probably 807000.\n\nReturn ONLY exact integer number.\n\n<|eom|><|start|>assistant to=user<|message|>807000<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_legal_01",
+      "category": "multidoc_legal_override",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "days -> now 45\nAmendment 2 2024: Section 9.2 remains unchanged -> stays 45\nAmendment 3 2025: Section 9.2 is superseded: Termination Notice is extended to 65 days -> now 65\n\nAnswer: 65\n\nNeed ONLY exact integer number.\n\nOutput 65<|eom|><|start|>assistant to=user<|message|>65<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_legal_02",
+      "category": "multidoc_legal_override",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "9.2 only, not 4.1. It explicitly says Section 4.1 Liability Cap from Amendment 2 remains in full force.\n\nThus answer 726000.\n\nNeed exact integer number. Probably 726000.\n\nReply with ONLY exact integer number.\n\nOutput 726000<|eom|><|start|>assistant to=user<|message|>726000<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_legal_03",
+      "category": "multidoc_legal_override",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": " days\n\nSo final is 75 days.\n\nCheck if any other supersession? Section 9.2 notice updated to 45 days in 2023. Then remains unchanged in 2024. Then superseded to 75 in 2025.\n\nAnswer: 75\n\nNeed ONLY exact integer number.\n\nOutput 75<|eom|><|start|>assistant to=user<|message|>75<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_legal_04",
+      "category": "multidoc_legal_override",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "Cap (in dollars). Reply with ONLY exact integer number.\n\nSo 1026000\n\nCheck: Section 4.1 Liability Cap from Amendment 2 remains in full force. Amendment 2 raised to $1026,000. So integer 1026000.\n\nNo commas.\n\nReturn 1026000<|eom|><|start|>assistant to=user<|message|>1026000<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_legal_05",
+      "category": "multidoc_legal_override",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "ntly governing is 85 days.\n\nQuestion asks reply with ONLY exact integer number.\n\nSo 85\n\nCheck if any other document mentions Termination Notice? Document 1/4 Part 2/2 is 30 days. That's base.\n\nYes.\n\nAnswer: 85\n\nNo extra text.\n\n<|eom|><|start|>assistant to=user<|message|>85<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_tech_00",
+      "category": "multidoc_tech_compare",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "ne-Beta: 79%\nTurbine-Gamma: 78%\nTurbine-Delta: 73%\n\nHighest is Turbine-Alpha at 81%.\n\nNow find its exact Rated Speed from its spec sheet:\n\nTurbine-Alpha: Rated Speed: 2180 RPM\n\nAnswer: Turbine-Alpha 2180 RPM<|eom|><|start|>assistant to=user<|message|>Turbine-Alpha 2180 RPM<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_tech_01",
+      "category": "multidoc_tech_compare",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "ne-Beta: 81%\nTurbine-Gamma: 89%\nTurbine-Delta: 74%\n\nHighest is Turbine-Alpha at 90%.\n\nNow find its exact Rated Speed from its spec sheet:\n\nTurbine-Alpha: Rated Speed: 2178 RPM\n\nAnswer: Turbine-Alpha 2178 RPM<|eom|><|start|>assistant to=user<|message|>Turbine-Alpha 2178 RPM<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_tech_02",
+      "category": "multidoc_tech_compare",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "ne-Beta: 80%\nTurbine-Gamma: 86%\nTurbine-Delta: 83%\n\nHighest is Turbine-Alpha at 87%.\n\nNow find its exact Rated Speed from its spec sheet:\n\nTurbine-Alpha: Rated Speed: 2577 RPM\n\nAnswer: Turbine-Alpha 2577 RPM<|eom|><|start|>assistant to=user<|message|>Turbine-Alpha 2577 RPM<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_tech_03",
+      "category": "multidoc_tech_compare",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "ne-Beta: 83%\nTurbine-Gamma: 85%\nTurbine-Delta: 71%\n\nHighest is Turbine-Gamma at 85%.\n\nNow find its exact Rated Speed from its spec sheet:\n\nTurbine-Gamma: Rated Speed: 3147 RPM\n\nAnswer: Turbine-Gamma 3147 RPM<|eom|><|start|>assistant to=user<|message|>Turbine-Gamma 3147 RPM<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_tech_04",
+      "category": "multidoc_tech_compare",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "ne-Beta: 89%\nTurbine-Gamma: 74%\nTurbine-Delta: 94%\n\nHighest is Turbine-Alpha at 96%.\n\nNow find its exact Rated Speed from its spec sheet:\n\nTurbine-Alpha: Rated Speed: 4538 RPM\n\nAnswer: Turbine-Alpha 4538 RPM<|eom|><|start|>assistant to=user<|message|>Turbine-Alpha 4538 RPM<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_tech_05",
+      "category": "multidoc_tech_compare",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "ne-Beta: 93%\nTurbine-Gamma: 90%\nTurbine-Delta: 88%\n\nHighest is Turbine-Alpha at 94%.\n\nNow find its exact Rated Speed from its spec sheet:\n\nTurbine-Alpha: Rated Speed: 2609 RPM\n\nAnswer: Turbine-Alpha 2609 RPM<|eom|><|start|>assistant to=user<|message|>Turbine-Alpha 2609 RPM<|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_00",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Run tests to see failure.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">pytest tests/test_reconcile.py -v</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_01",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Check test file.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">cat /app/test/StatusPill.test.tsx</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_02",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Run tests to reproduce failure.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">go test ./internal/router/... -v</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_03",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Run tests to see failure.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">pytest tests/test_scheduler.py -v</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_04",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Run test suite to reproduce failure.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">npx jest test/axisScale.test.ts</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_05",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Run tests to see failure.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">pytest tests/test_reconcile.py -v</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_06",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Check test file.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">cat /app/test/StatusPill.test.tsx</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_07",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Run tests to reproduce failure.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">go test ./internal/router/... -v</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_08",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Run tests to see failure.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">pytest tests/test_scheduler.py -v</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_09",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Run test suite to reproduce failure.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">npx jest test/axisScale.test.ts</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_test_10",
+      "category": "twotier_code_test",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run tests.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">pytest tests/test_reconcile.py -v</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_test_11",
+      "category": "twotier_code_test",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run tests.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">npx jest test/StatusPill.test.tsx</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_test_12",
+      "category": "twotier_code_test",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run tests.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">go test ./internal/router/... -v</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_test_13",
+      "category": "twotier_code_test",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run tests.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">pytest tests/test_scheduler.py -v</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_test_14",
+      "category": "twotier_code_test",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run tests.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">npx jest test/axisScale.test.ts</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_submit_15",
+      "category": "twotier_code_submit",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run final verification command.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_submit_16",
+      "category": "twotier_code_submit",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run final verification command.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_submit_17",
+      "category": "twotier_code_submit",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run final verification command.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_submit_18",
+      "category": "twotier_code_submit",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run final verification command.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_submit_19",
+      "category": "twotier_code_submit",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run final verification command.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    }
+  ]
+}

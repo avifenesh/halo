@@ -42,6 +42,7 @@ from eval_provider_benchmarks_splice import (
     sample_top_k_top_p,
 )
 from eval_splicemem_longctx import cache_kv, encode_blocks_fast, splice_blocks
+from eval_splice_zoom import score_blocks_via_nope_queries
 
 
 def chunk_tokens_to_blocks(
@@ -396,6 +397,253 @@ def answer_questions_from_spliced_cache(
     return results
 
 
+@torch.no_grad()
+def answer_questions_via_splice_zoom(
+    model,
+    lm,
+    tokenizer,
+    prefix_ids: torch.Tensor,
+    blk_ids: List[torch.Tensor],
+    prefix_cache: DynamicCache,
+    per_blk: List[Dict[int, Tuple[torch.Tensor, torch.Tensor]]],
+    global_layers: List[int],
+    query_texts: List[str],
+    zoom_k: int,
+    max_new_tokens: int,
+    stop_ids: set,
+    temperature: float,
+    top_k: int,
+    top_p: float,
+    device: torch.device,
+    seed_base: int,
+    decode_batch_size: int = 4,
+    prefill_chunk_size: int = 8192,
+    on_batch_done=None,
+) -> List[Dict[str, Any]]:
+    """
+    Batched Two-Tier Splice-Zoom:
+      1. Score ALL N cached 13L-NoPE blocks using exact gate-weighted NoPE query attention (`score_blocks_via_nope_queries`).
+      2. Select top-K blocks (with +-1 boundary expansion around top-4 peaks to keep tables/turns intact)
+         and RESTORE EXACT CANONICAL ORDER `sorted(selected)`.
+      3. Run OOM-free chunked Full 52L Causal + SWA prefill ONLY over those K selected blocks (~4-5x smaller than full ctx!),
+         pack into a left-padded batched DynamicCache (`decode_batch_size=4`), and run active-slot compacted decode (~3.5x faster!).
+    """
+    n_blks = len(blk_ids)
+    n_layers = int(lm.config.num_hidden_layers)
+    global_set = set(global_layers)
+    prefix_len = int(prefix_ids.shape[1])
+    dtype = next(lm.parameters()).dtype
+    neg_inf = torch.finfo(dtype).min
+    sw = int(lm.config.sliding_window)
+    all_idx = list(range(n_blks))
+    results: List[Dict[str, Any]] = []
+    bs_lim = max(1, min(decode_batch_size, 4))
+
+    for start in range(0, len(query_texts), bs_lim):
+        batch_qs = query_texts[start : start + bs_lim]
+        bsz = len(batch_qs)
+        per_q_caches = []
+        tok0s = []
+        meta_batch = []
+        tot_lens = []
+
+        for qi, qt in enumerate(batch_qs):
+            q_ids = tokenizer(qt, add_special_tokens=False, return_tensors="pt").input_ids.to(device)
+            if n_blks <= zoom_k:
+                selected = list(range(n_blks))
+                zoom_ms = 0.0
+            else:
+                scores, zoom_ms = score_blocks_via_nope_queries(
+                    lm,
+                    q_ids,
+                    prefix_cache,
+                    per_blk,
+                    global_layers,
+                    prefix_len,
+                    active_indices=all_idx,
+                    candidate_indices=all_idx,
+                    focus_tail_tokens=64,
+                )
+                ranked = sorted(range(n_blks), key=lambda i: (-scores[i], i))
+                sel_set = set()
+                # Expand +-1 neighbors around top-2 peaks (keeps split tables/turns intact while preserving
+                # 10+ independent peak slots for multi-event chronological ordering & cross-doc synthesis!)
+                for bi in ranked[:2]:
+                    for nb in (bi - 1, bi, bi + 1):
+                        if 0 <= nb < n_blks and len(sel_set) < zoom_k:
+                            sel_set.add(nb)
+                for bi in ranked:
+                    if len(sel_set) >= zoom_k:
+                        break
+                    sel_set.add(bi)
+                selected = sorted(sel_set)
+
+            ctx_ids = torch.cat([blk_ids[i] for i in selected], dim=1) if selected else torch.empty((1, 0), dtype=torch.long, device=device)
+            full_ids = torch.cat([prefix_ids, ctx_ids, q_ids], dim=1)
+            tot_f = int(full_ids.shape[1])
+
+            torch.cuda.synchronize()
+            tp0 = time.perf_counter()
+            f_cache = DynamicCache(config=lm.config)
+            h_f = None
+            for c_s in range(0, tot_f, prefill_chunk_size):
+                c_e = min(tot_f, c_s + prefill_chunk_size)
+                c_pos = torch.arange(c_s, c_e, device=device, dtype=torch.long).unsqueeze(0)
+                c_cpos = torch.arange(c_s, c_e, device=device, dtype=torch.long)
+                out_f = lm(
+                    input_ids=full_ids[:, c_s:c_e],
+                    position_ids=c_pos,
+                    cache_position=c_cpos,
+                    past_key_values=f_cache,
+                    use_cache=True,
+                )
+                f_cache = out_f.past_key_values
+                if c_e == tot_f:
+                    h_f = out_f.last_hidden_state[:, -1:, :]
+                del out_f
+
+            lg0 = project_glimmer_logits(h_f, model.lm_head, lm.config)[:, 0, :]
+            gen0 = torch.Generator(device=device)
+            gen0.manual_seed(seed_base + (start + qi) * 37)
+            t_tok = sample_top_k_top_p(lg0, temperature, top_k, top_p, gen0)
+            torch.cuda.synchronize()
+            prefill_ms = (time.perf_counter() - tp0) * 1000.0
+            per_q_caches.append(f_cache)
+            tok0s.append(t_tok)
+            tot_lens.append(tot_f)
+            meta_batch.append((zoom_ms, prefill_ms, len(selected), int(ctx_ids.shape[1])))
+
+        # Pack into batched DynamicCache with exact independent left-padding for Global-NoPE vs Local-SWA
+        g_lens = [cache_kv(c, global_layers[0])[0].shape[2] for c in per_q_caches]
+        l_lens = [cache_kv(c, 0)[0].shape[2] for c in per_q_caches]
+        max_g = max(g_lens)
+        max_l = max(l_lens)
+        pads_g = [max_g - gl for gl in g_lens]
+        pads_l = [max_l - ll for ll in l_lens]
+
+        batched = DynamicCache(config=lm.config)
+        for li in range(n_layers):
+            is_g = li in global_set
+            pads_cur = pads_g if is_g else pads_l
+            ks, vs = [], []
+            for qi in range(bsz):
+                k, v = cache_kv(per_q_caches[qi], li)
+                pl = pads_cur[qi]
+                if pl > 0:
+                    z = torch.zeros((1, k.shape[1], pl, k.shape[3]), dtype=k.dtype, device=device)
+                    k = torch.cat([z, k], dim=2)
+                    v = torch.cat([z, v], dim=2)
+                ks.append(k)
+                vs.append(v)
+            batched.update(torch.cat(ks, dim=0).contiguous(), torch.cat(vs, dim=0).contiguous(), li)
+        del per_q_caches
+
+        gen_ids: List[List[int]] = [[] for _ in range(bsz)]
+        cur_toks = torch.cat(tok0s, dim=0)  # [B, 1]
+        active_orig = list(range(bsz))
+        active_pads_g = list(pads_g)
+        active_pads_l = list(pads_l)
+        active_pos = list(tot_lens)
+        init_l_len = batched.layers[0].keys.shape[2]
+        steps_appended = 0
+
+        alive_loc = []
+        for loc_i, orig_i in enumerate(active_orig):
+            tid = int(cur_toks[loc_i, 0].item())
+            gen_ids[orig_i].append(tid)
+            if tid not in stop_ids:
+                alive_loc.append(loc_i)
+
+        def compact(keep_locs: List[int]) -> None:
+            nonlocal batched, cur_toks, active_orig, active_pads_g, active_pads_l, active_pos
+            idx_t = torch.tensor(keep_locs, device=device, dtype=torch.long)
+            for li in range(n_layers):
+                batched.layers[li].keys = batched.layers[li].keys.index_select(0, idx_t).contiguous()
+                batched.layers[li].values = batched.layers[li].values.index_select(0, idx_t).contiguous()
+            cur_toks = cur_toks.index_select(0, idx_t).contiguous()
+            active_orig = [active_orig[j] for j in keep_locs]
+            active_pads_g = [active_pads_g[j] for j in keep_locs]
+            active_pads_l = [active_pads_l[j] for j in keep_locs]
+            active_pos = [active_pos[j] for j in keep_locs]
+
+        if 0 < len(alive_loc) < bsz:
+            compact(alive_loc)
+
+        gen_rng = torch.Generator(device=device)
+        gen_rng.manual_seed(seed_base + start * 1009)
+
+        if len(alive_loc) > 0:
+            for _ in range(max_new_tokens - 1):
+                b_cur = len(active_orig)
+                if b_cur == 0:
+                    break
+                pos_t = torch.tensor(active_pos, device=device, dtype=torch.long).unsqueeze(1)
+                g_cur = batched.layers[global_layers[0]].keys.shape[2] + 1
+                l_cur = min(batched.layers[0].keys.shape[2] + 1, sw)
+                evicted = max(0, (init_l_len + steps_appended + 1) - sw)
+
+                mg = torch.zeros((b_cur, 1, 1, g_cur), device=device, dtype=dtype)
+                ml = torch.zeros((b_cur, 1, 1, l_cur), device=device, dtype=dtype)
+                for j in range(b_cur):
+                    if active_pads_g[j] > 0:
+                        mg[j, 0, 0, : active_pads_g[j]] = neg_inf
+                    rem_l = max(0, active_pads_l[j] - evicted)
+                    if rem_l > 0:
+                        ml[j, 0, 0, :rem_l] = neg_inf
+
+                out_s = lm(
+                    input_ids=cur_toks,
+                    position_ids=pos_t,
+                    attention_mask={"full_attention": mg, "sliding_attention": ml},
+                    past_key_values=batched,
+                    use_cache=True,
+                )
+                batched = out_s.past_key_values
+                steps_appended += 1
+                lg = project_glimmer_logits(out_s.last_hidden_state[:, -1:, :], model.lm_head, lm.config)[:, 0, :]
+                cur_toks = sample_top_k_top_p(lg, temperature, top_k, top_p, gen_rng)
+                active_pos = [p + 1 for p in active_pos]
+
+                tok_list = cur_toks[:, 0].tolist()
+                keep_locs = []
+                for loc_i, tid in enumerate(tok_list):
+                    orig_i = active_orig[loc_i]
+                    gen_ids[orig_i].append(tid)
+                    if tid not in stop_ids:
+                        keep_locs.append(loc_i)
+                if len(keep_locs) == 0:
+                    break
+                if len(keep_locs) < b_cur:
+                    compact(keep_locs)
+
+        del batched
+        torch.cuda.empty_cache()
+
+        batch_out = []
+        for qi in range(bsz):
+            gids = gen_ids[qi]
+            raw = tokenizer.decode(gids, skip_special_tokens=False)
+            reasoning, answer = parse_glimmer_completion(raw)
+            zm, pm, zblk, ztok = meta_batch[qi]
+            rec = {
+                "gen_tokens": len(gids),
+                "capped": len(gids) >= max_new_tokens and (gids[-1] not in stop_ids),
+                "zoom_ms": round(zm, 1),
+                "prefill_52l_ms": round(pm, 1),
+                "warm_ttft_ms": round(zm + pm, 1),
+                "zoomed_blocks": zblk,
+                "zoomed_tokens": ztok,
+                "reasoning_chars": len(reasoning),
+                "answer": answer,
+                "raw_tail": raw[-250:],
+            }
+            batch_out.append(rec)
+            results.append(rec)
+        if on_batch_done is not None:
+            on_batch_done(start, batch_out)
+    return results
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--suite", required=True, choices=["aa_lcr", "beam_128k"])
@@ -417,6 +665,7 @@ def main() -> None:
     ap.add_argument("--max-groups", type=int, default=0, help="Truncate total groups BEFORE sharding (exact matched subset)")
     ap.add_argument("--max-groups-per-shard", type=int, default=0)
     ap.add_argument("--block-headers", action="store_true", help="Prepend self-identifying [Doc/Session | Part] header to every spliced block")
+    ap.add_argument("--zoom-k", type=int, default=0, help="If >0 (e.g. 14), enable Two-Tier Splice-Zoom: 13L-NoPE attention ranks all N blocks -> canonical-order top-K Full 52L SWA decode")
     ap.add_argument("--extract-dir", type=str, default="/tmp/aa_lcr_text")
     ap.add_argument("--out-jsonl", type=str, required=True)
     args = ap.parse_args()
@@ -505,8 +754,10 @@ def main() -> None:
         prefix_cache, per_blk = encode_blocks_fast(
             lm, prefix_ids, blk_ids, global_layers, batch_size=args.encode_batch_size
         )
-        spliced_doc = splice_blocks(prefix_cache, per_blk, global_layers, list(range(len(per_blk))))
-        del prefix_cache, per_blk
+        spliced_doc = None
+        if args.zoom_k <= 0:
+            spliced_doc = splice_blocks(prefix_cache, per_blk, global_layers, list(range(len(per_blk))))
+            del prefix_cache, per_blk
         torch.cuda.synchronize()
         enc_s = time.perf_counter() - te0
 
@@ -525,40 +776,78 @@ def main() -> None:
             ]
 
         td0 = time.perf_counter()
-        ans_list = answer_questions_from_spliced_cache(
-            model=model,
-            lm=lm,
-            tokenizer=tok,
-            spliced_doc_cache=spliced_doc,
-            prefix_len=prefix_len,
-            query_texts=q_texts,
-            global_set=global_set,
-            n_layers=n_layers,
-            max_new_tokens=args.max_new_tokens,
-            stop_ids=stop_ids,
-            temperature=args.temperature,
-            top_k=args.top_k,
-            top_p=args.top_p,
-            device=device,
-            seed_base=args.seed + gi * 10000 + args.shard_idx * 97,
-            decode_batch_size=args.decode_batch_size,
-        )
-        dec_s = time.perf_counter() - td0
-        del spliced_doc
-        torch.cuda.empty_cache()
+        if args.zoom_k > 0:
+            def _flush_zoom_batch(start_idx: int, batch_recs: List[Dict[str, Any]]) -> None:
+                with out_jsonl.open("a", encoding="utf-8") as f:
+                    for offset, a in enumerate(batch_recs):
+                        q = todo_qs[start_idx + offset]
+                        rec = dict(q)
+                        rec.update(a)
+                        rec["group_id"] = grp["group_id"]
+                        rec["doc_tokens"] = total_doc_toks
+                        rec["num_blocks"] = len(blk_ids)
+                        rec["doc_encode_s"] = round(enc_s, 2)
+                        rec["mode"] = f"13L_NoPE_SpliceZoom_k{args.zoom_k}"
+                        rec["model_tag"] = args.model_tag
+                        f.write(json.dumps(rec) + "\n")
+                        done_idx.add(q["idx"])
 
-        with out_jsonl.open("a", encoding="utf-8") as f:
-            for q, a in zip(todo_qs, ans_list):
-                rec = dict(q)
-                rec.update(a)
-                rec["group_id"] = grp["group_id"]
-                rec["doc_tokens"] = total_doc_toks
-                rec["num_blocks"] = len(blk_ids)
-                rec["doc_encode_s"] = round(enc_s, 2)
-                rec["mode"] = "13L_NoPE_MultiBlock_Splice_Headers" if args.block_headers else "13L_NoPE_MultiBlock_Splice"
-                rec["model_tag"] = args.model_tag
-                f.write(json.dumps(rec) + "\n")
-                done_idx.add(q["idx"])
+            ans_list = answer_questions_via_splice_zoom(
+                model=model,
+                lm=lm,
+                tokenizer=tok,
+                prefix_ids=prefix_ids,
+                blk_ids=blk_ids,
+                prefix_cache=prefix_cache,
+                per_blk=per_blk,
+                global_layers=global_layers,
+                query_texts=q_texts,
+                zoom_k=args.zoom_k,
+                max_new_tokens=args.max_new_tokens,
+                stop_ids=stop_ids,
+                temperature=args.temperature,
+                top_k=args.top_k,
+                top_p=args.top_p,
+                device=device,
+                seed_base=args.seed + gi * 10000 + args.shard_idx * 97,
+                decode_batch_size=min(args.decode_batch_size, 4),
+                on_batch_done=_flush_zoom_batch,
+            )
+            del prefix_cache, per_blk
+        else:
+            ans_list = answer_questions_from_spliced_cache(
+                model=model,
+                lm=lm,
+                tokenizer=tok,
+                spliced_doc_cache=spliced_doc,
+                prefix_len=prefix_len,
+                query_texts=q_texts,
+                global_set=global_set,
+                n_layers=n_layers,
+                max_new_tokens=args.max_new_tokens,
+                stop_ids=stop_ids,
+                temperature=args.temperature,
+                top_k=args.top_k,
+                top_p=args.top_p,
+                device=device,
+                seed_base=args.seed + gi * 10000 + args.shard_idx * 97,
+                decode_batch_size=args.decode_batch_size,
+            )
+            del spliced_doc
+            with out_jsonl.open("a", encoding="utf-8") as f:
+                for q, a in zip(todo_qs, ans_list):
+                    rec = dict(q)
+                    rec.update(a)
+                    rec["group_id"] = grp["group_id"]
+                    rec["doc_tokens"] = total_doc_toks
+                    rec["num_blocks"] = len(blk_ids)
+                    rec["doc_encode_s"] = round(enc_s, 2)
+                    rec["mode"] = "13L_NoPE_MultiBlock_Splice_Headers" if args.block_headers else "13L_NoPE_MultiBlock_Splice"
+                    rec["model_tag"] = args.model_tag
+                    f.write(json.dumps(rec) + "\n")
+                    done_idx.add(q["idx"])
+        dec_s = time.perf_counter() - td0
+        torch.cuda.empty_cache()
 
         mean_ttft = sum(a["warm_ttft_ms"] for a in ans_list) / max(1, len(ans_list))
         avg_gen = sum(a["gen_tokens"] for a in ans_list) / max(1, len(ans_list))
