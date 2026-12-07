@@ -121,7 +121,7 @@ if [[ "$PHASE" == "torch" ]]; then
     CUDA_VISIBLE_DEVICES=$g python3 -u "${REPO_DIR}/scripts/eval/eval_longctx_provider_splice.py" \
       --suite aa_lcr --model-path "$MERGED_DIR" --model-tag "${TAG}_resl2_k20" \
       --shard-idx $g --num-shards 4 --block-tokens 2048 --encode-batch-size 8 --decode-batch-size 4 \
-      --max-new-tokens 6144 --reasoning-effort high --temperature 1.0 --top-p 0.95 --top-k 64 --seed 2026 \
+      --max-new-tokens 16384 --reasoning-effort high --temperature 1.0 --top-p 0.95 --top-k 64 --seed 2026 \
       --block-headers --zoom-k 20 --stratified-zoom --residual-l2 \
       --out-jsonl "${OUT_DIR}/aalcr_full/shard_${g}.jsonl" \
       > "${OUT_DIR}/aalcr_full/shard_${g}.log" 2>&1 &
