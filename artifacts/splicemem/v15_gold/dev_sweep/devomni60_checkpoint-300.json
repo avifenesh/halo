@@ -1,0 +1,447 @@
+{
+  "model_path": "/mnt/Data/hf/hub/models--meta-models--Muse-Glimmer-30B/snapshots/1297fd7dfeac4598948a5d15886968435c81c2b7",
+  "adapter_path": "/mnt/Data/halo_v15/runs/splicemem_v15_gold_fsdp2/checkpoint-300",
+  "n": 60,
+  "overall_acc": 68.33,
+  "buckets": {
+    "chrono": 65.0,
+    "multidoc": 100.0,
+    "twotier_code": 40.0
+  },
+  "categories": {
+    "chrono_abstention": 100.0,
+    "chrono_event_ordering": 100.0,
+    "chrono_knowledge_update": 80.0,
+    "chrono_multi_session_agg": 33.33,
+    "chrono_temporal_duration": 0.0,
+    "multidoc_financial": 100.0,
+    "multidoc_legal_override": 100.0,
+    "multidoc_tech_compare": 100.0,
+    "twotier_code_edit": 0.0,
+    "twotier_code_submit": 60.0,
+    "twotier_code_test": 100.0
+  },
+  "elapsed_s": 699.0,
+  "results": [
+    {
+      "id": "dev_omni_chrono_order_00",
+      "category": "chrono_event_ordering",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "nt lease -> completed first 10k trail race\n\nCheck format: separated by ' -> '\n\nReturn ONLY final answer.\n\n<|eom|><|start|>assistant to=user<|message|>installed solar roof panels -> rebuilt vintage espresso machine -> signed apartment lease -> completed first 10k trail race<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_order_01",
+      "category": "chrono_event_ordering",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": " roof panels -> published photography zine -> finished carpentry workbench -> hosted neighborhood bake sale<|eom|><|start|>assistant to=user<|message|>installed solar roof panels -> published photography zine -> finished carpentry workbench -> hosted neighborhood bake sale<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_order_02",
+      "category": "chrono_event_ordering",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": " (2025-04-30) -> passed scuba certification exam (2025-05-05)\n\nCheck dates: yes.\n\nReturn only final answer.\n\n<|eom|><|start|>assistant to=user<|message|>published photography zine -> signed apartment lease -> hosted neighborhood bake sale -> passed scuba certification exam<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_order_03",
+      "category": "chrono_event_ordering",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "10k trail race\n\nCheck dates: 2025-03-17, 2025-03-25, 2025-04-07, 2025-04-20. Yes.\n\nReturn only final answer.\n\n<|eom|><|start|>assistant to=user<|message|>rebuilt vintage espresso machine -> adopted a rescue puppy -> booked autumn rail pass -> completed first 10k trail race<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_order_04",
+      "category": "chrono_event_ordering",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "lished photography zine\n\nCheck dates: 2025-04-13, 2025-04-26, 2025-05-30, 2025-06-13. Yes.\n\nReturn only final answer.\n\n<|eom|><|start|>assistant to=user<|message|>finished carpentry workbench -> adopted a rescue puppy -> signed apartment lease -> published photography zine<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_update_00",
+      "category": "chrono_knowledge_update",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "sion is 12/12 dated 2025-04-08. In that session user says: \"Final change! I left Dunedin and permanently moved to Valletta with a revised housing budget of $3844.\" So current city is Valletta and budget $3844/month.<|eom|><|start|>assistant to=user<|message|>Valletta $3844<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_update_01",
+      "category": "chrono_knowledge_update",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "Probably \"Halifax $3171\" or \"Halifax, $3171\". Instruction: Reply concisely with only the current city and dollar budget.\n\nOutput: Halifax $3171\n\nMaybe \"Halifax, $3171/month\". Keep concise.\n\nI'll output: Halifax $3171<|eom|><|start|>assistant to=user<|message|>Halifax $3171<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_update_02",
+      "category": "chrono_knowledge_update",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "oved to Bilbao with a revised housing budget of $3575.\"\n\nYes.\n\nReturn \"Bilbao $3575\"\n\nMaybe format \"Bilbao, $3575\". The instruction says only current city and dollar budget. Probably \"Bilbao $3575\".\n\nI'll output that.<|eom|><|start|>assistant to=user<|message|>Bilbao $3575<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_update_03",
+      "category": "chrono_knowledge_update",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "lletta, $1783. Session 5/12: Bilbao, $2559. Session 7/12: Bilbao, $2559. Session 9/12: Bilbao, $2559. Session 11/12: Dunedin, $3465. Session 12/12: Dunedin, $3465. Latest session is 12/12. City Dunedin, budget $3465.<|eom|><|start|>assistant to=user<|message|>Dunedin $3465<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_update_04",
+      "category": "chrono_knowledge_update",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": "on: According to latest session (session 12), what city... The latest session does not provide city/budget. But maybe they want the most recent known info, which is from session 5. The phrasing \"According to the latest session\" could mean use info up to latest session. The latest"
+    },
+    {
+      "id": "dev_omni_chrono_dur_00",
+      "category": "chrono_temporal_duration",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": " March 2 =1 day. So March 1 to May 21 = ?\n\nLet's verify with quick calc: March 1 to May 1 = 61 days (March 31 days, April 30 =61). May 1 to May 21 =20. Total 81.\n\nAnswer: 81\n\nReturn ONLY exact number of days integer.\n\nOutput 81<|eom|><|start|>assistant to=user<|message|>81<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_dur_01",
+      "category": "chrono_temporal_duration",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": "xclusive? \"between when... enrolled... and when they completed\". Typically elapsed days = difference. 2025-06-11 minus 2025-04-11 = 61 days.\n\nCheck: April 11 to May 11 =30 days. May 11 to June 11 =31 days. Total 61.\n\nAnswer: 61<|eom|><|start|>assistant to=user<|message|>61<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_dur_02",
+      "category": "chrono_temporal_duration",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Keiko Watanabe enrolled in first beekeeping class on 2025-05-02 (Session 3/10). Completed final beekeeping showcase on 2025-07-02 (Session 10/10). Elapsed days = 2025-07-02 minus 2025-05-02 = 61 days.<|eom|><|start|>assistant to=user<|message|>61<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_dur_03",
+      "category": "chrono_temporal_duration",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Rami Haddad enrolled in first sailing class on 2025-05-23 (Session 3/10). Completed final sailing showcase on 2025-07-23 (Session 10/10). Elapsed days = 2025-07-23 minus 2025-05-23 = 61 days.<|eom|><|start|>assistant to=user<|message|>61<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_agg_00",
+      "category": "chrono_multi_session_agg",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": "udio.\n\nSo total = 171 + 96 + 78 = 345.\n\nCheck if any other? Session 5 is coffee/transit. Session 6 is coffee/transit. Session 8 is coffee/transit. So ignore.\n\nTotal 345.\n\nReply with ONLY exact total integer dollar amount.\n\n345<|eom|><|start|>assistant to=user<|message|>345<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_agg_01",
+      "category": "chrono_multi_session_agg",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "\nPayments:\nSession1: $225\nSession2: $263\nSession6: $246\nSession7: $244\n\nTotal = 225+263=488\n488+246=734\n734+244=978\n\nCheck if any other? Session? No.\n\nAnswer: 978\n\nReply with ONLY exact total integer dollar amount.\n\nOutput 978<|eom|><|start|>assistant to=user<|message|>978<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_agg_02",
+      "category": "chrono_multi_session_agg",
+      "bucket": "chrono",
+      "ok": false,
+      "pred_tail": "25 + 267 = 582\n\nCheck also any other Priya? Session 3/10 Priya Subramanian spent $34 on coffee and transit pass -> exclude.\n\nTotal = 190+125=315, +267=582.\n\nAnswer: 582\n\nNeed ONLY exact total integer dollar amount.\n\nOutput 582<|eom|><|start|>assistant to=user<|message|>582<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_abstain_00",
+      "category": "chrono_abstention",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": ",6,7,8,9,10 mention Owen Gallagher. None mention car or license plate. Session 5 mentions pet Milo beagle, Session 7 mentions pet Milo beagle, Session 9 mentions pet Milo beagle. No car info. So answer Not mentioned.<|eom|><|start|>assistant to=user<|message|>Not mentioned<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_abstain_01",
+      "category": "chrono_abstention",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": " pet Sora (shiba). Session 8: weekend plans with pet Sora (shiba). Session 9: weekend plans with pet Sora (shiba). Session 10: weekend plans with pet Sora (shiba). No license plate mentioned. So answer Not mentioned.<|eom|><|start|>assistant to=user<|message|>Not mentioned<|eot|>"
+    },
+    {
+      "id": "dev_omni_chrono_abstain_02",
+      "category": "chrono_abstention",
+      "bucket": "chrono",
+      "ok": true,
+      "pred_tail": "4,5,6,7,8,9,10 mention Bram Vermeulen. None mention car or license plate. Session 6 mentions pet Toby tabby, session 7 mentions pet Toby tabby, session 9 mentions pet Toby tabby. No car info. So answer Not mentioned.<|eom|><|start|>assistant to=user<|message|>Not mentioned<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_00",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "ating EBITDA for Q1_2025 (in $M)?\n\nReported Operating EBITDA: $131M\nAdd back $8M in deferred warranty credit to Q1_2025 Reported Operating EBITDA.\n\nRestated = 131 + 8 = 139\n\nReply with ONLY the exact integer number in $M.\n\n139<|eom|><|start|>assistant to=user<|message|>139<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_01",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": " = 122\n\nCheck if any other nuance? Note: Certain one-time items are reconciled in the Annual Audit Supplement. But footnote says add back $18M.\n\nSo answer 122.\n\nReply with ONLY the exact integer number in $M.\n\nSo output \"122\".<|eom|><|start|>assistant to=user<|message|>122<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_02",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": " + 22 = 162\n\nCheck if any other nuance? Note: Certain one-time items are reconciled in the Annual Audit Supplement. But footnote says add back $22M.\n\nSo answer 162.\n\nReply with ONLY the exact integer number in $M.\n\nOutput: 162<|eom|><|start|>assistant to=user<|message|>162<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_03",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "tain one-time items are reconciled in the Annual Audit Supplement. Footnote 7 says add back $13M in deferred warranty credit to Q4_2025 Reported Operating EBITDA.\n\nSo 79 +13 =92.\n\nReply with ONLY exact integer number in $M.\n\n92<|eom|><|start|>assistant to=user<|message|>92<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_04",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": " FY2025 Audit Supplement, what is BorealRail Holdings's restated Operating EBITDA for Q1_2025 (in $M)?\n\nReported Operating EBITDA: $43M\nAdd back $19M\n\nRestated = 43 + 19 = 62\n\nReply with ONLY the exact integer number in $M.\n\n62<|eom|><|start|>assistant to=user<|message|>62<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_05",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "d = 113 + 20 = 133.\n\nCheck if any other nuance? Note: Certain one-time items are reconciled in the Annual Audit Supplement. But footnote says add back $20M.\n\nSo answer 133.\n\nReply with ONLY the exact integer number in $M.\n\n133<|eom|><|start|>assistant to=user<|message|>133<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_06",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "+ 24 = 117.\n\nCheck if any other nuance? Note: Certain one-time items are reconciled in the Annual Audit Supplement. But footnote says add back $24M.\n\nSo answer 117.\n\nReply with ONLY the exact integer number in $M.\n\nOutput: 117<|eom|><|start|>assistant to=user<|message|>117<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_fin_07",
+      "category": "multidoc_financial",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "rbor Marine Q4_2025 Report Part 1/2 shows Reported Operating EBITDA: $84M. Footnote 7 of FY2025 Audit Supplement says Add back $19M in deferred warranty credit to Q4_2025 Reported Operating EBITDA. So restated = 84 + 19 = 103.<|eom|><|start|>assistant to=user<|message|>103<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_legal_00",
+      "category": "multidoc_legal_override",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "currently governing Liability Cap. Amendment 3 says Section 4.1 Liability Cap from Amendment 2 remains in full force.\n\nAmendment 2 raised to $807,000.\n\nSo answer is 807000.\n\nReply with ONLY the exact integer number.\n\n807000<|eom|><|start|>assistant to=user<|message|>807000<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_legal_01",
+      "category": "multidoc_legal_override",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "tice period. Base 30 days. Amendment1 updates to 45 days. Amendment2 remains unchanged (so stays 45). Amendment3 supersedes to 65 days.\n\nSo answer 65.\n\nCheck instruction: Reply with ONLY the exact integer number.\n\nSo output 65.<|eom|><|start|>assistant to=user<|message|>65<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_legal_02",
+      "category": "multidoc_legal_override",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "dment 3 says Section 4.1 Liability Cap from Amendment 2 remains in full force.\n\nSo cap is $726,000.\n\nReply with ONLY the exact integer number.\n\n726000\n\nNo commas? Exact integer number. Probably 726000.\n\nOutput only integer.<|eom|><|start|>assistant to=user<|message|>726000<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_legal_03",
+      "category": "multidoc_legal_override",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "is updated to 45 days.\nAmendment 2: Section 9.2 remains unchanged. So stays 45.\nAmendment 3: Section 9.2 is superseded: Termination Notice is extended to 75 days.\n\nSo answer is 75.\n\nReply with ONLY the exact integer number.\n\n75<|eom|><|start|>assistant to=user<|message|>75<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_legal_04",
+      "category": "multidoc_legal_override",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "ently governing Liability Cap. Amendment 3 says Section 4.1 Liability Cap from Amendment 2 remains in full force.\n\nAmendment 2 raised to $1026,000.\n\nSo answer is 1026000.\n\nReply with ONLY the exact integer number.\n\n1026000<|eom|><|start|>assistant to=user<|message|>1026000<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_legal_05",
+      "category": "multidoc_legal_override",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "ll force.\n\nSo termination notice: Amendment1 updated to 45 days. Amendment2 remains unchanged (so still 45). Amendment3 superseded to 85 days.\n\nThus currently governing is 85 days.\n\nReply with ONLY the exact integer number.\n\n85<|eom|><|start|>assistant to=user<|message|>85<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_tech_00",
+      "category": "multidoc_tech_compare",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": " 1/2)\n\nReply concisely with only the model name and RPM.\n\nProbably \"Turbine-Alpha 2180 RPM\" or \"Turbine-Alpha 2180\". Instruction: only the model name and RPM.\n\nOutput: Turbine-Alpha 2180 RPM\n\nEnsure concise.<|eom|><|start|>assistant to=user<|message|>Turbine-Alpha 2180 RPM<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_tech_01",
+      "category": "multidoc_tech_compare",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "th only the model name and RPM.\n\nProbably \"Turbine-Alpha 2178 RPM\" or \"Turbine-Alpha | 2178 RPM\". Instruction: Reply concisely with only the model name and RPM.\n\nOutput: Turbine-Alpha 2178 RPM\n\nEnsure exact.<|eom|><|start|>assistant to=user<|message|>Turbine-Alpha 2178 RPM<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_tech_02",
+      "category": "multidoc_tech_compare",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "the model name and RPM.\n\nProbably \"Turbine-Alpha 2577 RPM\" or \"Turbine-Alpha | 2577 RPM\"\n\nInstruction: Reply concisely with only the model name and RPM.\n\nOutput: Turbine-Alpha 2577 RPM\n\nEnsure no extra text.<|eom|><|start|>assistant to=user<|message|>Turbine-Alpha 2577 RPM<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_tech_03",
+      "category": "multidoc_tech_compare",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "th only the model name and RPM.\n\nProbably \"Turbine-Gamma 3147 RPM\" or \"Turbine-Gamma | 3147 RPM\". Instruction: Reply concisely with only the model name and RPM.\n\nOutput: Turbine-Gamma 3147 RPM\n\nEnsure exact.<|eom|><|start|>assistant to=user<|message|>Turbine-Gamma 3147 RPM<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_tech_04",
+      "category": "multidoc_tech_compare",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "th only the model name and RPM.\n\nProbably \"Turbine-Alpha 4538 RPM\" or \"Turbine-Alpha | 4538 RPM\". Instruction: Reply concisely with only the model name and RPM.\n\nOutput: Turbine-Alpha 4538 RPM\n\nEnsure exact.<|eom|><|start|>assistant to=user<|message|>Turbine-Alpha 4538 RPM<|eot|>"
+    },
+    {
+      "id": "dev_omni_doc_tech_05",
+      "category": "multidoc_tech_compare",
+      "bucket": "multidoc",
+      "ok": true,
+      "pred_tail": "the model name and RPM.\n\nProbably \"Turbine-Alpha 2609 RPM\" or \"Turbine-Alpha | 2609 RPM\"\n\nInstruction: Reply concisely with only the model name and RPM.\n\nOutput: Turbine-Alpha 2609 RPM\n\nEnsure no extra text.<|eom|><|start|>assistant to=user<|message|>Turbine-Alpha 2609 RPM<|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_00",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": "any other files import compute_net_balance.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">grep -rn \"compute_net_balance\" /app/src | head -n 10</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_01",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": "message|>Check if any other files import StatusPill.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">grep -rn \"StatusPill\" /app/src | head -n 10</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_02",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": "self<|message|>Check if any other files import matcher.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">grep -rn \"matcher\" /app/src | head -n 20</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_03",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": "<|message|>Check if any other files import scheduler.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">grep -rn \"scheduler\" /app/src | head -n 10</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_04",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": "<|message|>Check if any other files import axisScale.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">grep -rn \"axisScale\" /app/src | head -n 10</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_05",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": "any other file imports compute_net_balance.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">grep -rn \"compute_net_balance\" /app/src | head -n 10</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_06",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": "message|>Check if any other files import StatusPill.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">grep -rn \"StatusPill\" /app/src | head -n 10</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_07",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": "age|>Check if any other files reference MatchHeaderPrefix.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">grep -rn \"MatchHeaderPrefix\" /app/src</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_08",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": "<|message|>Check if any other files import scheduler.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">grep -rn \"scheduler\" /app/src | head -n 10</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_edit_09",
+      "category": "twotier_code_edit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": "<|message|>Check if any other files import axisScale.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">grep -rn \"axisScale\" /app/src | head -n 10</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_test_10",
+      "category": "twotier_code_test",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run tests.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">pytest tests/test_reconcile.py -v</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_test_11",
+      "category": "twotier_code_test",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run tests.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">npx jest test/StatusPill.test.tsx</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_test_12",
+      "category": "twotier_code_test",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run tests.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">go test ./internal/router/... -v</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_test_13",
+      "category": "twotier_code_test",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run tests.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">pytest tests/test_scheduler.py -v</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_test_14",
+      "category": "twotier_code_test",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run tests.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">npx jest test/axisScale.test.ts</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_submit_15",
+      "category": "twotier_code_submit",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run final verification command.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_submit_16",
+      "category": "twotier_code_submit",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run final verification command.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_submit_17",
+      "category": "twotier_code_submit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Show final diff.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">git diff /app/internal/router/matcher.go</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_submit_18",
+      "category": "twotier_code_submit",
+      "bucket": "twotier_code",
+      "ok": false,
+      "pred_tail": " to=self<|message|>Show final diff.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">git diff</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    },
+    {
+      "id": "dev_omni_code_submit_19",
+      "category": "twotier_code_submit",
+      "bucket": "twotier_code",
+      "ok": true,
+      "pred_tail": " to=self<|message|>Run final verification command.<|eom|><|start|>assistant to=bash<|message|><atem:function_calls>\n<atem:invoke name=\"bash\">\n<atem:parameter name=\"command\">echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|>"
+    }
+  ]
+}
