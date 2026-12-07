@@ -232,6 +232,7 @@ def answer_questions_from_spliced_cache(
     device: torch.device,
     seed_base: int,
     decode_batch_size: int = 8,
+    on_batch_done=None,
 ) -> List[Dict[str, Any]]:
     """
     Answer a batch of questions reusing ONE shared 13L-NoPE spliced document KV cache!
@@ -384,21 +385,95 @@ def answer_questions_from_spliced_cache(
 
         del batched
         torch.cuda.empty_cache()
+        batch_out = []
         for qi in range(bsz):
             gids = gen_ids[qi]
             raw = tokenizer.decode(gids, skip_special_tokens=False)
             reasoning, answer = parse_glimmer_completion(raw)
-            results.append(
-                {
-                    "gen_tokens": len(gids),
-                    "capped": len(gids) >= max_new_tokens and (gids[-1] not in stop_ids),
-                    "warm_ttft_ms": round(ttft_ms_list[qi], 1),
-                    "reasoning_chars": len(reasoning),
-                    "answer": answer,
-                    "raw_tail": raw[-250:],
-                }
-            )
+            rec = {
+                "gen_tokens": len(gids),
+                "capped": len(gids) >= max_new_tokens and (gids[-1] not in stop_ids),
+                "warm_ttft_ms": round(ttft_ms_list[qi], 1),
+                "reasoning_chars": len(reasoning),
+                "answer": answer,
+                "raw_tail": raw[-250:],
+            }
+            batch_out.append(rec)
+            results.append(rec)
+        if on_batch_done is not None:
+            on_batch_done(start, batch_out)
     return results
+
+
+@torch.no_grad()
+def encode_per_document_chunked(
+    lm,
+    tokenizer,
+    prefix_ids: torch.Tensor,
+    doc_segments: List[str],
+    global_layers: List[int],
+    max_total_tokens: int,
+    device: torch.device,
+    prefill_chunk_size: int = 8192,
+) -> Tuple[DynamicCache, List[Dict[int, Tuple[torch.Tensor, torch.Tensor]]], int]:
+    """
+    Per-Document Pure 13L-NoPE Independent Encoder (ZERO intra-document 2K cuts, ZERO k=20 stripping!):
+    Encodes each complete source document (or complete BEAM session) independently with exact chunked
+    Full-52L causal + SWA (`window=4096`) attention over `[prefix, full_doc_i]`, preserving 100% of
+    intra-document tables/headings/local context, then extracts ONLY its 13 global NoPE KV tensors
+    for order-free O(1)-warm-TTFT splicing across 100% of all documents.
+    """
+    prefix_len = int(prefix_ids.shape[1])
+    p_pos = torch.arange(prefix_len, device=device, dtype=torch.long).unsqueeze(0)
+    p_cpos = torch.arange(prefix_len, device=device, dtype=torch.long)
+    prefix_cache = lm(
+        input_ids=prefix_ids,
+        position_ids=p_pos,
+        cache_position=p_cpos,
+        past_key_values=DynamicCache(config=lm.config),
+        use_cache=True,
+    ).past_key_values
+
+    per_doc: List[Dict[int, Tuple[torch.Tensor, torch.Tensor]]] = []
+    total_toks = 0
+    for seg_text in doc_segments:
+        ids = tokenizer.encode(seg_text, add_special_tokens=False)
+        if not ids:
+            continue
+        if total_toks + len(ids) > max_total_tokens:
+            rem = max_total_tokens - total_toks
+            if rem < 64:
+                break
+            ids = ids[:rem]
+        seg_t = torch.tensor([ids], dtype=torch.long, device=device)
+        seq = torch.cat([prefix_ids, seg_t], dim=1)
+        seq_len = int(seq.shape[1])
+        c_doc = DynamicCache(config=lm.config)
+        for c_s in range(0, seq_len, prefill_chunk_size):
+            c_e = min(seq_len, c_s + prefill_chunk_size)
+            c_pos = torch.arange(c_s, c_e, device=device, dtype=torch.long).unsqueeze(0)
+            c_cpos = torch.arange(c_s, c_e, device=device, dtype=torch.long)
+            out = lm(
+                input_ids=seq[:, c_s:c_e],
+                position_ids=c_pos,
+                cache_position=c_cpos,
+                past_key_values=c_doc,
+                use_cache=True,
+            )
+            c_doc = out.past_key_values
+            del out
+        doc_kv: Dict[int, Tuple[torch.Tensor, torch.Tensor]] = {}
+        for li in global_layers:
+            k_full, v_full = cache_kv(c_doc, li)
+            doc_kv[li] = (
+                k_full[:, :, prefix_len:, :].contiguous(),
+                v_full[:, :, prefix_len:, :].contiguous(),
+            )
+        per_doc.append(doc_kv)
+        total_toks += len(ids)
+        del c_doc, seq, seg_t
+        torch.cuda.empty_cache()
+    return prefix_cache, per_doc, total_toks
 
 
 @torch.no_grad()
@@ -872,6 +947,7 @@ def main() -> None:
     ap.add_argument("--max-groups", type=int, default=0, help="Truncate total groups BEFORE sharding (exact matched subset)")
     ap.add_argument("--max-groups-per-shard", type=int, default=0)
     ap.add_argument("--block-headers", action="store_true", help="Prepend self-identifying [Doc/Session | Part] header to every spliced block")
+    ap.add_argument("--per-document", action="store_true", help="Per-Document Pure 13L-NoPE Splice: encode each complete document/session via chunked Full-52L (ZERO 2K seam cuts, ZERO k=20 stripping!) and splice 100% of all documents' 13L-NoPE KV caches")
     ap.add_argument("--zoom-k", type=int, default=0, help="If >0 (e.g. 20), enable Two-Tier Splice-Zoom: 13L-NoPE attention ranks all N blocks -> canonical-order top-K Full 52L SWA decode")
     ap.add_argument("--stratified-zoom", action="store_true", help="Guarantee per-document / per-session coverage inside zoom-k before filling global peaks")
     ap.add_argument("--residual-l2", action="store_true", help="Two-Tier Residual Splice-Zoom: keep all N-K unselected blocks' precomputed 13L-NoPE KV in the 13 global layers (0 extra prefill, 100% corpus visibility!)")
@@ -958,26 +1034,48 @@ def main() -> None:
         if not todo_qs:
             continue
 
-        blk_ids, blk_seg_ids, total_doc_toks = chunk_tokens_to_blocks(
-            tok,
-            grp["doc_segments"],
-            block_tokens=args.block_tokens,
-            max_total_tokens=args.max_ctx_tokens,
-            device=device,
-            segment_meta=grp.get("segment_meta"),
-            block_headers=args.block_headers,
-        )
-        torch.cuda.synchronize()
-        te0 = time.perf_counter()
-        prefix_cache, per_blk = encode_blocks_fast(
-            lm, prefix_ids, blk_ids, global_layers, batch_size=args.encode_batch_size
-        )
-        spliced_doc = None
-        if args.zoom_k <= 0:
-            spliced_doc = splice_blocks(prefix_cache, per_blk, global_layers, list(range(len(per_blk))))
+        if args.per_document and args.zoom_k <= 0:
+            torch.cuda.synchronize()
+            te0 = time.perf_counter()
+            prefix_cache, per_blk, total_doc_toks = encode_per_document_chunked(
+                lm,
+                tok,
+                prefix_ids,
+                grp["doc_segments"],
+                global_layers,
+                max_total_tokens=args.max_ctx_tokens,
+                device=device,
+                prefill_chunk_size=8192,
+            )
+            n_units = len(per_blk)
+            spliced_doc = splice_blocks(prefix_cache, per_blk, global_layers, list(range(n_units)))
             del prefix_cache, per_blk
-        torch.cuda.synchronize()
-        enc_s = time.perf_counter() - te0
+            torch.cuda.synchronize()
+            enc_s = time.perf_counter() - te0
+            blk_ids = []
+            blk_seg_ids = []
+        else:
+            blk_ids, blk_seg_ids, total_doc_toks = chunk_tokens_to_blocks(
+                tok,
+                grp["doc_segments"],
+                block_tokens=args.block_tokens,
+                max_total_tokens=args.max_ctx_tokens,
+                device=device,
+                segment_meta=grp.get("segment_meta"),
+                block_headers=args.block_headers,
+            )
+            n_units = len(blk_ids)
+            torch.cuda.synchronize()
+            te0 = time.perf_counter()
+            prefix_cache, per_blk = encode_blocks_fast(
+                lm, prefix_ids, blk_ids, global_layers, batch_size=args.encode_batch_size
+            )
+            spliced_doc = None
+            if args.zoom_k <= 0:
+                spliced_doc = splice_blocks(prefix_cache, per_blk, global_layers, list(range(len(per_blk))))
+                del prefix_cache, per_blk
+            torch.cuda.synchronize()
+            enc_s = time.perf_counter() - te0
 
         if args.suite == "aa_lcr":
             q_texts = [
@@ -1048,6 +1146,26 @@ def main() -> None:
             )
             del prefix_cache, per_blk
         else:
+            def _flush_splice_batch(start_idx: int, batch_recs: List[Dict[str, Any]]) -> None:
+                with out_jsonl.open("a", encoding="utf-8") as f:
+                    for offset, a in enumerate(batch_recs):
+                        q = todo_qs[start_idx + offset]
+                        rec = dict(q)
+                        rec.update(a)
+                        rec["group_id"] = grp["group_id"]
+                        rec["doc_tokens"] = total_doc_toks
+                        rec["num_blocks"] = n_units
+                        rec["doc_encode_s"] = round(enc_s, 2)
+                        if args.per_document:
+                            rec["mode"] = "13L_NoPE_PerDocument_Splice"
+                        elif args.block_headers:
+                            rec["mode"] = "13L_NoPE_MultiBlock_Splice_Headers"
+                        else:
+                            rec["mode"] = "13L_NoPE_MultiBlock_Splice"
+                        rec["model_tag"] = args.model_tag
+                        f.write(json.dumps(rec) + "\n")
+                        done_idx.add(q["idx"])
+
             ans_list = answer_questions_from_spliced_cache(
                 model=model,
                 lm=lm,
@@ -1065,20 +1183,9 @@ def main() -> None:
                 device=device,
                 seed_base=args.seed + gi * 10000 + args.shard_idx * 97,
                 decode_batch_size=args.decode_batch_size,
+                on_batch_done=_flush_splice_batch,
             )
             del spliced_doc
-            with out_jsonl.open("a", encoding="utf-8") as f:
-                for q, a in zip(todo_qs, ans_list):
-                    rec = dict(q)
-                    rec.update(a)
-                    rec["group_id"] = grp["group_id"]
-                    rec["doc_tokens"] = total_doc_toks
-                    rec["num_blocks"] = len(blk_ids)
-                    rec["doc_encode_s"] = round(enc_s, 2)
-                    rec["mode"] = "13L_NoPE_MultiBlock_Splice_Headers" if args.block_headers else "13L_NoPE_MultiBlock_Splice"
-                    rec["model_tag"] = args.model_tag
-                    f.write(json.dumps(rec) + "\n")
-                    done_idx.add(q["idx"])
         dec_s = time.perf_counter() - td0
         torch.cuda.empty_cache()
 
@@ -1086,7 +1193,7 @@ def main() -> None:
         avg_gen = sum(a["gen_tokens"] for a in ans_list) / max(1, len(ans_list))
         print(
             f"[{args.suite} s{args.shard_idx}] group {gi+1}/{len(shard_groups)} ({grp['group_id']}): "
-            f"ctx={total_doc_toks} tok ({len(blk_ids)} blks) enc={enc_s:.1f}s | Q={len(todo_qs)} "
+            f"ctx={total_doc_toks} tok ({n_units} units) enc={enc_s:.1f}s | Q={len(todo_qs)} "
             f"warm_ttft={mean_ttft:.0f}ms avg_gen={avg_gen:.0f} tok dec={dec_s:.1f}s | total={(time.perf_counter()-t_all0)/60:.1f}m",
             flush=True,
         )
