@@ -1,0 +1,84 @@
+{
+  "suite": "gpqa_diamond",
+  "n": 198,
+  "passed": 161,
+  "accuracy_pct": 81.31,
+  "meta_official_baseline_pct": 83.5,
+  "delta_vs_meta_pp": -2.19,
+  "mean_gen_tokens": 5689.9,
+  "cap_rate_pct": 1.01,
+  "by_subgroup": {
+    "Astrophysics": {
+      "passed": 11,
+      "total": 13,
+      "acc_pct": 84.62
+    },
+    "Chemistry (general)": {
+      "passed": 17,
+      "total": 20,
+      "acc_pct": 85.0
+    },
+    "Condensed Matter Physics": {
+      "passed": 1,
+      "total": 1,
+      "acc_pct": 100.0
+    },
+    "Electromagnetism and Photonics": {
+      "passed": 6,
+      "total": 6,
+      "acc_pct": 100.0
+    },
+    "Genetics": {
+      "passed": 1,
+      "total": 4,
+      "acc_pct": 25.0
+    },
+    "High-energy particle physics": {
+      "passed": 13,
+      "total": 14,
+      "acc_pct": 92.86
+    },
+    "Inorganic Chemistry": {
+      "passed": 1,
+      "total": 1,
+      "acc_pct": 100.0
+    },
+    "Molecular Biology": {
+      "passed": 11,
+      "total": 15,
+      "acc_pct": 73.33
+    },
+    "Optics and Acoustics": {
+      "passed": 1,
+      "total": 1,
+      "acc_pct": 100.0
+    },
+    "Organic Chemistry": {
+      "passed": 51,
+      "total": 72,
+      "acc_pct": 70.83
+    },
+    "Physics (general)": {
+      "passed": 17,
+      "total": 19,
+      "acc_pct": 89.47
+    },
+    "Quantum Mechanics": {
+      "passed": 25,
+      "total": 25,
+      "acc_pct": 100.0
+    },
+    "Relativistic Mechanics": {
+      "passed": 6,
+      "total": 7,
+      "acc_pct": 85.71
+    }
+  },
+  "mode": "Unified_TwoTier_L1_SWA_Full52L",
+  "model_tag": "v14_clean_c250",
+  "max_tokens": 32768,
+  "mean_prompt_tokens": 279.6,
+  "max_prompt_tokens": 2291,
+  "pct_prompts_le_2048": 99.49,
+  "elapsed_min": 60.94
+}
