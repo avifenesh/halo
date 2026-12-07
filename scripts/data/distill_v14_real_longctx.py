@@ -267,7 +267,9 @@ class MultiAPI:
                     self.stats["empty_content"] += 1
                 else:
                     self.stats["http_err"] += 1
-                    if r.status_code in (429, 500, 502, 503, 504):
+                    if r.status_code == 429:
+                        await asyncio.sleep(3.5 * (attempt + 1))
+                    elif r.status_code in (500, 502, 503, 504):
                         await asyncio.sleep(1.5 * (attempt + 1))
             except Exception:
                 self.stats["exc"] += 1
@@ -751,7 +753,7 @@ async def main_async(args: argparse.Namespace) -> None:
         if fin_packs and doc_packs:
             cache_p.write_text(json.dumps({"fin_packs": fin_packs, "doc_packs": doc_packs}), encoding="utf-8")
             print(f"[data] Cached {len(fin_packs)} fin + {len(doc_packs)} docs -> {cache_p}", flush=True)
-    n_chrono_convos = int((args.target_chrono // 2) + 60) if args.target_chrono > 0 else 0
+    n_chrono_convos = int(args.target_chrono * 0.8) + 80 if args.target_chrono > 0 else 0
 
     lock = asyncio.Lock()
     sem = asyncio.Semaphore(args.concurrency)
