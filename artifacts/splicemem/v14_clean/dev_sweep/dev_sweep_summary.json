@@ -1,0 +1,75 @@
+{
+  "selected_champion": "checkpoint-250",
+  "checkpoints": {
+    "checkpoint-150": {
+      "dev80_full": 88.75,
+      "dev80_spl_a": 77.5,
+      "dev80_spl_b": 78.75,
+      "dev80_perm": 93.75,
+      "devmf80_f1_a": 87.14,
+      "devmf80_f1_b": 86.52,
+      "devmf80_cap": 1.2,
+      "devhard60_spl": 91.67,
+      "devhard60_perm": 100.0,
+      "devomni60_overall": 68.33,
+      "devomni60_multidoc": 100.0,
+      "devomni60_chrono": 70.0
+    },
+    "checkpoint-200": {
+      "dev80_full": 87.5,
+      "dev80_spl_a": 68.75,
+      "dev80_spl_b": 71.25,
+      "dev80_perm": 93.75,
+      "devmf80_f1_a": 79.49,
+      "devmf80_f1_b": 81.95,
+      "devmf80_cap": 1.2,
+      "devhard60_spl": 90.0,
+      "devhard60_perm": 98.33,
+      "devomni60_overall": 66.67,
+      "devomni60_multidoc": 100.0,
+      "devomni60_chrono": 65.0
+    },
+    "checkpoint-250": {
+      "dev80_full": 88.75,
+      "dev80_spl_a": 78.75,
+      "dev80_spl_b": 81.25,
+      "dev80_perm": 97.5,
+      "devmf80_f1_a": 82.95,
+      "devmf80_f1_b": 80.2,
+      "devmf80_cap": 0.0,
+      "devhard60_spl": 90.0,
+      "devhard60_perm": 100.0,
+      "devomni60_overall": 73.33,
+      "devomni60_multidoc": 100.0,
+      "devomni60_chrono": 85.0
+    },
+    "checkpoint-300": {
+      "dev80_full": 87.5,
+      "dev80_spl_a": 72.5,
+      "dev80_spl_b": 75.0,
+      "dev80_perm": 93.75,
+      "devmf80_f1_a": 81.17,
+      "devmf80_f1_b": 82.49,
+      "devmf80_cap": 0.0,
+      "devhard60_spl": 96.67,
+      "devhard60_perm": 100.0,
+      "devomni60_overall": 71.67,
+      "devomni60_multidoc": 100.0,
+      "devomni60_chrono": 80.0
+    },
+    "checkpoint-327": {
+      "dev80_full": 86.25,
+      "dev80_spl_a": 73.75,
+      "dev80_spl_b": 72.5,
+      "dev80_perm": 95.0,
+      "devmf80_f1_a": 81.33,
+      "devmf80_f1_b": 81.17,
+      "devmf80_cap": 0.0,
+      "devhard60_spl": 96.67,
+      "devhard60_perm": 100.0,
+      "devomni60_overall": 70.0,
+      "devomni60_multidoc": 100.0,
+      "devomni60_chrono": 75.0
+    }
+  }
+}
