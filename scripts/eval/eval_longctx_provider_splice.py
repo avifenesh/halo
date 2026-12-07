@@ -497,6 +497,9 @@ def answer_questions_via_splice_zoom(
     blk_seg_ids: Optional[List[int]] = None,
     stratified_zoom: bool = False,
     residual_l2: bool = False,
+    pin_doc_heads: bool = False,
+    zoom_mass_target: float = 0.0,
+    max_zoom_k: int = 0,
 ) -> List[Dict[str, Any]]:
     """
     Batched Unified Two-Tier Splice-Zoom (with optional Source-Stratified Zoom + L2 Residual 13L-NoPE Archive):
@@ -530,6 +533,8 @@ def answer_questions_via_splice_zoom(
         for qi, qt in enumerate(batch_qs):
             q_ids = tokenizer(qt, add_special_tokens=False, return_tensors="pt").input_ids.to(device)
             q_len = int(q_ids.shape[1])
+            cap_mass = 1.0
+            ent_norm = 0.0
             if n_blks <= zoom_k:
                 selected = list(range(n_blks))
                 zoom_ms = 0.0
@@ -545,17 +550,33 @@ def answer_questions_via_splice_zoom(
                     candidate_indices=all_idx,
                     focus_tail_tokens=64,
                 )
+                s_sum = float(sum(max(0.0, float(x)) for x in scores)) or 1.0
+                probs = [max(0.0, float(x)) / s_sum for x in scores]
+                import math
+                ent_norm = (
+                    -sum(p * math.log(p) for p in probs if p > 1e-12) / math.log(max(2, n_blks))
+                    if n_blks > 1
+                    else 0.0
+                )
                 ranked = sorted(range(n_blks), key=lambda i: (-scores[i], i))
                 sel_set = set()
                 if stratified_zoom and blk_seg_ids is not None and len(blk_seg_ids) == n_blks:
                     # Source-Stratified Coverage: prevent any single long doc/session from starving others!
                     seg_to_blks: Dict[int, List[int]] = {}
+                    seg_first_blk: Dict[int, int] = {}
+                    for bi in range(n_blks):
+                        seg_first_blk.setdefault(blk_seg_ids[bi], bi)
                     for bi in ranked:
                         seg_to_blks.setdefault(blk_seg_ids[bi], []).append(bi)
                     # Order segments by their best-scoring block
                     segs_ranked = sorted(seg_to_blks.keys(), key=lambda s: (-scores[seg_to_blks[s][0]], s))
                     n_segs = len(segs_ranked)
-                    # Pass 1: guarantee top-1 block from every distinct source segment (up to zoom_k)
+                    # Pass 0 (Boundary-Aware Document Anchoring): pin block 0 (header/title/participants) of each doc
+                    if pin_doc_heads and n_segs <= max(1, zoom_k // 2):
+                        for s in segs_ranked:
+                            if len(sel_set) < zoom_k:
+                                sel_set.add(seg_first_blk[s])
+                    # Pass 1: guarantee top-1 (or top-2) scoring block from every distinct source segment
                     per_seg_quota = 2 if (n_segs <= 8 and zoom_k >= 2 * n_segs) else 1
                     for pass_i in range(per_seg_quota):
                         for s in segs_ranked:
@@ -568,7 +589,7 @@ def answer_questions_via_splice_zoom(
                         for nb in (bi - 1, bi, bi + 1):
                             if 0 <= nb < n_blks and len(sel_set) < zoom_k:
                                 sel_set.add(nb)
-                    # Pass 3: fill remaining slots with highest-scoring blocks globally
+                    # Pass 3: fill remaining base zoom_k slots with highest-scoring blocks globally
                     for bi in ranked:
                         if len(sel_set) >= zoom_k:
                             break
@@ -583,6 +604,18 @@ def answer_questions_via_splice_zoom(
                         if len(sel_set) >= zoom_k:
                             break
                         sel_set.add(bi)
+                # Pass 4 (Nucleus Two-Tier Splice-Zoom): if NoPE attention mass is diffuse across blocks,
+                # widen L1 promotion until cumulative attention mass reaches zoom_mass_target (up to max_zoom_k).
+                if zoom_mass_target > 0.0:
+                    k_cap = max_zoom_k if max_zoom_k > 0 else n_blks
+                    cur_mass = sum(probs[bi] for bi in sel_set)
+                    for bi in ranked:
+                        if cur_mass >= zoom_mass_target or len(sel_set) >= k_cap:
+                            break
+                        if bi not in sel_set:
+                            sel_set.add(bi)
+                            cur_mass += probs[bi]
+                cap_mass = sum(probs[bi] for bi in sel_set)
                 selected = sorted(sel_set)
 
             sel_set_final = set(selected)
@@ -682,7 +715,7 @@ def answer_questions_via_splice_zoom(
             per_q_caches.append(f_cache)
             tok0s.append(t_tok)
             tot_lens.append(tot_f)
-            meta_batch.append((zoom_ms, prefill_ms, len(selected), int(ctx_ids.shape[1]), res_toks))
+            meta_batch.append((zoom_ms, prefill_ms, len(selected), int(ctx_ids.shape[1]), res_toks, round(cap_mass, 4), round(ent_norm, 4)))
 
         # Pack into batched DynamicCache with exact independent left-padding for Global-NoPE vs Local-SWA
         g_lens = [cache_kv(c, global_layers[0])[0].shape[2] for c in per_q_caches]
@@ -795,7 +828,7 @@ def answer_questions_via_splice_zoom(
             gids = gen_ids[qi]
             raw = tokenizer.decode(gids, skip_special_tokens=False)
             reasoning, answer = parse_glimmer_completion(raw)
-            zm, pm, zblk, ztok, rtok = meta_batch[qi]
+            zm, pm, zblk, ztok, rtok, cmass, enorm = meta_batch[qi]
             rec = {
                 "gen_tokens": len(gids),
                 "capped": len(gids) >= max_new_tokens and (gids[-1] not in stop_ids),
@@ -805,6 +838,8 @@ def answer_questions_via_splice_zoom(
                 "zoomed_blocks": zblk,
                 "zoomed_tokens": ztok,
                 "residual_l2_tokens": rtok,
+                "captured_attn_mass": cmass,
+                "attn_entropy_norm": enorm,
                 "reasoning_chars": len(reasoning),
                 "answer": answer,
                 "raw_tail": raw[-250:],
@@ -840,6 +875,9 @@ def main() -> None:
     ap.add_argument("--zoom-k", type=int, default=0, help="If >0 (e.g. 20), enable Two-Tier Splice-Zoom: 13L-NoPE attention ranks all N blocks -> canonical-order top-K Full 52L SWA decode")
     ap.add_argument("--stratified-zoom", action="store_true", help="Guarantee per-document / per-session coverage inside zoom-k before filling global peaks")
     ap.add_argument("--residual-l2", action="store_true", help="Two-Tier Residual Splice-Zoom: keep all N-K unselected blocks' precomputed 13L-NoPE KV in the 13 global layers (0 extra prefill, 100% corpus visibility!)")
+    ap.add_argument("--pin-doc-heads", action="store_true", help="Boundary-Aware Document Anchoring: pin block 0 (header/title/participants) of every distinct segment inside L1 when n_segs <= zoom_k // 2")
+    ap.add_argument("--zoom-mass-target", type=float, default=0.0, help="Nucleus Two-Tier Splice-Zoom: if >0 (e.g. 0.85), adaptively widen L1 promotion beyond zoom_k until cumulative 13L-NoPE attention mass reaches target")
+    ap.add_argument("--max-zoom-k", type=int, default=0, help="Upper bound on adaptive Nucleus Splice-Zoom blocks (0 = allow full promotion when entropy is flat)")
     ap.add_argument("--verify-residual-parity", action="store_true", help="Run 3-sec CUDA bit-exact split-prefill parity check and exit (or continue if --out-jsonl set)")
     ap.add_argument("--extract-dir", type=str, default="/tmp/aa_lcr_text")
     ap.add_argument("--out-jsonl", type=str, required=True)
@@ -972,6 +1010,10 @@ def main() -> None:
                             mode_tag += "_Strat"
                         if args.residual_l2:
                             mode_tag += "_ResL2"
+                        if args.pin_doc_heads:
+                            mode_tag += "_PinHead"
+                        if args.zoom_mass_target > 0.0:
+                            mode_tag += f"_Nuc{int(round(args.zoom_mass_target * 100))}"
                         rec["mode"] = mode_tag
                         rec["model_tag"] = args.model_tag
                         f.write(json.dumps(rec) + "\n")
@@ -1000,6 +1042,9 @@ def main() -> None:
                 blk_seg_ids=blk_seg_ids,
                 stratified_zoom=args.stratified_zoom,
                 residual_l2=args.residual_l2,
+                pin_doc_heads=args.pin_doc_heads,
+                zoom_mass_target=args.zoom_mass_target,
+                max_zoom_k=args.max_zoom_k,
             )
             del prefix_cache, per_blk
         else:
