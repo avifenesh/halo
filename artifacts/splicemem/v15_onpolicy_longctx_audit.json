@@ -1,0 +1,80 @@
+{
+  "input": "/Users/avifenesh/projects/halo-hq/self_distill/data/splicemem/v15_longctx_onpolicy_raw.jsonl",
+  "output": "/Users/avifenesh/projects/halo-hq/self_distill/data/splicemem/v15_onpolicy_longctx_verified.jsonl",
+  "raw_rows": 1064,
+  "pre_ok_rows": 1061,
+  "verified_kept_rows": 912,
+  "abstention_kept_rows": 84,
+  "abstention_pct": 9.21,
+  "drop_counts": {
+    "over_max_total_tokens": 1,
+    "capped_or_empty": 2,
+    "judge_fail": 149
+  },
+  "gen_tokens_median": 1034,
+  "gen_tokens_mean": 1163.1,
+  "gen_tokens_p90": 1889,
+  "total_tokens_max": 15500,
+  "by_pillar": {
+    "real_arxiv_multidoc": {
+      "pre_ok": 80,
+      "pass": 60,
+      "rate_pct": 75.0
+    },
+    "real_arxiv_multidoc_abstention": {
+      "pre_ok": 3,
+      "pass": 3,
+      "rate_pct": 100.0
+    },
+    "real_chrono_abstention": {
+      "pre_ok": 35,
+      "pass": 35,
+      "rate_pct": 100.0
+    },
+    "real_chrono_event_ordering": {
+      "pre_ok": 119,
+      "pass": 109,
+      "rate_pct": 91.6
+    },
+    "real_chrono_knowledge_update": {
+      "pre_ok": 49,
+      "pass": 26,
+      "rate_pct": 53.1
+    },
+    "real_chrono_multi_session_reasoning": {
+      "pre_ok": 116,
+      "pass": 43,
+      "rate_pct": 37.1
+    },
+    "real_finance_multidoc": {
+      "pre_ok": 404,
+      "pass": 388,
+      "rate_pct": 96.0
+    },
+    "real_finance_multidoc_abstention": {
+      "pre_ok": 30,
+      "pass": 29,
+      "rate_pct": 96.7
+    },
+    "real_gov_multidoc": {
+      "pre_ok": 98,
+      "pass": 95,
+      "rate_pct": 96.9
+    },
+    "real_gov_multidoc_abstention": {
+      "pre_ok": 7,
+      "pass": 7,
+      "rate_pct": 100.0
+    },
+    "real_legal_multidoc": {
+      "pre_ok": 110,
+      "pass": 107,
+      "rate_pct": 97.3
+    },
+    "real_legal_multidoc_abstention": {
+      "pre_ok": 10,
+      "pass": 10,
+      "rate_pct": 100.0
+    }
+  }
+}

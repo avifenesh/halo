@@ -58,7 +58,7 @@ warmup_steps: 20
 lr_scheduler_type: cosine
 weight_decay: 0.01
 max_grad_norm: 1.0
-max_steps: 315
+max_steps: 311
 eval_strategy: "no"
 save_strategy: steps
 save_steps: 50

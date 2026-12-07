@@ -122,6 +122,9 @@ async def verify_all(args: argparse.Namespace) -> None:
         for l in cache_path.read_text(encoding="utf-8").splitlines():
             if l.strip():
                 rec = json.loads(l)
+                # Re-judge any legacy empty-reason failures caused by thinking-token truncation
+                if (not rec.get("pass")) and (not str(rec.get("reason") or "").strip()):
+                    continue
                 cached[str(rec["id"])] = rec
 
     pre_ok: List[Dict[str, Any]] = []
@@ -144,7 +147,8 @@ async def verify_all(args: argparse.Namespace) -> None:
         if not reas:
             drop_counts["missing_reasoning"] += 1
             continue
-        if g_toks < args.min_gen_tokens and len(reas) < args.min_reasoning_chars:
+        min_g = args.min_gen_tokens_abs if is_abs else args.min_gen_tokens
+        if g_toks < min_g and len(reas) < args.min_reasoning_chars:
             drop_counts["too_short_cot"] += 1
             continue
         if (not is_abs) and looks_like_abstention(ans) and len(ans) < 260:
@@ -180,7 +184,7 @@ async def verify_all(args: argparse.Namespace) -> None:
             "model": args.judge_model,
             "messages": [{"role": "user", "content": prompt}],
             "temperature": 0.0,
-            "max_tokens": 160,
+            "max_tokens": 1024,
         }
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
         verdict = False
@@ -300,7 +304,8 @@ def main() -> None:
     ap.add_argument("--api-key-env", default="NEBIUS_API_KEY")
     ap.add_argument("--concurrency", type=int, default=32)
     ap.add_argument("--max-total-tokens", type=int, default=16000)
-    ap.add_argument("--min-gen-tokens", type=int, default=200)
+    ap.add_argument("--min-gen-tokens", type=int, default=250)
+    ap.add_argument("--min-gen-tokens-abs", type=int, default=120)
     ap.add_argument("--min-reasoning-chars", type=int, default=500)
     args = ap.parse_args()
     asyncio.run(verify_all(args))
