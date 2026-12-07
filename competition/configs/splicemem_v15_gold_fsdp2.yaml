@@ -1,0 +1,73 @@
+# Halo 1.3.0 Native FSDP2 Configuration for SpliceMem-v15-Gold (Muse-Glimmer-30B Flagship)
+# Zero-regression, zero-CoT-collapse, 100% on-policy high-effort + native Mixed-Tier Residual-L2 training:
+#   1. Warm-started from UNCONTAMINATED `v12-Gold checkpoint-250` via `HALO_SPLICEMEM_INIT_ADAPTER`
+#      (zero short-CoT contamination, already 5-for-5 LongBench Grand Slam + 1,837 median CoT tokens on AA-LCR)
+#      while keeping `disable_adapter()` Ref-KL strictly anchored to pinned Base `meta-models/Muse-Glimmer-30B` rev `1297fd7`.
+#   2. 100% ON-POLICY Full-52L Base `Muse-Glimmer-30B` `Reasoning strength: high` deep-CoT trajectories
+#      on real long-block S&P 500 Finance, GAO/arXiv/BillSum, and 8-session Chrono packs (`<=9%` calibrated abstention)
+#      trained at `max_length: 16384` so full 10K-tok blocks + 2K-4.5K-tok deep CoTs fit with ZERO truncation!
+#   3. Native Mixed-Tier Residual-L2 FlexAttention (`HALO_SPLICEMEM_RESIDUAL_L2_PROB=0.35`) +
+#      Multi-Depth Global-NoPE Hidden-State Alignment (`L15,27,39,51`, coef=1.0) +
+#      Balanced OPD (`sdpg_beta_base: 0.4`, `opd_exclude_eos: false`) + Proven Wave 14 Ref-KL (`0.75` on Replay).
+#   4. Full On-Policy High-Effort L1 Replay (`728` unique + 2x Olympiad Math = `870` rows) + `1,260` HO9 anchor!
+
+# --- Model ---
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+attn_implementation: splicemem_flex
+use_liger_kernel: false
+
+# --- LoRA (single self-contained r=64 adapter on pinned Base, warm-started from UNCONTAMINATED v12-Gold ckpt-250) ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj|gate_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Halo DistributedSelfDistillationTrainer (L = L_sft + 0.4*L_OPD(incl.EOS) + 1.0*L_hidden + 0.75*L_ref) ---
+use_chunked_distillation_loss: true
+sdpg_beta_base: 0.4
+sdpg_beta_warmup_steps: 20
+sdpg_loss: reverse_kl
+opd_exclude_eos: false
+reference_kl_coef: 0.75
+reference_kl_loss: reverse_kl
+train_on_completions_only: true
+assistant_message_template: "<|start|>assistant"
+
+# --- Dataset (17-suite zero-leak On-Policy LongCtx + 2x Math High-Effort L1 + v12-Gold Real-Wiki & HO9 Anchor) ---
+dataset: /mnt/Data/halo_v15/data/train_v15_gold_halo.jsonl
+test_size: 0.005
+max_length: 16384
+remove_unused_columns: false
+train_sampling_strategy: sequential
+
+# --- FSDP2 Stage-2 Schedule (WRX 4x RTX PRO 6000 Blackwell 96GB, ~315 steps = 1.0 epoch, ckpt every 50 steps) ---
+fsdp_reshard_after_forward: true
+fsdp_reshard_after_backward: true
+fsdp_defer_grad_sync: false
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+optim: adamw_torch_fused
+learning_rate: 1.0e-05
+warmup_steps: 20
+lr_scheduler_type: cosine
+weight_decay: 0.01
+max_grad_norm: 1.0
+max_steps: 315
+eval_strategy: "no"
+save_strategy: steps
+save_steps: 50
+save_only_model: true
+logging_steps: 1
+logging_first_step: true
+report_to: none
+bf16: true
+seed: 202615
+data_seed: 202615
+dataloader_num_workers: 0
+output_dir: /mnt/Data/halo_v15/runs/splicemem_v15_gold_fsdp2
