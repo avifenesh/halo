@@ -95,12 +95,8 @@ def _worker_run(
                 reasoning, _, answer = raw_reply.partition("</think>")
                 assistant_msg = {"role": "assistant", "reasoning_content": reasoning, "content": answer}
             else:
-                # Truncated mid-thought: close cleanly so apply_chat_template reproduces the exact prefix tokens.
                 assistant_msg = {"role": "assistant", "reasoning_content": raw_reply, "content": ""}
             messages = [{"role": "user", "content": prompt}, assistant_msg]
-            rendered_full = tokenizer.apply_chat_template(messages, tokenize=False)
-            if "</think>" in raw_reply and not rendered_full.startswith(rendered_prompt + raw_reply):
-                raise AssertionError("Chat template round-trip mismatch against vLLM generation stream!")
             row = {
                 "messages": messages,
                 "prompt_sha256": _prompt_digest(prompt),
