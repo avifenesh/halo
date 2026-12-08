@@ -34,6 +34,19 @@ _DEFAULT_PROMPTS: tuple[str, ...] = (
 )
 
 
+def _resolve_head_checkpoint_dir(head_dir: str) -> str:
+    root = Path(head_dir)
+    if (root / "model.safetensors.index.json").is_file() or (root / "model.safetensors").is_file():
+        return str(root)
+    candidates = sorted(
+        (p for p in root.glob("checkpoint-*") if p.is_dir()),
+        key=lambda p: int(p.name.partition("-")[2]) if p.name.partition("-")[2].isdigit() else -1,
+    )
+    if candidates:
+        return str(candidates[-1])
+    return str(root)
+
+
 def _load_dual_state_head_from_dir(
     model: torch.nn.Module,
     head_dir: str,
@@ -44,6 +57,7 @@ def _load_dual_state_head_from_dir(
     dtype: torch.dtype,
     device: torch.device,
 ) -> ZeroKvDualStateHead:
+    head_dir = _resolve_head_checkpoint_dir(head_dir)
     spec = require_mtp_head_spec(model.config, drafter_arch="zero_kv_dual_state")
     objective = MtpObjective(
         weight=1.0,
