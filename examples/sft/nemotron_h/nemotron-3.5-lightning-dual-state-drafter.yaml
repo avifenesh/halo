@@ -1,7 +1,7 @@
 # NVIDIA Nemotron 3.5 Lightning (nemotron_h) — FSDP2 head_only fit of the Zero-KV Dual-State parallel block drafter
 # (mtp.dual_state.*) over a frozen trunk on 4x 96 GB GPUs (PCIe or NVLink).
 # See agent-docs/optimization/mtp-heads.md#dual-state-block-drafter.
-# Launch: torchrun --nproc_per_node=4 scripts/training/sft.py <this config> -- --report_to=none
+# Launch: torchrun --nproc_per_node=4 scripts/training/sft.py <this config> --report_to=none
 
 # --- Model ---
 model_name_or_path: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16

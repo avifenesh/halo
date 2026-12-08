@@ -57,7 +57,7 @@ optimization:
 finetune:
   checkpoint: ""
   recipe: "examples/sft/nemotron_h/nemotron-3.5-lightning-dual-state-drafter.yaml"
-  command: "torchrun --nproc_per_node=4 scripts/training/sft.py examples/sft/nemotron_h/nemotron-3.5-lightning-dual-state-drafter.yaml -- --report_to=none --seed=42"
+  command: "torchrun --nproc_per_node=4 scripts/training/sft.py examples/sft/nemotron_h/nemotron-3.5-lightning-dual-state-drafter.yaml --report_to=none --seed=42"
   dataset: ""
   dataset_code: "scripts/data/build_nemotron_dual_state_onpolicy.py"
   generated_with:

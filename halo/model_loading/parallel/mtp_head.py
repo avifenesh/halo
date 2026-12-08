@@ -258,10 +258,9 @@ def _source_stores_dual_state_tail(source: ModelSource, config, path: str) -> bo
     guard = DeferredRankFailure(f"Zero-KV Dual-State tail probe in {source.name}")
 
     def probe() -> bool:
-        weights = resolve_checkpoint_weights(source.local_dir)
-        if weights.safetensors is None:
+        weight_map = resolve_checkpoint_weights(source.local_dir).weight_map
+        if not weight_map:
             return False
-        weight_map = weights.safetensors.weight_map
         prefix = stored_head_prefix(weight_map, config, path) or f"{path}."
         target = f"{prefix}{DUAL_STATE_SUBMODULE}."
         return any(key.startswith(target) for key in weight_map)

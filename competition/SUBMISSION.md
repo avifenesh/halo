@@ -33,7 +33,7 @@ Work-in-progress pre-benchmark snapshot (`final_review: false`, `result.baseline
 # 1. Train the Zero-KV Dual-State block drafter over frozen Nemotron-3.5-Lightning with Halo FSDP2:
 torchrun --nproc_per_node=4 scripts/training/sft.py \
   examples/sft/nemotron_h/nemotron-3.5-lightning-dual-state-drafter.yaml \
-  -- --report_to=none --seed=42
+  --report_to=none --seed=42
 
 # 2. Verify 100% lossless greedy parity and measure speculative tok/s & tau against plain AR:
 python3 scripts/inference/nemotron_dual_state_verify.py \
