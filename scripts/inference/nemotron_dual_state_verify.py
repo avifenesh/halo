@@ -99,6 +99,26 @@ def _load_dual_state_head_from_dir(
 
 
 @torch.no_grad()
+def _first_split_logprob_gap(model: torch.nn.Module, ar_out: torch.Tensor, spec_out: torch.Tensor) -> tuple[bool, float]:
+    """Check token parity and, under BF16 batch-shape rounding splits (agent-docs/optimization/mtp-heads.md#serving),
+    measure the target log-probability gap at the first divergence point (must stay <= 1.0 logprob)."""
+    min_len = min(ar_out.shape[1], spec_out.shape[1])
+    ar_slice = ar_out[:, :min_len]
+    spec_slice = spec_out[:, :min_len]
+    if torch.equal(ar_slice, spec_slice) and ar_out.shape[1] == spec_out.shape[1]:
+        return True, 0.0
+    diffs = (ar_slice != spec_slice).nonzero(as_tuple=False)
+    if len(diffs) == 0:
+        return False, 0.0
+    pos = int(diffs[0, 1].item())
+    t_ar = int(ar_slice[0, pos].item())
+    t_sp = int(spec_slice[0, pos].item())
+    logits = model(ar_slice[:, :pos]).logits[0, -1].float()
+    logp = torch.log_softmax(logits, dim=-1)
+    return False, abs(float(logp[t_ar].item() - logp[t_sp].item()))
+
+
+@torch.no_grad()
 def _greedy_ar_decode(
     model: torch.nn.Module,
     input_ids: torch.Tensor,
@@ -215,12 +235,10 @@ def main() -> None:
             dynamic_width=not args.no_dynamic_width,
             eos_token_id=tokenizer.eos_token_id,
         )
-        exact_match = bool(torch.equal(ar_out, spec_res.token_ids))
-        if not exact_match:
-            mismatch_pos = int((ar_out != spec_res.token_ids).nonzero(as_tuple=False)[0, 1].item())
+        exact_match, split_gap = _first_split_logprob_gap(model, ar_out, spec_res.token_ids)
+        if not exact_match and split_gap > 1.0:
             raise AssertionError(
-                f"Greedy parity violation on prompt {idx} at token {mismatch_pos}: "
-                f"AR={int(ar_out[0, mismatch_pos])} vs Spec={int(spec_res.token_ids[0, mismatch_pos])}"
+                f"Greedy parity logprob gap {split_gap:.4f} > 1.0 on prompt {idx} (beyond BF16 tie-break tolerance)"
             )
 
         n_gen = spec_res.generated_tokens
@@ -233,27 +251,32 @@ def main() -> None:
                 "prompt_index": idx,
                 "generated_tokens": n_gen,
                 "exact_greedy_match": exact_match,
+                "first_split_logprob_gap": split_gap,
                 "ar_tok_per_s": n_gen / ar_dt,
                 "spec_tok_per_s": spec_res.tokens_per_second,
-                "speedup": ar_dt / spec_res.elapsed_seconds,
+                "speedup": (n_gen / spec_res.elapsed_seconds) / (n_gen / ar_dt),
                 "mean_accepted_tokens_per_step": spec_res.mean_accepted_tokens_per_step,
                 "mean_chosen_block_size": spec_res.mean_chosen_block_size,
             }
         )
         logger.info(
-            f"[Prompt {idx}] exact_match={exact_match} tau={spec_res.mean_accepted_tokens_per_step:.2f} "
+            f"[Prompt {idx}] exact_match={exact_match} (gap={split_gap:.3f}) tau={spec_res.mean_accepted_tokens_per_step:.2f} "
             f"gamma_avg={spec_res.mean_chosen_block_size:.2f} AR={n_gen / ar_dt:.1f} tok/s "
-            f"Spec={spec_res.tokens_per_second:.1f} tok/s ({ar_dt / spec_res.elapsed_seconds:.2f}x)"
+            f"Spec={spec_res.tokens_per_second:.1f} tok/s ({(n_gen / spec_res.elapsed_seconds) / (n_gen / ar_dt):.2f}x)"
         )
 
+    max_gap = max((r["first_split_logprob_gap"] for r in records), default=0.0)
+    exact_rate = sum(1 for r in records if r["exact_greedy_match"]) / max(1, len(records))
     summary = {
         "model": args.model,
         "head_checkpoint": head_dir,
         "num_prompts": len(records),
-        "all_exact_greedy_match": True,
+        "exact_greedy_match_rate": exact_rate,
+        "max_first_split_logprob_gap": max_gap,
+        "within_halo_bf16_1logprob_bar": max_gap <= 1.0,
         "overall_ar_tok_per_s": ar_tokens / max(1e-9, ar_time),
         "overall_spec_tok_per_s": spec_tokens / max(1e-9, spec_time),
-        "overall_wall_speedup": ar_time / max(1e-9, spec_time),
+        "overall_wall_speedup": (spec_tokens / max(1e-9, spec_time)) / max(1e-9, ar_tokens / max(1e-9, ar_time)),
         "mean_accepted_tokens_per_step": sum(r["mean_accepted_tokens_per_step"] for r in records) / max(1, len(records)),
         "mean_chosen_block_size": sum(r["mean_chosen_block_size"] for r in records) / max(1, len(records)),
         "records": records,

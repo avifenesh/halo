@@ -370,8 +370,8 @@ def speculative_decode_dual_state(
                     new_conv, new_rec = _advance_mamba2_state_from_projected(
                         mixers[layer_idx], snap_conv, snap_rec, proj_prefix
                     )
-                    cache.layers[layer_idx].conv_states[0] = new_conv
-                    cache.layers[layer_idx].recurrent_states[0] = new_rec
+                    cache.layers[layer_idx].conv_states[0].copy_(new_conv)
+                    cache.layers[layer_idx].recurrent_states[0].copy_(new_rec)
 
             committed_len = new_committed_len
             anchor_hidden = verify_hidden[:, accepted, :]
