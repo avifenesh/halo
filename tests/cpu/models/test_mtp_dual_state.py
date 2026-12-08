@@ -23,7 +23,11 @@ from halo.models.mtp.dual_state import (
 )
 from halo.models.mtp.head import attach_mtp_head_module, freeze_trunk_for_head, mtp_head_path
 from halo.models.mtp.spec import DualStatePair, MtpObjective, require_mtp_head_spec, resolve_dual_state_pairs
-from halo.models.mtp.speculative import select_dynamic_block_width, speculative_decode_dual_state
+from halo.models.mtp.speculative import (
+    select_dynamic_block_width,
+    speculative_decode_dual_state,
+    speculative_decode_dual_state_batched,
+)
 from tests.common.repo import REPO_ROOT
 
 
@@ -290,3 +294,40 @@ def test_speculative_decode_dual_state_is_bit_exact_with_greedy_ar():
         )
         assert torch.equal(ar_full, spec_fixed.token_ids), (ar_full, spec_fixed.token_ids)
         assert torch.equal(ar_full, spec_dyn.token_ids), (ar_full, spec_dyn.token_ids)
+
+
+def test_batched_speculative_decode_dual_state_matches_per_row_greedy_ar():
+    torch.manual_seed(91)
+    model = NemotronHForCausalLM(_tiny_nemotron_config()).eval()
+    spec = require_mtp_head_spec(model.config, drafter_arch="zero_kv_dual_state")
+    objective = MtpObjective(weight=1.0, drafter_arch="zero_kv_dual_state", block_size=4)
+    head = build_dual_state_head(model, spec, objective, device="cpu").eval()
+    attach_mtp_head_module(model, head, spec)
+
+    raw_prompts = [
+        torch.randint(1, 128, (6,)),
+        torch.randint(1, 128, (11,)),
+        torch.randint(1, 128, (8,)),
+        torch.randint(1, 128, (11,)),
+    ]
+    max_len = max(p.numel() for p in raw_prompts)
+    padded_ids = torch.zeros((len(raw_prompts), max_len), dtype=torch.long)
+    attn_mask = torch.zeros((len(raw_prompts), max_len), dtype=torch.long)
+    for b, p in enumerate(raw_prompts):
+        pad = max_len - p.numel()
+        padded_ids[b, pad:] = p
+        attn_mask[b, pad:] = 1
+
+    batched_fixed = speculative_decode_dual_state_batched(
+        model, padded_ids, attn_mask, head=head, max_new_tokens=15, max_block_size=4, dynamic_width=False
+    )
+    batched_dyn = speculative_decode_dual_state_batched(
+        model, padded_ids, attn_mask, head=head, max_new_tokens=15, max_block_size=4, dynamic_width=True
+    )
+
+    for b, p in enumerate(raw_prompts):
+        single = speculative_decode_dual_state(
+            model, p.unsqueeze(0), head=head, max_new_tokens=15, max_block_size=4, dynamic_width=False, temperature=0.0
+        )
+        assert torch.equal(single.token_ids[0], batched_fixed.sequences[b]), (b, single.token_ids[0], batched_fixed.sequences[b])
+        assert torch.equal(single.token_ids[0], batched_dyn.sequences[b]), (b, single.token_ids[0], batched_dyn.sequences[b])

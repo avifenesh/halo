@@ -593,6 +593,7 @@ class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
         *,
         block_size: int | None = None,
         kv_length: int | None = None,
+        ctx_attn_mask: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Zero-copy inference call at ``M = 1`` anchor per batch row, reading directly from ``past_key_values``."""
         k_blocks = self.default_block_size if block_size is None else block_size
@@ -631,7 +632,7 @@ class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
             block_size=k_blocks,
             rec_states=rec_states,
             kv_pairs=kv_pairs,
-            ctx_attn_mask=None,
+            ctx_attn_mask=ctx_attn_mask,
         )
 
 

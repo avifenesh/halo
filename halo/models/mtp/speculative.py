@@ -170,6 +170,332 @@ def _sample_from_probs(probs: torch.Tensor, generator: torch.Generator | None) -
     return torch.multinomial(probs, num_samples=1, generator=generator)
 
 
+@dataclass
+class BatchedSpeculativeDecodeResult:
+    """Batched ``C >= 1`` generation telemetry from :func:`speculative_decode_dual_state_batched`."""
+
+    sequences: list[torch.Tensor]
+    concurrency: int
+    generated_tokens_total: int
+    generated_tokens_per_row: list[int]
+    draft_steps: int
+    total_drafted_tokens: int
+    total_accepted_drafts: int
+    mean_accepted_tokens_per_row_step: float
+    mean_chosen_block_size: float
+    elapsed_seconds: float
+    aggregate_tokens_per_second: float
+    per_stream_tokens_per_second: float
+
+
+def _compact_gqa_caches_left(
+    cache: DynamicCache,
+    valid_mask_before: torch.Tensor,
+    accepted_per_row: torch.Tensor,
+    gamma: int,
+) -> tuple[torch.Tensor, int]:
+    """Compact heterogeneous per-row accepted prefixes ``[B, L_before + 1 + gamma]`` into left-padded GQA KV tensors
+    ``[B, H_kv, L_new_max, D_h]`` and return ``(valid_mask_after: [B, L_new_max], L_new_max)``."""
+    batch, len_before = valid_mask_before.shape
+    device = valid_mask_before.device
+    step_slots = torch.arange(1 + gamma, device=device).unsqueeze(0)
+    step_keep = step_slots <= accepted_per_row.unsqueeze(1)
+    full_keep = torch.cat((valid_mask_before, step_keep), dim=1)
+    new_lens = full_keep.sum(dim=1)
+    new_max = int(new_lens.max().item())
+
+    gather_idx = torch.zeros((batch, new_max), dtype=torch.long, device=device)
+    valid_after = torch.zeros((batch, new_max), dtype=torch.bool, device=device)
+    for row in range(batch):
+        kept = torch.nonzero(full_keep[row], as_tuple=False).squeeze(-1)
+        k_len = int(kept.numel())
+        pad_left = new_max - k_len
+        if k_len > 0:
+            gather_idx[row, pad_left:] = kept
+            valid_after[row, pad_left:] = True
+
+    for layer in getattr(cache, "layers", ()):
+        keys = getattr(layer, "keys", None)
+        values = getattr(layer, "values", None)
+        if isinstance(keys, torch.Tensor) and isinstance(values, torch.Tensor) and keys.dim() == 4:
+            _, num_kv_heads, _, head_dim = keys.shape
+            exp_idx = gather_idx.view(batch, 1, new_max, 1).expand(batch, num_kv_heads, new_max, head_dim)
+            layer.keys = keys.gather(2, exp_idx).contiguous()
+            layer.values = values.gather(2, exp_idx).contiguous()
+
+    return valid_after, new_max
+
+
+@torch.no_grad()
+def speculative_decode_dual_state_batched(
+    model: nn.Module,
+    input_ids: torch.Tensor,
+    attention_mask: torch.Tensor | None = None,
+    *,
+    head: ZeroKvDualStateHead | None = None,
+    max_new_tokens: int = 128,
+    max_block_size: int | None = None,
+    dynamic_width: bool = True,
+    eos_token_id: int | None = None,
+) -> BatchedSpeculativeDecodeResult:
+    """Lossless greedy speculative decoding at arbitrary concurrency ``C = input_ids.shape[0] >= 1`` (left-padded or
+    equal-length prompts), handling heterogeneous per-row acceptance lengths ``k_b in [0, gamma]`` in lockstep."""
+    if input_ids.dim() != 2 or input_ids.shape[0] < 1:
+        raise ValueError(f"Expected 2D [C, prompt_len] input_ids, got {tuple(input_ids.shape)}")
+    batch_c, prompt_width = input_ids.shape
+    device = input_ids.device
+
+    if attention_mask is None:
+        valid_mask = torch.ones((batch_c, prompt_width), dtype=torch.bool, device=device)
+    else:
+        valid_mask = attention_mask.to(device=device, dtype=torch.bool)
+
+    if batch_c == 1 and bool(valid_mask.all()):
+        res1 = speculative_decode_dual_state(
+            model,
+            input_ids,
+            head=head,
+            max_new_tokens=max_new_tokens,
+            max_block_size=max_block_size,
+            dynamic_width=dynamic_width,
+            temperature=0.0,
+            eos_token_id=eos_token_id,
+        )
+        return BatchedSpeculativeDecodeResult(
+            sequences=[res1.token_ids[0]],
+            concurrency=1,
+            generated_tokens_total=res1.generated_tokens,
+            generated_tokens_per_row=[res1.generated_tokens],
+            draft_steps=res1.draft_steps,
+            total_drafted_tokens=res1.total_drafted_tokens,
+            total_accepted_drafts=res1.total_accepted_drafts,
+            mean_accepted_tokens_per_row_step=res1.mean_accepted_tokens_per_step,
+            mean_chosen_block_size=res1.mean_chosen_block_size,
+            elapsed_seconds=res1.elapsed_seconds,
+            aggregate_tokens_per_second=res1.tokens_per_second,
+            per_stream_tokens_per_second=res1.tokens_per_second,
+        )
+
+    resolved_head = head if head is not None else find_mtp_head(model)
+    if not isinstance(resolved_head, ZeroKvDualStateHead):
+        raise ValueError("Model carries no attached ZeroKvDualStateHead.")
+
+    model.eval()
+    resolved_head.eval()
+    backbone = backbone_with_layers(model)
+    input_emb_layer = model.get_input_embeddings()
+    project = partial(resolve_head_transform(model).project, model.get_output_embeddings())
+    text = text_config(model.config)
+    num_routed_experts = int(getattr(text, "n_routed_experts", getattr(text, "num_experts", 1)) or 1)
+    experts_per_token = int(getattr(text, "num_experts_per_tok", 0) or 0)
+    gamma_cap = resolved_head.default_block_size if max_block_size is None else max_block_size
+
+    mixers = _mamba2_mixers(model)
+    captured_proj: dict[int, torch.Tensor] = {}
+    capturing = False
+    handles = []
+
+    def make_hook(layer_idx: int):
+        def _hook(_mod, _args, out: torch.Tensor) -> None:
+            if capturing:
+                captured_proj[layer_idx] = out
+
+        return _hook
+
+    for layer_idx, mixer in mixers.items():
+        handles.append(mixer.in_proj.register_forward_hook(make_hook(layer_idx)))
+
+    try:
+        if input_ids.is_cuda:
+            torch.cuda.synchronize(device)
+        t_start = time.perf_counter()
+
+        prefill = backbone(
+            input_ids=input_ids,
+            attention_mask=valid_mask.long(),
+            use_cache=True,
+        )
+        cache = prefill.past_key_values
+        assert cache is not None
+        anchor_hidden = prefill.last_hidden_state[:, -1, :]
+        bonus_tokens = project(anchor_hidden).float().argmax(dim=-1, keepdim=True)
+
+        generated: list[list[int]] = [[int(bonus_tokens[b, 0].item())] for b in range(batch_c)]
+        finished = [
+            len(generated[b]) >= max_new_tokens or (eos_token_id is not None and generated[b][-1] == eos_token_id)
+            for b in range(batch_c)
+        ]
+
+        draft_steps = 0
+        active_row_steps = 0
+        total_drafted_active = 0
+        total_accepted_active = 0
+        chosen_widths_sum = 0
+
+        while not all(finished):
+            max_rem = max((max_new_tokens - len(generated[b])) for b in range(batch_c) if not finished[b])
+            step_cap = min(gamma_cap, max_rem)
+            bonus_emb = input_emb_layer(bonus_tokens).squeeze(1)
+
+            ctx_mask = None
+            if resolved_head.use_target_kv and not bool(valid_mask.all()):
+                ctx_mask = valid_mask.view(batch_c, 1, 1, valid_mask.shape[1]).expand(
+                    batch_c, 1, step_cap, valid_mask.shape[1]
+                )
+
+            draft_hidden = resolved_head.draft_block_from_cache(
+                bonus_emb,
+                anchor_hidden,
+                cache,
+                block_size=step_cap,
+                kv_length=valid_mask.shape[1],
+                ctx_attn_mask=ctx_mask,
+            )
+            draft_logits = project(draft_hidden).float()
+            active_indices = [b for b in range(batch_c) if not finished[b]]
+            active_t = torch.tensor(active_indices, dtype=torch.long, device=device)
+
+            if dynamic_width and step_cap > 1:
+                draft_probs = torch.softmax(draft_logits[active_t], dim=-1)
+                confidences = draft_probs.max(dim=-1).values
+                gamma = select_dynamic_block_width(
+                    confidences,
+                    batch_size=len(active_indices),
+                    num_routed_experts=num_routed_experts,
+                    experts_per_token=experts_per_token,
+                )
+                gamma = min(gamma, step_cap)
+            else:
+                gamma = step_cap
+
+            draft_tokens = draft_logits[:, :gamma, :].argmax(dim=-1)
+            verify_input = torch.cat((bonus_tokens, draft_tokens), dim=1)
+            verify_attn_mask = torch.cat(
+                (valid_mask, torch.ones((batch_c, 1 + gamma), dtype=torch.bool, device=device)),
+                dim=1,
+            )
+
+            mamba_snapshot = _snapshot_recurrent_caches(cache)
+            captured_proj.clear()
+            capturing = True
+            verify_out = backbone(
+                input_ids=verify_input,
+                attention_mask=verify_attn_mask.long(),
+                past_key_values=cache,
+                use_cache=True,
+            )
+            capturing = False
+
+            verify_hidden = verify_out.last_hidden_state
+            target_greedy = project(verify_hidden).float().argmax(dim=-1)
+
+            accepted_per_row = torch.zeros((batch_c,), dtype=torch.long, device=device)
+            next_bonus = bonus_tokens.clone()
+
+            for b in range(batch_c):
+                if finished[b]:
+                    accepted_per_row[b] = 0
+                    continue
+                active_row_steps += 1
+                total_drafted_active += gamma
+                acc = 0
+                row_bonus: int | None = None
+                hit_eos = False
+                for j in range(gamma):
+                    cand = int(draft_tokens[b, j].item())
+                    gold = int(target_greedy[b, j].item())
+                    if cand == gold:
+                        acc += 1
+                        generated[b].append(cand)
+                        if eos_token_id is not None and cand == eos_token_id:
+                            hit_eos = True
+                            break
+                        if len(generated[b]) >= max_new_tokens:
+                            break
+                    else:
+                        row_bonus = gold
+                        break
+                total_accepted_active += acc
+                accepted_per_row[b] = acc
+                if hit_eos or len(generated[b]) >= max_new_tokens:
+                    finished[b] = True
+                else:
+                    if row_bonus is None:
+                        row_bonus = int(target_greedy[b, acc].item())
+                    next_bonus[b, 0] = row_bonus
+                    generated[b].append(row_bonus)
+                    if len(generated[b]) >= max_new_tokens or (eos_token_id is not None and row_bonus == eos_token_id):
+                        finished[b] = True
+
+            draft_steps += 1
+            chosen_widths_sum += gamma
+            if all(finished):
+                break
+
+            if bool((accepted_per_row == gamma).all()):
+                valid_mask = verify_attn_mask
+            else:
+                valid_mask, _ = _compact_gqa_caches_left(cache, valid_mask, accepted_per_row, gamma)
+                for layer_idx, (snap_conv, snap_rec) in mamba_snapshot.items():
+                    mixer = mixers[layer_idx]
+                    proj_all = captured_proj[layer_idx]
+                    for b in range(batch_c):
+                        acc_b = int(accepted_per_row[b].item())
+                        if acc_b == gamma:
+                            continue
+                        new_c, new_r = _advance_mamba2_state_from_projected(
+                            mixer,
+                            snap_conv[b : b + 1],
+                            snap_rec[b : b + 1],
+                            proj_all[b : b + 1, : 1 + acc_b, :],
+                        )
+                        cache.layers[layer_idx].conv_states[0][b : b + 1].copy_(new_c)
+                        cache.layers[layer_idx].recurrent_states[0][b : b + 1].copy_(new_r)
+
+            row_idx = torch.arange(batch_c, device=device)
+            anchor_hidden = verify_hidden[row_idx, accepted_per_row, :]
+            bonus_tokens = next_bonus
+
+        captured_proj.clear()
+        if input_ids.is_cuda:
+            torch.cuda.synchronize(device)
+        elapsed = max(1e-9, time.perf_counter() - t_start)
+
+        sequences: list[torch.Tensor] = []
+        gen_counts: list[int] = []
+        for b in range(batch_c):
+            prompt_unpadded = input_ids[b][valid_mask[b, :prompt_width] if valid_mask.shape[1] >= prompt_width else slice(None)]
+            if attention_mask is not None:
+                prompt_unpadded = input_ids[b][attention_mask[b].to(device=device, dtype=torch.bool)]
+            else:
+                prompt_unpadded = input_ids[b]
+            gen_slice = generated[b][:max_new_tokens]
+            gen_counts.append(len(gen_slice))
+            gen_t = torch.tensor(gen_slice, dtype=input_ids.dtype, device=device)
+            sequences.append(torch.cat((prompt_unpadded, gen_t), dim=0))
+
+        tot_gen = sum(gen_counts)
+        mean_tau = (total_accepted_active + active_row_steps) / max(1, active_row_steps)
+        mean_gamma = chosen_widths_sum / max(1, draft_steps)
+        return BatchedSpeculativeDecodeResult(
+            sequences=sequences,
+            concurrency=batch_c,
+            generated_tokens_total=tot_gen,
+            generated_tokens_per_row=gen_counts,
+            draft_steps=draft_steps,
+            total_drafted_tokens=total_drafted_active,
+            total_accepted_drafts=total_accepted_active,
+            mean_accepted_tokens_per_row_step=mean_tau,
+            mean_chosen_block_size=mean_gamma,
+            elapsed_seconds=elapsed,
+            aggregate_tokens_per_second=tot_gen / elapsed,
+            per_stream_tokens_per_second=(tot_gen / max(1, batch_c)) / elapsed,
+        )
+    finally:
+        for handle in handles:
+            handle.remove()
+
+
 @torch.no_grad()
 def speculative_decode_dual_state(
     model: nn.Module,
