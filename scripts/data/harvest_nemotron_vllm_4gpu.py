@@ -85,18 +85,26 @@ def _worker_run(
 
     out_file = Path(shard_out)
     with out_file.open("w", encoding="utf-8") as handle:
-        for prompt, out in zip(shard_prompts, outputs, strict=True):
+        for prompt, rendered_prompt, out in zip(shard_prompts, rendered, outputs, strict=True):
             if not out.outputs:
                 continue
             raw_reply = out.outputs[0].text
             if not raw_reply.strip():
                 continue
+            if "</think>" in raw_reply:
+                reasoning, _, answer = raw_reply.partition("</think>")
+                assistant_msg = {"role": "assistant", "reasoning_content": reasoning, "content": answer}
+            else:
+                # Truncated mid-thought: close cleanly so apply_chat_template reproduces the exact prefix tokens.
+                assistant_msg = {"role": "assistant", "reasoning_content": raw_reply, "content": ""}
+            messages = [{"role": "user", "content": prompt}, assistant_msg]
+            rendered_full = tokenizer.apply_chat_template(messages, tokenize=False)
+            if "</think>" in raw_reply and not rendered_full.startswith(rendered_prompt + raw_reply):
+                raise AssertionError("Chat template round-trip mismatch against vLLM generation stream!")
             row = {
-                "messages": [
-                    {"role": "user", "content": prompt},
-                    {"role": "assistant", "content": raw_reply},
-                ],
+                "messages": messages,
                 "prompt_sha256": _prompt_digest(prompt),
+                "closed_think": "</think>" in raw_reply,
             }
             handle.write(json.dumps(row) + "\n")
 
