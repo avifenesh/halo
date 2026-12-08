@@ -12,6 +12,7 @@ from transformers import CONFIG_MAPPING, NemotronHConfig, NemotronHForCausalLM
 from transformers.cache_utils import DynamicCache
 
 from halo.configs.sft import MtpArguments
+from halo.model_loading.parallel.keyed_init import draw_from_scratch_
 from halo.models.head_transform import resolve_head_transform
 from halo.models.introspection.module_tree import backbone_with_layers
 from halo.models.mtp.dual_state import (
@@ -231,6 +232,24 @@ def test_dynamic_width_selector_shrinks_on_low_confidence_and_widens_at_high_bat
     assert gamma_hard_b1 <= 2
     assert gamma_easy_b1 > gamma_hard_b1
     assert gamma_med_b24 >= gamma_med_b1
+
+
+def test_draw_from_scratch_initializes_every_dual_state_parameter_deterministically():
+    model = NemotronHForCausalLM(_tiny_nemotron_config())
+    spec = require_mtp_head_spec(model.config, drafter_arch="zero_kv_dual_state")
+    objective = MtpObjective(weight=1.0, drafter_arch="zero_kv_dual_state", block_size=6)
+    head_a = build_dual_state_head(model, spec, objective, device="cpu")
+    head_b = build_dual_state_head(model, spec, objective, device="cpu")
+    trunk_init = backbone_with_layers(model)._init_weights
+    draw_from_scratch_(
+        head_a, 77, what="head_a", init_weights=partial(head_a.init_submodule_weights, trunk_init=trunk_init), prefix="mtp"
+    )
+    draw_from_scratch_(
+        head_b, 77, what="head_b", init_weights=partial(head_b.init_submodule_weights, trunk_init=trunk_init), prefix="mtp"
+    )
+    for (name, pa), (_, pb) in zip(head_a.named_parameters(), head_b.named_parameters(), strict=True):
+        assert torch.isfinite(pa).all(), name
+        assert torch.equal(pa, pb), name
 
 
 def test_speculative_decode_dual_state_is_bit_exact_with_greedy_ar():

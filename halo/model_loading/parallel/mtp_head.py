@@ -3,8 +3,9 @@ shell, so the trunk's load and its ignore patterns stay untouched and one path s
 
 from __future__ import annotations
 
-import logging
 from collections import Counter
+from functools import partial
+import logging
 
 import torch
 import torch.nn as nn
@@ -245,10 +246,9 @@ def _draw_dual_state_head(
         head,
         seed,
         what=f"{type(model).__name__}'s Zero-KV Dual-State MTP head",
-        init_weights=backbone_with_layers(model)._init_weights,
+        init_weights=partial(head.init_submodule_weights, trunk_init=backbone_with_layers(model)._init_weights),
         prefix=path,
     )
-    head.reset_special_parameters()
     cast_loaded_parameters(head, resolve_load_dtype(dtype, model.config), keep_fp32=pc.fp32_non_ep_params, ep_wrapped=False)
     return head
 

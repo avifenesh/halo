@@ -524,6 +524,19 @@ class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
     def reset_special_parameters(self) -> None:
         self.core.reset_special_parameters()
 
+    def init_submodule_weights(self, module: nn.Module, *, trunk_init: Callable[[nn.Module], None]) -> None:
+        """Per-submodule initializer compatible with :func:`draw_from_scratch_` keyed RNG streams."""
+        trunk_init(module)
+        if isinstance(module, _RMSNorm):
+            nn.init.ones_(module.weight)
+        elif isinstance(module, _DualStateCore):
+            nn.init.normal_(module.mask_embeddings, mean=0.0, std=0.02)
+            nn.init.normal_(module.slot_embeddings, mean=0.0, std=0.02)
+        elif isinstance(module, (_RecurrentStateReader, _TargetKvCrossAttention)):
+            nn.init.zeros_(module.gate)
+        elif isinstance(module, _BlockSelfAttention):
+            nn.init.zeros_(module.adj_gate)
+
     def forward(
         self,
         bonus_embedding: torch.Tensor,
