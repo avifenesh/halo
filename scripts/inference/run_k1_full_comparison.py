@@ -61,6 +61,15 @@ def _load_release_mtp_head(model: torch.nn.Module, model_dir: str, *, dtype: tor
             for key in keys:
                 state[key[len(prefix) :]] = reader.get_tensor(key)
 
+    num_experts = int(getattr(text_config(model.config), "n_routed_experts", 0) or 0)
+    if num_experts > 0 and "layers.1.mixer.experts.0.up_proj.weight" in state:
+        for proj_name in ("up_proj", "down_proj"):
+            fused = torch.stack(
+                [state.pop(f"layers.1.mixer.experts.{e}.{proj_name}.weight") for e in range(num_experts)],
+                dim=0,
+            )
+            state[f"layers.1.mixer.experts.{proj_name}"] = fused
+
     missing, unexpected = head.load_state_dict(state, strict=True)
     if missing or unexpected:
         raise ValueError(f"Release MTP mismatch: missing={missing[:5]}, unexpected={unexpected[:5]}")

@@ -29,6 +29,7 @@ from halo.models.mtp.spec import (
     MtpObjective,
     resolve_dual_state_pairs,
 )
+from halo.runtime.ranks import is_global_main_process
 
 logger = logging.getLogger(__name__)
 
@@ -259,7 +260,7 @@ class _RecurrentStateReader(nn.Module):
         self.probe_proj = nn.Linear(d_draft, num_groups * state_size, bias=False)
         self.read_norm = _RMSNorm(num_heads * head_dim, eps=eps)
         self.out_proj = nn.Linear(num_heads * head_dim, d_draft, bias=False)
-        self.gate = nn.Parameter(torch.zeros(d_draft))
+        self.gate = nn.Parameter(torch.ones(d_draft))
 
     def forward(self, h: torch.Tensor, state: torch.Tensor) -> torch.Tensor:
         """``h: [B, M, K, d_draft]``, ``state: [B, M, H_m, D_m, N_ssm]`` -> residual delta ``[B, M, K, d_draft]``."""
@@ -287,7 +288,7 @@ class _TargetKvCrossAttention(nn.Module):
         self.pre_norm = _RMSNorm(d_draft, eps=eps)
         self.q_proj = nn.Linear(d_draft, self.num_q_heads * head_dim, bias=False)
         self.o_proj = nn.Linear(self.num_q_heads * head_dim, d_draft, bias=False)
-        self.gate = nn.Parameter(torch.zeros(d_draft))
+        self.gate = nn.Parameter(torch.ones(d_draft))
 
     def forward(
         self,
@@ -332,7 +333,7 @@ class _BlockSelfAttention(nn.Module):
         self.qkv_proj = nn.Linear(d_draft, 3 * d_draft, bias=False)
         self.o_proj = nn.Linear(d_draft, d_draft, bias=False)
         self.adj_proj = nn.Linear(d_draft, d_draft, bias=False)
-        self.adj_gate = nn.Parameter(torch.zeros(d_draft))
+        self.adj_gate = nn.Parameter(torch.ones(d_draft))
 
     def forward(self, h: torch.Tensor) -> torch.Tensor:
         batch, num_anchors, block_size, d_draft = h.shape
@@ -457,10 +458,10 @@ class _DualStateCore(nn.Module):
                 nn.init.ones_(module.weight)
         for layer in self.layers:
             if layer.ssm_reader is not None:
-                nn.init.zeros_(layer.ssm_reader.gate)
+                nn.init.ones_(layer.ssm_reader.gate)
             if layer.ctx_attn is not None:
-                nn.init.zeros_(layer.ctx_attn.gate)
-            nn.init.zeros_(layer.blk_attn.adj_gate)
+                nn.init.ones_(layer.ctx_attn.gate)
+            nn.init.ones_(layer.blk_attn.adj_gate)
 
     def forward(
         self,
@@ -493,7 +494,7 @@ class _DualStateCore(nn.Module):
             rec_state = rec_states[idx] if rec_states is not None and idx < len(rec_states) else None
             kv_pair = kv_pairs[idx] if kv_pairs is not None and idx < len(kv_pairs) else None
             h = layer(h, rec_state=rec_state, kv_pair=kv_pair, ctx_attn_mask=ctx_attn_mask, q_cos_sin=q_cos_sin)
-        return self.output_norm(self.out_proj(h))
+        return self.output_norm(repeated_hidden + self.out_proj(h))
 
 
 class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
@@ -525,7 +526,27 @@ class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
         self.core.reset_special_parameters()
 
     def init_submodule_weights(self, module: nn.Module, *, trunk_init: Callable[[nn.Module], None]) -> None:
-        """Per-submodule initializer compatible with :func:`draw_from_scratch_` keyed RNG streams."""
+        """Per-submodule initializer compatible with :func:`draw_from_scratch_` keyed RNG streams, scaled to the
+        drafter's own depth rather than the 52-layer trunk's ``rescale_prenorm_residual``."""
+        residual_std = 0.02 / math.sqrt(max(2, 2 * len(self.pairs)))
+        residual_linears = {
+            lin
+            for layer in self.core.layers
+            for lin in (
+                layer.ssm_reader.out_proj if layer.ssm_reader is not None else None,
+                layer.ctx_attn.o_proj if layer.ctx_attn is not None else None,
+                layer.blk_attn.o_proj,
+                layer.blk_attn.adj_proj,
+                layer.mlp.down_proj,
+            )
+            if lin is not None
+        }
+        if isinstance(module, nn.Linear):
+            std = residual_std if module in residual_linears else 0.02
+            nn.init.normal_(module.weight, mean=0.0, std=std)
+            if module.bias is not None:
+                nn.init.zeros_(module.bias)
+            return
         trunk_init(module)
         if isinstance(module, _RMSNorm):
             nn.init.ones_(module.weight)
@@ -533,9 +554,9 @@ class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
             nn.init.normal_(module.mask_embeddings, mean=0.0, std=0.02)
             nn.init.normal_(module.slot_embeddings, mean=0.0, std=0.02)
         elif isinstance(module, (_RecurrentStateReader, _TargetKvCrossAttention)):
-            nn.init.zeros_(module.gate)
+            nn.init.ones_(module.gate)
         elif isinstance(module, _BlockSelfAttention):
-            nn.init.zeros_(module.adj_gate)
+            nn.init.ones_(module.adj_gate)
 
     def forward(
         self,
@@ -1050,6 +1071,14 @@ class DualStateForwardTerm:
         self._block_metrics = DualStateBlockMetrics(
             slot_overlap, slot_greedy, slot_counts, exp_tv_sum, exp_greedy_sum, active_anchors
         )
+        if is_global_main_process() and float(active_anchors.item()) > 0:
+            denom = slot_counts.clamp_min(1.0)
+            per_slot_g = [round(float(v), 4) for v in (slot_greedy / denom).tolist()]
+            tau_g = float(exp_greedy_sum.item() / active_anchors.item())
+            tau_tv = float(exp_tv_sum.item() / active_anchors.item())
+            logger.info(
+                f"[DualState Eval] tau_greedy={tau_g:.3f}, tau_tv={tau_tv:.3f}, slot_greedy={per_slot_g}"
+            )
 
     def _project_rows(self, rows: torch.Tensor, *, frozen_head: bool) -> torch.Tensor:
         if not frozen_head:

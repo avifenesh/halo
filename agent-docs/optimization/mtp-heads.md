@@ -181,7 +181,7 @@ Setting `mtp_drafter_arch: zero_kv_dual_state` attaches `ZeroKvDualStateHead` at
 
 At each sampled anchor `a`, one forward of `ZeroKvDualStateHead` drafts `mtp_block_size` future slots in parallel. Slot 0 reads the bonus embedding `e(x_{a+1})`, later slots read learned mask embeddings, and every slot reads the trunk hidden state `h_a`. Each block layer probes the paired fp32 Mamba-2 anchor state `S_a` from `extract_mamba2_anchor_states` and cross-attends directly over the cached `(K_{0:a}, V_{0:a})` tensors. `mtp_use_target_kv` and `mtp_use_ssm_state` toggle the two state readers for ablations. On `nemotron_h`, whose attention layers apply no rotary embedding, cross-attention queries stay unrotated. Training weights slot losses by detached prefix-survival probabilities, and evaluation populates both `mtp_acceptance` and `dual_state_block_metrics`.
 
-When a release checkpoint stores no `mtp.dual_state.*` weights, the loader draws the head on CPU from `seed` and zeroes its state-reader gates. Saved checkpoints store `mtp.dual_state.*` and reload through `_stream_tail`. `scripts/inference/nemotron_dual_state_verify.py` calls `speculative_decode_dual_state` to check greedy parity against autoregressive decoding with no draft KV or SSM cache.
+When a release checkpoint stores no `mtp.dual_state.*` weights, the loader draws the head on CPU from `seed` at the drafter's own residual depth. Saved checkpoints store `mtp.dual_state.*` and reload through `_stream_tail`. `scripts/inference/nemotron_dual_state_verify.py` calls `speculative_decode_dual_state` to check greedy parity against autoregressive decoding with no draft KV or SSM cache.
 
 ## Refusals
 
