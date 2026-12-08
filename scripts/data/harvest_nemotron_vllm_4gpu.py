@@ -10,8 +10,6 @@ import multiprocessing as mp
 import os
 from pathlib import Path
 
-from datasets import load_dataset
-
 
 def _prompt_digest(text: str) -> str:
     normalized = " ".join(text.strip().lower().split())
@@ -19,6 +17,8 @@ def _prompt_digest(text: str) -> str:
 
 
 def _collect_disjoint_prompts(num_train: int, num_eval: int, *, dataset_cache: str | None) -> tuple[list[str], list[str]]:
+    from datasets import load_dataset
+
     ds_eval = load_dataset("HuggingFaceH4/ultrachat_200k", split="test_sft", streaming=True, cache_dir=dataset_cache)
     eval_prompts: list[str] = []
     eval_hashes: set[str] = set()
@@ -107,6 +107,8 @@ def _worker_run(
                 "closed_think": "</think>" in raw_reply,
             }
             handle.write(json.dumps(row) + "\n")
+        handle.flush()
+    os._exit(0)
 
 
 def main() -> None:
@@ -117,16 +119,39 @@ def main() -> None:
     parser.add_argument("--num-eval", type=int, default=64)
     parser.add_argument("--max-new-tokens", type=int, default=512)
     parser.add_argument("--num-gpus", type=int, default=4)
+    parser.add_argument("--extract-prompts-only", action="store_true")
+    parser.add_argument("--run-vllm-only", action="store_true")
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    train_prompts, eval_prompts = _collect_disjoint_prompts(args.num_train, args.num_eval, dataset_cache=str(out_dir / "ds_cache"))
-
+    seed_train_path = out_dir / "seed_train_prompts.jsonl"
     eval_path = out_dir / "eval_holdout_64.jsonl"
-    with eval_path.open("w", encoding="utf-8") as handle:
-        for idx, p in enumerate(eval_prompts):
-            handle.write(json.dumps({"id": idx, "prompt": p, "sha256": _prompt_digest(p)}) + "\n")
+
+    if not args.run_vllm_only:
+        train_prompts, eval_prompts = _collect_disjoint_prompts(
+            args.num_train, args.num_eval, dataset_cache=str(out_dir / "ds_cache")
+        )
+        with eval_path.open("w", encoding="utf-8") as handle:
+            for idx, p in enumerate(eval_prompts):
+                handle.write(json.dumps({"id": idx, "prompt": p, "sha256": _prompt_digest(p)}) + "\n")
+        with seed_train_path.open("w", encoding="utf-8") as handle:
+            for idx, p in enumerate(train_prompts):
+                handle.write(json.dumps({"id": idx, "prompt": p, "sha256": _prompt_digest(p)}) + "\n")
+        if args.extract_prompts_only:
+            print(f"PROMPTS_EXTRACTED: train={len(train_prompts)}, eval={len(eval_prompts)}")
+            return
+    else:
+        train_prompts = [
+            json.loads(line)["prompt"]
+            for line in seed_train_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        eval_prompts = [
+            json.loads(line)["prompt"]
+            for line in eval_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
 
     ctx = mp.get_context("spawn")
     procs = []
