@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from halo.models.introspection.config_access import config_sources, text_config
 from halo.models.moe.family_specs import (
@@ -50,6 +50,18 @@ UNSURVEYED_TAIL = (
 
 MtpScope = Literal["joint", "detached", "head_only"]
 MtpLossType = Literal["hard", "soft"]
+MtpDrafterArch = Literal["release", "zero_kv_dual_state"]
+
+DUAL_STATE_SUBMODULE = "dual_state"
+_RECURRENT_LAYER_KINDS = frozenset({"mamba", "linear_attention"})
+_FULL_ATTENTION_LAYER_KINDS = frozenset({"attention", "full_attention"})
+
+
+class DualStatePair(NamedTuple):
+    """One paired ``(recurrent_index, attention_index)`` tap in the trunk that a ``zero_kv_dual_state`` block layer reads."""
+
+    recurrent_index: int
+    attention_index: int
 
 
 @dataclass(frozen=True)
@@ -61,6 +73,11 @@ class MtpObjective:
     weight: float
     loss_type: MtpLossType = "hard"
     scope: MtpScope = "joint"
+    drafter_arch: MtpDrafterArch = "release"
+    block_size: int = 8
+    anchors_per_row: int = 64
+    use_target_kv: bool = True
+    use_ssm_state: bool = True
 
 
 @dataclass(frozen=True)
@@ -69,6 +86,7 @@ class MtpHeadRequest:
 
     objective: MtpObjective
     source: str | None = None
+    init_seed: int = 42
 
 
 @dataclass(frozen=True)
@@ -257,9 +275,50 @@ def _reject_another_chain(spec: MtpHeadSpec, text, model_type: str) -> None:
         )
 
 
-def require_mtp_head_spec(config) -> MtpHeadSpec:
+def resolve_dual_state_pairs(config, *, max_pairs: int = 6) -> tuple[DualStatePair, ...]:
+    """Up to ``max_pairs`` evenly spaced ``(recurrent_index, attention_index)`` pairs off ``config``'s trunk."""
+    text = text_config(config)
+    raw_kinds = getattr(text, "layer_types", None) or getattr(text, "layers_block_type", None)
+    if not raw_kinds:
+        raise ValueError(
+            "mtp_drafter_arch 'zero_kv_dual_state' requires a hybrid trunk declaring layer_types or "
+            "layers_block_type with both recurrent (mamba/linear_attention) and full-attention layers."
+        )
+    kinds = tuple(raw_kinds[: text.num_hidden_layers])
+    pairs: list[DualStatePair] = []
+    last_recurrent: int | None = None
+    for index, kind in enumerate(kinds):
+        if kind in _RECURRENT_LAYER_KINDS:
+            last_recurrent = index
+        elif kind in _FULL_ATTENTION_LAYER_KINDS and last_recurrent is not None:
+            pairs.append(DualStatePair(last_recurrent, index))
+    if not pairs:
+        raise ValueError(
+            "mtp_drafter_arch 'zero_kv_dual_state' found no full-attention layer preceded by a recurrent "
+            f"(mamba/linear_attention) layer in layer_types={list(kinds)}."
+        )
+    if len(pairs) <= max_pairs:
+        return tuple(pairs)
+    step = (len(pairs) - 1) / max(1, max_pairs - 1)
+    chosen = sorted({round(i * step) for i in range(max_pairs)})
+    return tuple(pairs[i] for i in chosen)
+
+
+def require_mtp_head_spec(config, *, drafter_arch: MtpDrafterArch = "release") -> MtpHeadSpec:
     """The spec of ``config``'s family, the wrapper's ``model_type`` first; raises naming why it has none."""
     levels = [getattr(level, "model_type", None) for level in config_sources(config)]
+    if drafter_arch == "zero_kv_dual_state":
+        resolve_dual_state_pairs(config)
+        existing = next((_SPECS_BY_MODEL_TYPE[level] for level in levels if level in _SPECS_BY_MODEL_TYPE), None)
+        return MtpHeadSpec(
+            model_types=(str(levels[0] or "hybrid"),),
+            placement="root",
+            projection="dual_state.in_proj",
+            embedding_norm="dual_state.enorm",
+            hidden_norm="dual_state.hnorm",
+            output_norm="dual_state.output_norm",
+            trunk_norm=existing.trunk_norm if existing is not None else "norm",
+        )
     for model_type in levels:
         if model_type in MTP_REFUSALS:
             raise ValueError(f"mtp_loss_weight cannot train {model_type!r}: {MTP_REFUSALS[model_type]}.")

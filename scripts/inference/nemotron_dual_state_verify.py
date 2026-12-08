@@ -1,0 +1,253 @@
+"""Verify lossless greedy parity and measure speculative decoding throughput of a trained Zero-KV Dual-State drafter
+checkpoint against plain autoregressive decoding on Nemotron-H / hybrid trunks."""
+
+from __future__ import annotations
+
+import argparse
+from functools import partial
+import json
+import logging
+from pathlib import Path
+import time
+
+from safetensors import safe_open
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers.cache_utils import DynamicCache
+
+from halo.checkpoint.reading import resolve_checkpoint_weights
+from halo.models.families.nemotron_h import apply_nemotron_h_patches
+from halo.models.head_transform import resolve_head_transform
+from halo.models.introspection.module_tree import backbone_with_layers
+from halo.models.mtp.dual_state import ZeroKvDualStateHead, build_dual_state_head
+from halo.models.mtp.head import attach_mtp_head_module, mtp_head_path
+from halo.models.mtp.spec import DUAL_STATE_SUBMODULE, MtpObjective, require_mtp_head_spec, stored_head_prefix
+from halo.models.mtp.speculative import speculative_decode_dual_state
+
+logger = logging.getLogger(__name__)
+
+_DEFAULT_PROMPTS: tuple[str, ...] = (
+    "Write an iterative Python implementation of tarjan_scc(graph: dict[int, list[int]]) -> list[list[int]] with unit tests.",
+    "Derive the closed-form expected number of unique MoE experts activated when B*N tokens each select top-k of E experts uniformly.",
+    "Implement a lock-free ring buffer in Rust using AtomicUsize with Acquire/Release ordering and explain why SeqCst is unnecessary.",
+    "Given f(x) = sum_{n=1}^infty x^n / n^2 for |x| <= 1, prove that f(x) + f(1 - x) = pi^2/6 - ln(x)ln(1 - x).",
+)
+
+
+def _load_dual_state_head_from_dir(
+    model: torch.nn.Module,
+    head_dir: str,
+    *,
+    block_size: int,
+    use_target_kv: bool,
+    use_ssm_state: bool,
+    dtype: torch.dtype,
+    device: torch.device,
+) -> ZeroKvDualStateHead:
+    spec = require_mtp_head_spec(model.config, drafter_arch="zero_kv_dual_state")
+    objective = MtpObjective(
+        weight=1.0,
+        loss_type="soft",
+        scope="head_only",
+        drafter_arch="zero_kv_dual_state",
+        block_size=block_size,
+        use_target_kv=use_target_kv,
+        use_ssm_state=use_ssm_state,
+    )
+    head = build_dual_state_head(model, spec, objective, device="cpu")
+    path = mtp_head_path(model, spec)
+    weights = resolve_checkpoint_weights(head_dir).require_safetensors("checkpoint")
+    weight_map = weights.weight_map
+    prefix = stored_head_prefix(weight_map, model.config, path) or f"{path}."
+    target_prefix = f"{prefix}{DUAL_STATE_SUBMODULE}."
+
+    by_shard: dict[str, list[str]] = {}
+    for key, shard in weight_map.items():
+        if key.startswith(target_prefix):
+            by_shard.setdefault(shard, []).append(key)
+    if not by_shard:
+        raise ValueError(f"No {target_prefix}* weights found in {head_dir}")
+
+    state: dict[str, torch.Tensor] = {}
+    root = Path(head_dir)
+    for shard, keys in sorted(by_shard.items()):
+        with safe_open(root / shard, framework="pt", device="cpu") as reader:
+            for key in keys:
+                rel_key = key[len(prefix) :]
+                state[rel_key] = reader.get_tensor(key)
+
+    missing, unexpected = head.load_state_dict(state, strict=True)
+    if missing or unexpected:
+        raise ValueError(f"Mismatched dual-state weights: missing={missing}, unexpected={unexpected}")
+    head = head.to(device=device, dtype=dtype)
+    attach_mtp_head_module(model, head, spec)
+    return head
+
+
+@torch.no_grad()
+def _greedy_ar_decode(
+    model: torch.nn.Module,
+    input_ids: torch.Tensor,
+    *,
+    max_new_tokens: int,
+    eos_token_id: int | None,
+) -> tuple[torch.Tensor, float]:
+    model.eval()
+    backbone = backbone_with_layers(model)
+    project = partial(resolve_head_transform(model).project, model.get_output_embeddings())
+
+    if input_ids.is_cuda:
+        torch.cuda.synchronize(input_ids.device)
+    t_start = time.perf_counter()
+
+    out = backbone(input_ids=input_ids, use_cache=True)
+    cache = out.past_key_values
+    next_tok = project(out.last_hidden_state[:, -1, :]).argmax(dim=-1, keepdim=True)
+    generated = [int(next_tok.item())]
+
+    while len(generated) < max_new_tokens and (eos_token_id is None or generated[-1] != eos_token_id):
+        out = backbone(input_ids=next_tok, past_key_values=cache, use_cache=True)
+        next_tok = project(out.last_hidden_state[:, -1, :]).argmax(dim=-1, keepdim=True)
+        generated.append(int(next_tok.item()))
+
+    if input_ids.is_cuda:
+        torch.cuda.synchronize(input_ids.device)
+    elapsed = max(1e-9, time.perf_counter() - t_start)
+    gen_tensor = torch.tensor([generated], dtype=input_ids.dtype, device=input_ids.device)
+    return torch.cat((input_ids, gen_tensor), dim=1), elapsed
+
+
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", required=True, help="Trunk checkpoint path or HuggingFace Hub ID.")
+    parser.add_argument("--head-checkpoint", default=None, help="Checkpoint directory storing mtp.dual_state.* weights.")
+    parser.add_argument("--block-size", type=int, default=8)
+    parser.add_argument("--max-new-tokens", type=int, default=128)
+    parser.add_argument("--no-dynamic-width", action="store_true")
+    parser.add_argument("--no-target-kv", action="store_true")
+    parser.add_argument("--no-ssm-state", action="store_true")
+    parser.add_argument("--prompts-jsonl", default=None, help="Optional JSONL with a 'prompt' field per line.")
+    parser.add_argument("--output-json", default=None, help="Optional path to write JSON verification summary.")
+    return parser.parse_args()
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    args = _parse_args()
+    apply_nemotron_h_patches()
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
+
+    tokenizer = AutoTokenizer.from_pretrained(args.model)
+    model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=dtype).to(device).eval()
+    head_dir = args.head_checkpoint or args.model
+    head = _load_dual_state_head_from_dir(
+        model,
+        head_dir,
+        block_size=args.block_size,
+        use_target_kv=not args.no_target_kv,
+        use_ssm_state=not args.no_ssm_state,
+        dtype=dtype,
+        device=device,
+    )
+
+    prompts = list(_DEFAULT_PROMPTS)
+    if args.prompts_jsonl is not None:
+        prompts = [
+            json.loads(line)["prompt"]
+            for line in Path(args.prompts_jsonl).read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+
+    records = []
+    ar_tokens = 0
+    ar_time = 0.0
+    spec_tokens = 0
+    spec_time = 0.0
+
+    for idx, prompt in enumerate(prompts):
+        messages = [{"role": "user", "content": prompt}]
+        if getattr(tokenizer, "chat_template", None):
+            rendered = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        else:
+            rendered = prompt
+        input_ids = tokenizer(rendered, return_tensors="pt").input_ids.to(device)
+
+        if idx == 0:
+            _greedy_ar_decode(model, input_ids, max_new_tokens=8, eos_token_id=tokenizer.eos_token_id)
+            speculative_decode_dual_state(
+                model,
+                input_ids,
+                head=head,
+                max_new_tokens=8,
+                max_block_size=args.block_size,
+                dynamic_width=not args.no_dynamic_width,
+                eos_token_id=tokenizer.eos_token_id,
+            )
+
+        ar_out, ar_dt = _greedy_ar_decode(
+            model,
+            input_ids,
+            max_new_tokens=args.max_new_tokens,
+            eos_token_id=tokenizer.eos_token_id,
+        )
+        spec_res = speculative_decode_dual_state(
+            model,
+            input_ids,
+            head=head,
+            max_new_tokens=args.max_new_tokens,
+            max_block_size=args.block_size,
+            dynamic_width=not args.no_dynamic_width,
+            eos_token_id=tokenizer.eos_token_id,
+        )
+        exact_match = bool(torch.equal(ar_out, spec_res.token_ids))
+        if not exact_match:
+            mismatch_pos = int((ar_out != spec_res.token_ids).nonzero(as_tuple=False)[0, 1].item())
+            raise AssertionError(
+                f"Greedy parity violation on prompt {idx} at token {mismatch_pos}: "
+                f"AR={int(ar_out[0, mismatch_pos])} vs Spec={int(spec_res.token_ids[0, mismatch_pos])}"
+            )
+
+        n_gen = spec_res.generated_tokens
+        ar_tokens += n_gen
+        ar_time += ar_dt
+        spec_tokens += n_gen
+        spec_time += spec_res.elapsed_seconds
+        records.append(
+            {
+                "prompt_index": idx,
+                "generated_tokens": n_gen,
+                "exact_greedy_match": exact_match,
+                "ar_tok_per_s": n_gen / ar_dt,
+                "spec_tok_per_s": spec_res.tokens_per_second,
+                "speedup": ar_dt / spec_res.elapsed_seconds,
+                "mean_accepted_tokens_per_step": spec_res.mean_accepted_tokens_per_step,
+                "mean_chosen_block_size": spec_res.mean_chosen_block_size,
+            }
+        )
+        logger.info(
+            f"[Prompt {idx}] exact_match={exact_match} tau={spec_res.mean_accepted_tokens_per_step:.2f} "
+            f"gamma_avg={spec_res.mean_chosen_block_size:.2f} AR={n_gen / ar_dt:.1f} tok/s "
+            f"Spec={spec_res.tokens_per_second:.1f} tok/s ({ar_dt / spec_res.elapsed_seconds:.2f}x)"
+        )
+
+    summary = {
+        "model": args.model,
+        "head_checkpoint": head_dir,
+        "num_prompts": len(records),
+        "all_exact_greedy_match": True,
+        "overall_ar_tok_per_s": ar_tokens / max(1e-9, ar_time),
+        "overall_spec_tok_per_s": spec_tokens / max(1e-9, spec_time),
+        "overall_wall_speedup": ar_time / max(1e-9, spec_time),
+        "mean_accepted_tokens_per_step": sum(r["mean_accepted_tokens_per_step"] for r in records) / max(1, len(records)),
+        "mean_chosen_block_size": sum(r["mean_chosen_block_size"] for r in records) / max(1, len(records)),
+        "records": records,
+    }
+    logger.info(f"Verification summary: {json.dumps({k: v for k, v in summary.items() if k != 'records'}, indent=2)}")
+    if args.output_json:
+        Path(args.output_json).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

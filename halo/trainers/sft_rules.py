@@ -59,7 +59,11 @@ def reject_unsupported_mtp_options(args, sft_config, model_config, dist_args, ch
     could not read leaves the family's verdict to the load."""
     if args.mtp_loss_weight == 0:
         return
-    spec = require_mtp_head_spec(checkpoint_config) if checkpoint_config is not None else None
+    spec = (
+        require_mtp_head_spec(checkpoint_config, drafter_arch=args.mtp_drafter_arch)
+        if checkpoint_config is not None
+        else None
+    )
     requirements = {
         "context_parallel_size: 1 (the CP wrapper forwards no labels to the head)": dist_args.context_parallel_size
         == 1,

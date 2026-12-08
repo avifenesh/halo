@@ -4,6 +4,7 @@ preference run's policy with its reference."""
 import logging
 import os
 from collections.abc import Sequence
+from dataclasses import replace
 from functools import partial
 from typing import Any, NamedTuple
 
@@ -358,7 +359,7 @@ def load_model_and_tokenizer(
         text_only_model=args.text_only_model,
         preserve_checkpoint_precision=context.policy_from_checkpoint,
         check_tokenizer=partial(reject_dropped_chat_template, args),
-        mtp_head=mtp_head,
+        mtp_head=replace(mtp_head, init_seed=training_config.seed) if mtp_head is not None else None,
     )
     finalize_liger_after_direct_load(training_config, use_liger_kernel, model)
     if context.policy_from_checkpoint:

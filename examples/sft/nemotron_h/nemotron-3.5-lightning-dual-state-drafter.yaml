@@ -1,0 +1,67 @@
+# NVIDIA Nemotron 3.5 Lightning (nemotron_h) — FSDP2 head_only fit of the Zero-KV Dual-State parallel block drafter
+# (mtp.dual_state.*) over a frozen trunk on 4x 96 GB GPUs (PCIe or NVLink).
+# See agent-docs/optimization/mtp-heads.md#dual-state-block-drafter.
+# Launch: torchrun --nproc_per_node=4 scripts/training/sft.py <this config> -- --report_to=none
+
+# --- Model ---
+model_name_or_path: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
+model_revision: a9904d24bcc1d289a1950fa9d2b978c47cf903b9
+attn_implementation: sdpa             # runs on PCIe Blackwell (RTX PRO 6000) as well as Hopper/B200
+
+# --- Zero-KV Dual-State block drafter ---
+mtp_loss_weight: 1.0
+mtp_loss_type: soft
+mtp_train_scope: head_only
+mtp_drafter_arch: zero_kv_dual_state
+mtp_block_size: 8
+mtp_anchors_per_row: 64
+mtp_use_target_kv: true
+mtp_use_ssm_state: true
+mtp_min_acceptance_gain: 0.05
+
+# --- Dataset ---
+dataset:
+- HuggingFaceH4/ultrachat_200k@train_sft
+conversation_field: messages
+test_size: 0.002
+
+# --- Parallelism ---
+fsdp_reshard_after_forward: true      # FSDP2 shards the 30B trunk across all 4 GPUs without DeepEP/NVLink
+gradient_checkpointing: false         # frozen trunk runs under torch.no_grad()
+
+# --- Attention & sequence ---
+max_length: 4096
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 4
+max_steps: 300
+
+# --- Optimizer & LR schedule ---
+learning_rate: 3.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 25
+weight_decay: 0.01
+
+# --- Checkpointing & evaluation ---
+save_steps: 100
+eval_strategy: steps
+eval_steps: 50
+save_total_limit: 2
+save_only_model: true
+output_dir: checkpoints/nemotron-3.5-lightning-dual-state-drafter
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 2
+
+# --- PEFT ---
+use_peft: false
+
+# --- Tokens & chat template ---
+pad_token: <unk>
+assistant_message_template: "<|im_start|>assistant\n"

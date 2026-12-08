@@ -27,6 +27,7 @@ from halo.model_loading.parallel.model_source import ModelSource, resolve_model_
 from halo.model_loading.parallel.whole_model import cast_loaded_parameters
 from halo.models.introspection.module_tree import backbone_with_layers
 from halo.models.moe.config_fields import require_expert_count
+from halo.models.mtp.dual_state import DualStateForwardTerm, build_dual_state_head
 from halo.models.mtp.head import (
     MtpForwardTerm,
     attach_mtp_head_module,
@@ -35,7 +36,15 @@ from halo.models.mtp.head import (
     mtp_head_path,
     set_nested_submodule,
 )
-from halo.models.mtp.spec import MtpHeadRequest, MtpHeadSpec, require_mtp_head_spec, stored_head_prefix
+from halo.models.mtp.spec import (
+    DUAL_STATE_SUBMODULE,
+    MtpDrafterArch,
+    MtpHeadRequest,
+    MtpHeadSpec,
+    MtpObjective,
+    require_mtp_head_spec,
+    stored_head_prefix,
+)
 from halo.runtime.consensus import DeferredRankFailure
 from halo.runtime.ranks import get_global_rank, is_global_main_process
 
@@ -63,14 +72,21 @@ def _reject_stored_quantization(source: ModelSource) -> None:
 
 
 def _tail_map(
-    source: ModelSource, spec: MtpHeadSpec, path: str, config, *, resuming: bool
+    source: ModelSource,
+    spec: MtpHeadSpec,
+    path: str,
+    config,
+    *,
+    resuming: bool,
+    drafter_arch: MtpDrafterArch = "release",
 ) -> tuple[dict[str, str], dict[str, str]]:
     """The tail keys ``source`` stores of the head at ``path``, without the trunk's copies the head shares, and each
     one's live key."""
     weight_map = resolve_checkpoint_weights(source.local_dir).require_safetensors("checkpoint").weight_map
     copies = tuple(f"{path}.{key}" for key, _embedding in spec.trunk_copies)
     prefix = stored_head_prefix(weight_map, config, path) or f"{path}."
-    tail = {key: shard for key, shard in weight_map.items() if key.startswith(prefix) and key not in copies}
+    required_prefix = f"{prefix}{DUAL_STATE_SUBMODULE}." if drafter_arch == "zero_kv_dual_state" else prefix
+    tail = {key: shard for key, shard in weight_map.items() if key.startswith(required_prefix) and key not in copies}
     if not tail and resuming:
         raise ValueError(
             f"{source.name} stores no MTP head under {path}.*, and a resume continues the head its checkpoint holds, so "
@@ -135,6 +151,7 @@ def _stream_tail(
     dtype: torch.dtype,
     keep_fp32_params: bool,
     preserve_checkpoint_precision: bool,
+    drafter_arch: MtpDrafterArch = "release",
 ) -> bool:
     """COLLECTIVE: load the tail into ``shell``; returns whether any expert tensor arrived as this rank's slice. A
     checkpoint read at its stored precision is a resume's."""
@@ -143,7 +160,14 @@ def _stream_tail(
 
     def read_tail() -> tuple[dict[str, str], dict[str, str], list[WeightPlan]]:
         _reject_stored_quantization(source)
-        tail, disk_to_model = _tail_map(source, spec, path, shell.config, resuming=preserve_checkpoint_precision)
+        tail, disk_to_model = _tail_map(
+            source,
+            spec,
+            path,
+            shell.config,
+            resuming=preserve_checkpoint_precision,
+            drafter_arch=drafter_arch,
+        )
         shell_keys = set(shell.state_dict())
         _reject_tail_mismatch(tail, disk_to_model, shell_keys, shell.config, source)
         return tail, disk_to_model, WeightPlanner(ep_config).build(tail, disk_to_model, shell_keys)
@@ -204,6 +228,49 @@ def _draw_random_head(
     return head
 
 
+def _draw_dual_state_head(
+    model: nn.Module,
+    spec: MtpHeadSpec,
+    objective: MtpObjective,
+    *,
+    seed: int,
+    path: str,
+    dtype: torch.dtype,
+    pc: ParallelismConfig,
+):
+    """Deterministic rank-identical CPU initialization of :class:`ZeroKvDualStateHead` when starting a new dual-state
+    drafter fit from a checkpoint that stores no ``mtp.dual_state.*`` tensors yet."""
+    head = build_dual_state_head(model, spec, objective, device="cpu")
+    draw_from_scratch_(
+        head,
+        seed,
+        what=f"{type(model).__name__}'s Zero-KV Dual-State MTP head",
+        init_weights=backbone_with_layers(model)._init_weights,
+        prefix=path,
+    )
+    head.reset_special_parameters()
+    cast_loaded_parameters(head, resolve_load_dtype(dtype, model.config), keep_fp32=pc.fp32_non_ep_params, ep_wrapped=False)
+    return head
+
+
+def _source_stores_dual_state_tail(source: ModelSource, config, path: str) -> bool:
+    """COLLECTIVE: whether ``source`` stores ``<prefix>dual_state.*`` tensors for ``path``."""
+    guard = DeferredRankFailure(f"Zero-KV Dual-State tail probe in {source.name}")
+
+    def probe() -> bool:
+        weights = resolve_checkpoint_weights(source.local_dir)
+        if weights.safetensors is None:
+            return False
+        weight_map = weights.safetensors.weight_map
+        prefix = stored_head_prefix(weight_map, config, path) or f"{path}."
+        target = f"{prefix}{DUAL_STATE_SUBMODULE}."
+        return any(key.startswith(target) for key in weight_map)
+
+    found = guard.run(probe)
+    guard.reject()
+    return found
+
+
 def _tail_source(request: MtpHeadRequest, trunk_source: ModelSource, *, resuming: bool) -> ModelSource:
     """COLLECTIVE-EQUIVALENT. The resume checkpoint's tail, whose head is the trained one, else ``request.source``
     agreed across ranks, else the model's own."""
@@ -231,9 +298,75 @@ def attach_mtp_head(
     the release's key path with the run's objective hooked into ``model``'s forward. A resume that restores FSDP2 state
     over a base load reads the usual source here, and the restore overwrites it. Every rank enters the same collectives
     in the same order."""
-    spec = require_mtp_head_spec(model.config)
-    ep_config = pc.ep_config() if wraps_experts else None
+    drafter_arch = request.objective.drafter_arch
+    spec = require_mtp_head_spec(model.config, drafter_arch=drafter_arch)
     path = mtp_head_path(model, spec)
+
+    if drafter_arch == "zero_kv_dual_state":
+        if source.random_init_seed is not None:
+            head = _draw_dual_state_head(
+                model,
+                spec,
+                request.objective,
+                seed=source.random_init_seed,
+                path=path,
+                dtype=dtype,
+                pc=pc,
+            )
+            shell = _HeadShell(model.config, head, path)
+        else:
+            tail_source = _tail_source(request, source, resuming=preserve_checkpoint_precision)
+            should_stream = (
+                preserve_checkpoint_precision
+                or request.source is not None
+                or _source_stores_dual_state_tail(tail_source, model.config, path)
+            )
+            if should_stream:
+                head = build_dual_state_head(model, spec, request.objective)
+                shell = _HeadShell(model.config, head, path)
+                _stream_tail(
+                    shell,
+                    spec,
+                    path,
+                    tail_source,
+                    ep_config=None,
+                    dtype=resolve_load_dtype(dtype, model.config),
+                    keep_fp32_params=pc.fp32_non_ep_params,
+                    preserve_checkpoint_precision=preserve_checkpoint_precision,
+                    drafter_arch=drafter_arch,
+                )
+            else:
+                head = _draw_dual_state_head(
+                    model,
+                    spec,
+                    request.objective,
+                    seed=request.init_seed,
+                    path=path,
+                    dtype=dtype,
+                    pc=pc,
+                )
+                shell = _HeadShell(model.config, head, path)
+                if is_global_main_process():
+                    logger.info(
+                        f"Initialized fresh Zero-KV Dual-State drafter at {path} (seed={request.init_seed}) "
+                        f"across pairs={list(head.pairs)}."
+                    )
+        apply_buffer_repairs(shell)
+        head = shell.get_submodule(path).to(current_device())
+        attach_mtp_head_module(model, head, spec)
+        if request.objective.scope == "head_only":
+            freeze_trunk_for_head(model, head)
+        DualStateForwardTerm(model, head, request.objective, init_seed=request.init_seed)
+        if is_global_main_process():
+            logger.info(
+                f"Zero-KV Dual-State MTP head attached at {path}: "
+                f"{sum(param.numel() for param in head.parameters())} parameters on this rank, "
+                f"block_size={request.objective.block_size}, anchors_per_row={request.objective.anchors_per_row}, "
+                f"scope={request.objective.scope}, loss={request.objective.loss_type}."
+            )
+        return head
+
+    ep_config = pc.ep_config() if wraps_experts else None
     if source.random_init_seed is not None:
         head = _draw_random_head(
             model, spec, seed=source.random_init_seed, path=path, dtype=dtype, pc=pc, ep_config=ep_config

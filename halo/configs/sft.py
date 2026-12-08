@@ -10,7 +10,9 @@ from halo.config_validation import (
     differs_from_default,
     present,
     reject_non_default_args,
+    require_bool,
     require_finite,
+    require_int,
     require_text,
 )
 from halo.configs.script_arguments import (
@@ -22,7 +24,7 @@ from halo.configs.script_arguments import (
 from halo.data.conversation import TEMPLATE_COLUMN_KNOBS
 from halo.data.sources.token_mix import TokenSource
 from halo.models.attention.tree_plan import FullAttentionForm
-from halo.models.mtp.spec import MtpHeadRequest, MtpLossType, MtpObjective, MtpScope
+from halo.models.mtp.spec import MtpDrafterArch, MtpHeadRequest, MtpLossType, MtpObjective, MtpScope
 
 
 @dataclass
@@ -161,12 +163,49 @@ class MtpArguments(ValidatedConfig):
             "run exits non-zero, naming the checkpoint that holds the rejected head. null turns the gate off."
         },
     )
+    mtp_drafter_arch: MtpDrafterArch = field(
+        default="release",
+        metadata={
+            "help": "release: train the 1-step MTP tail shipped by the model family. zero_kv_dual_state: train a "
+            "Zero-KV Dual-State parallel block speculative drafter reading trunk Mamba-2/GDN recurrent states and "
+            "frozen GQA KV caches directly."
+        },
+    )
+    mtp_block_size: int = field(
+        default=8,
+        metadata={
+            "help": "zero_kv_dual_state: parallel speculative block width drafted per anchor (in [1, 16])."
+        },
+    )
+    mtp_anchors_per_row: int = field(
+        default=64,
+        metadata={
+            "help": "zero_kv_dual_state: maximum stratified anchor positions trained per row."
+        },
+    )
+    mtp_use_target_kv: bool = field(
+        default=True,
+        metadata={
+            "help": "zero_kv_dual_state: cross-attend directly over the trunk's paired GQA KV caches with zero extra "
+            "KV memory."
+        },
+    )
+    mtp_use_ssm_state: bool = field(
+        default=True,
+        metadata={
+            "help": "zero_kv_dual_state: condition each draft block layer on the trunk's paired Mamba-2 or GDN "
+            "recurrent state at the anchor."
+        },
+    )
 
     def _validate_fields(self) -> None:
         super()._validate_fields()
         owner = type(self).__name__
         require_finite(owner, ge=0, mtp_loss_weight=self.mtp_loss_weight)
         require_finite(owner, **present(mtp_min_acceptance_gain=self.mtp_min_acceptance_gain))
+        require_int(owner, ge=1, le=16, mtp_block_size=self.mtp_block_size)
+        require_int(owner, ge=1, mtp_anchors_per_row=self.mtp_anchors_per_row)
+        require_bool(owner, mtp_use_target_kv=self.mtp_use_target_kv, mtp_use_ssm_state=self.mtp_use_ssm_state)
         if self.mtp_loss_type not in get_args(MtpLossType):
             raise ValueError(
                 f"{owner}: mtp_loss_type must be one of {get_args(MtpLossType)}, got {self.mtp_loss_type!r}."
@@ -175,12 +214,26 @@ class MtpArguments(ValidatedConfig):
             raise ValueError(
                 f"{owner}: mtp_train_scope must be one of {get_args(MtpScope)}, got {self.mtp_train_scope!r}."
             )
+        if self.mtp_drafter_arch not in get_args(MtpDrafterArch):
+            raise ValueError(
+                f"{owner}: mtp_drafter_arch must be one of {get_args(MtpDrafterArch)}, got {self.mtp_drafter_arch!r}."
+            )
         if self.mtp_loss_weight == 0:
             # Every one of them would be silently inert with no head built.
             reject_non_default_args(
                 "Halo SFT with mtp_loss_weight: 0", self, *(name for name in MTP_FIELDS if name != "mtp_loss_weight")
             )
-        elif self.mtp_train_scope != "head_only" and differs_from_default(self, "mtp_min_acceptance_gain"):
+            return
+        if self.mtp_drafter_arch == "release":
+            reject_non_default_args(
+                "Halo SFT with mtp_drafter_arch: release",
+                self,
+                "mtp_block_size",
+                "mtp_anchors_per_row",
+                "mtp_use_target_kv",
+                "mtp_use_ssm_state",
+            )
+        if self.mtp_train_scope != "head_only" and differs_from_default(self, "mtp_min_acceptance_gain"):
             raise ValueError(
                 f"{owner}: mtp_min_acceptance_gain gates a head_only fit, and mtp_train_scope is "
                 f"{self.mtp_train_scope!r}, where the trunk moves under the head. Remove it, or set "
@@ -192,7 +245,16 @@ class MtpArguments(ValidatedConfig):
         """``None`` at weight 0, which leaves the load exactly as a run with no head takes it."""
         if self.mtp_loss_weight == 0:
             return None
-        objective = MtpObjective(self.mtp_loss_weight, self.mtp_loss_type, self.mtp_train_scope)
+        objective = MtpObjective(
+            self.mtp_loss_weight,
+            self.mtp_loss_type,
+            self.mtp_train_scope,
+            drafter_arch=self.mtp_drafter_arch,
+            block_size=self.mtp_block_size,
+            anchors_per_row=self.mtp_anchors_per_row,
+            use_target_kv=self.mtp_use_target_kv,
+            use_ssm_state=self.mtp_use_ssm_state,
+        )
         return MtpHeadRequest(objective, self.mtp_head_source)
 
     @property
