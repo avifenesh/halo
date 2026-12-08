@@ -13,8 +13,6 @@ from datasets import load_dataset
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from halo.models.families.nemotron_h import apply_nemotron_h_patches
-
 logger = logging.getLogger(__name__)
 
 
@@ -59,7 +57,6 @@ def _parse_args() -> argparse.Namespace:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     args = _parse_args()
-    apply_nemotron_h_patches()
 
     eval_prompts = _collect_seed_prompts(args.num_eval, split="test_sft", holdout_hashes=set())
     eval_hashes = {_prompt_digest(p) for p in eval_prompts}
@@ -78,7 +75,7 @@ def main() -> None:
     tokenizer = AutoTokenizer.from_pretrained(args.model, revision=args.revision, padding_side="left")
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
-    model = AutoModelForCausalLM.from_pretrained(args.model, revision=args.revision, torch_dtype=dtype).to(device).eval()
+    model = AutoModelForCausalLM.from_pretrained(args.model, revision=args.revision, dtype=dtype).to(device).eval()
 
     train_path = Path(args.train_out)
     train_path.parent.mkdir(parents=True, exist_ok=True)
