@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 _MAX_PADDED_AREA = 1.25
 # The upstream originals, read here before apply_nemotron_h_patches replaces them.
 UPSTREAM_MAMBA2_CHUNK_SCAN = nemotron_modeling.mamba2_chunk_scan
+UPSTREAM_MAMBA2_SELECTIVE_STATE_UPDATE = nemotron_modeling.mamba2_selective_state_update
 UPSTREAM_MAMBA2_SPLIT_CONV1D_SCAN_COMBINED = nemotron_modeling.mamba2_split_conv1d_scan_combined
 UPSTREAM_MAMBA2_MIXER_INIT = nemotron_modeling.NemotronHMamba2Mixer.__init__
 UPSTREAM_MAMBA2_MIXER_FORWARD = nemotron_modeling.NemotronHMamba2Mixer.forward
@@ -204,6 +205,61 @@ def _document_chunk_scan(
     return (output, final_state) if return_final_states else output
 
 
+@functools.wraps(nemotron_modeling.mamba2_selective_state_update)
+def _fp32_selective_state_update(
+    state,
+    hidden_states,
+    dt,
+    A,
+    B,
+    C,
+    D=None,
+    dt_bias=None,
+    dt_softplus=False,
+    z=None,
+    **_kwargs,
+):
+    """FP32 state contraction matching :func:`_grouped_chunk_scan` and ``mamba_ssm``'s Triton ``selective_state_update``
+    kernel (upstream's PyTorch fallback truncates ``ssm_states`` to ``C.dtype`` before ``bmm`` and skips ``dt`` fp32
+    promotion)."""
+    batch_size, num_heads, head_dim = hidden_states.shape
+    num_groups = B.shape[1]
+    state_size = B.shape[-1]
+    heads_per_group = num_heads // num_groups
+
+    with torch.autocast(hidden_states.device.type, enabled=False):
+        dt_f = dt.to(dt.dtype)
+        if dt_bias is not None:
+            dt_f = dt_f + dt_bias.to(dt.dtype)
+        if dt_softplus:
+            dt_f = F.softplus(dt_f)
+        dt_f = dt_f.float()[..., None]
+
+        dA = torch.exp(dt_f * A.float())
+        b_f = B.float().view(batch_size, num_groups, 1, state_size).expand(
+            batch_size, num_groups, heads_per_group, state_size
+        )
+        b_f = b_f.reshape(batch_size, num_heads, 1, state_size)
+        dBx = dt_f * b_f * hidden_states.float()[..., None]
+
+        ssm_states = state.float() * dA + dBx
+        state.copy_(ssm_states.to(state.dtype))
+
+        c_f = C.float().view(batch_size, num_groups, 1, state_size).expand(
+            batch_size, num_groups, heads_per_group, state_size
+        )
+        c_f = c_f.reshape(batch_size * num_heads, state_size, 1)
+        out = torch.bmm(ssm_states.view(batch_size * num_heads, head_dim, state_size), c_f)
+        out = out.view(batch_size, num_heads, head_dim)
+
+        if D is not None:
+            out = out + hidden_states.float() * D.float()
+        if z is not None:
+            out = out * F.silu(z.float())
+
+    return out.to(hidden_states.dtype)
+
+
 def _no_fused_scan(*_args, **_kwargs) -> None:
     """The mixer's own path, so the fused kernel a later ``mamba-ssm`` install would select cannot read ``in_proj`` and
     ``out_proj`` past their adapters, or refuse ``seq_idx``."""
@@ -316,6 +372,23 @@ def apply_nemotron_h_patches() -> None:
         ),
         patch,
     )
+    verify_upstream_parameters(
+        nemotron_modeling.mamba2_selective_state_update,
+        (
+            "state",
+            "hidden_states",
+            "dt",
+            "A",
+            "B",
+            "C",
+            "D",
+            "dt_bias",
+            "dt_softplus",
+            "z",
+            "kwargs",
+        ),
+        patch,
+    )
     mixer_cls = nemotron_modeling.NemotronHMamba2Mixer
     verify_upstream_parameters(mixer_cls.__init__, ("self", "config", "layer_idx", "initialize_mixer_weights"), patch)
     verify_upstream_parameters(
@@ -325,6 +398,7 @@ def apply_nemotron_h_patches() -> None:
     peft_mamba_check = _require_peft_mamba_target_check()
     verify_upstream_parameters(peft_mamba_check, ("peft_config", "model", "target_name"), patch)
     nemotron_modeling.mamba2_chunk_scan = _document_chunk_scan
+    nemotron_modeling.mamba2_selective_state_update = _fp32_selective_state_update
     nemotron_modeling.mamba2_split_conv1d_scan_combined = _no_fused_scan
     _patch_mamba_mixer()
     _patch_radio_layer_scale()

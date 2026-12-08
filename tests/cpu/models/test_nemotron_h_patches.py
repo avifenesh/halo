@@ -30,6 +30,7 @@ from halo.models.families.nemotron_h import (
     UPSTREAM_MAMBA2_CHUNK_SCAN,
     UPSTREAM_MAMBA2_MIXER_FORWARD,
     UPSTREAM_MAMBA2_MIXER_INIT,
+    UPSTREAM_MAMBA2_SELECTIVE_STATE_UPDATE,
     UPSTREAM_MAMBA2_SPLIT_CONV1D_SCAN_COMBINED,
     UPSTREAM_PEFT_MAMBA_TARGET_CHECK,
     UPSTREAM_RADIO_LAYER_SCALE_INIT,
@@ -48,6 +49,7 @@ _SCALE = radio_modeling.RadioLayerScale
 # Not read off the modules here: a test module collected earlier may have built a tiny Nemotron-H, which patches them.
 _STOCK_ATTRIBUTES = {
     (nemotron_modeling, "mamba2_chunk_scan"): UPSTREAM_MAMBA2_CHUNK_SCAN,
+    (nemotron_modeling, "mamba2_selective_state_update"): UPSTREAM_MAMBA2_SELECTIVE_STATE_UPDATE,
     (nemotron_modeling, "mamba2_split_conv1d_scan_combined"): UPSTREAM_MAMBA2_SPLIT_CONV1D_SCAN_COMBINED,
     (_MIXER, "__init__"): UPSTREAM_MAMBA2_MIXER_INIT,
     (_MIXER, "forward"): UPSTREAM_MAMBA2_MIXER_FORWARD,
@@ -585,12 +587,13 @@ def test_a_training_step_leaves_the_layer_scale_alone(patched):
     "owner_name",
     [
         (nemotron_modeling, "mamba2_chunk_scan"),
+        (nemotron_modeling, "mamba2_selective_state_update"),
         (_MIXER, "__init__"),
         (_MIXER, "forward"),
         (_SCALE, "__init__"),
         (peft_tuners_utils, "_check_lora_target_modules_mamba"),
     ],
-    ids=["chunk_scan", "mixer_init", "mixer_forward", "layer_scale_init", "peft_mamba_check"],
+    ids=["chunk_scan", "selective_state_update", "mixer_init", "mixer_forward", "layer_scale_init", "peft_mamba_check"],
 )
 def test_a_moved_upstream_signature_refuses_every_patch(stock, monkeypatch, owner_name):
     owner, name = owner_name
@@ -753,6 +756,45 @@ def test_the_accessors_tie_nothing_and_change_no_saved_key(tmp_path, monkeypatch
     stock_keys = load_file(tmp_path / "stock" / "model.safetensors")
     assert patched.keys() == stock_keys.keys()
     assert "language_model.lm_head.weight" in patched
+
+
+def test_selective_state_update_contracts_fp32_state_matching_chunk_scan(patched):
+    """BF16 ``hidden_states`` / ``C`` with an FP32 ``state`` must contract ``ssm_states @ C`` in FP32 so single-token
+    cached decoding matches ``mamba2_chunk_scan`` rather than truncating ``ssm_states`` to BF16 first."""
+    gen = torch.Generator().manual_seed(_SEED)
+    state_init = torch.randn(1, _HEADS, _HEAD_DIM, _STATE, generator=gen, dtype=torch.float32) * 16.0
+    inputs_bf16 = {k: v.to(torch.bfloat16) for k, v in _scan_inputs(1, 1).items()}
+    args = _scan_arguments(initial_states=state_init.clone(), return_final_states=True)
+    chunk_out, chunk_state = nemotron_modeling.mamba2_chunk_scan(**inputs_bf16, **args)
+
+    step_state = state_init.clone()
+    step_out = nemotron_modeling.mamba2_selective_state_update(
+        step_state,
+        inputs_bf16["hidden_states"][:, 0],
+        inputs_bf16["dt"][:, 0, :, None].expand(-1, -1, _HEAD_DIM),
+        args["A"][:, None, None].expand(-1, _HEAD_DIM, _STATE),
+        inputs_bf16["B"][:, 0],
+        inputs_bf16["C"][:, 0],
+        args["D"][:, None].expand(-1, _HEAD_DIM).to(torch.bfloat16),
+        dt_bias=args["dt_bias"][:, None].expand(-1, _HEAD_DIM).to(torch.bfloat16),
+        dt_softplus=True,
+    )
+    assert torch.equal(step_out, chunk_out[:, 0].to(torch.bfloat16))
+    assert (step_state - chunk_state).abs().max().item() < _EXACT
+
+    stock_state = state_init.clone()
+    stock_out = UPSTREAM_MAMBA2_SELECTIVE_STATE_UPDATE(
+        stock_state,
+        inputs_bf16["hidden_states"][:, 0],
+        inputs_bf16["dt"][:, 0, :, None].expand(-1, -1, _HEAD_DIM),
+        args["A"][:, None, None].expand(-1, _HEAD_DIM, _STATE),
+        inputs_bf16["B"][:, 0],
+        inputs_bf16["C"][:, 0],
+        args["D"][:, None].expand(-1, _HEAD_DIM).to(torch.bfloat16),
+        dt_bias=args["dt_bias"][:, None].expand(-1, _HEAD_DIM).to(torch.bfloat16),
+        dt_softplus=True,
+    )
+    assert not torch.equal(stock_out, chunk_out[:, 0].to(torch.bfloat16))
 
 
 if __name__ == "__main__":
