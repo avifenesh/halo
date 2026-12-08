@@ -1,0 +1,198 @@
+{
+  "num_repeats": 3,
+  "num_prompts": 16,
+  "max_new_tokens": 128,
+  "arms": {
+    "plain_ar": {
+      "mean_tokens_per_second": 40.642,
+      "stdev_tokens_per_second": 0.2206,
+      "per_repeat_tps": [
+        40.478,
+        40.893,
+        40.556
+      ],
+      "mean_speedup_vs_ar": 1.0,
+      "per_repeat_speedup": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "release_mtp_1p3b_moe": {
+      "mean_tokens_per_second": 49.613,
+      "stdev_tokens_per_second": 0.4206,
+      "per_repeat_tps": [
+        49.971,
+        49.717,
+        49.15
+      ],
+      "mean_speedup_vs_ar": 1.2207,
+      "per_repeat_speedup": [
+        1.2345,
+        1.2158,
+        1.2119
+      ],
+      "mean_accepted_tokens_per_step": 1.852,
+      "exact_greedy_match_rate": 0.25,
+      "max_first_split_logprob_gap": 1.5,
+      "within_halo_bf16_1logprob_bar": false
+    },
+    "arm_c_full_dual_state_dynamic": {
+      "mean_tokens_per_second": 55.988,
+      "stdev_tokens_per_second": 0.7216,
+      "per_repeat_tps": [
+        56.223,
+        56.562,
+        55.178
+      ],
+      "mean_speedup_vs_ar": 1.3776,
+      "per_repeat_speedup": [
+        1.389,
+        1.3832,
+        1.3605
+      ],
+      "mean_accepted_tokens_per_step": 2.2933,
+      "exact_greedy_match_rate": 0.25,
+      "max_first_split_logprob_gap": 0.875,
+      "within_halo_bf16_1logprob_bar": true
+    },
+    "arm_c_full_dual_state_fixed_k8": {
+      "mean_tokens_per_second": 58.782,
+      "stdev_tokens_per_second": 0.7073,
+      "per_repeat_tps": [
+        58.996,
+        59.358,
+        57.993
+      ],
+      "mean_speedup_vs_ar": 1.4463,
+      "per_repeat_speedup": [
+        1.4575,
+        1.4515,
+        1.4299
+      ],
+      "mean_accepted_tokens_per_step": 2.906,
+      "exact_greedy_match_rate": 0.1875,
+      "max_first_split_logprob_gap": 0.875,
+      "within_halo_bf16_1logprob_bar": true
+    }
+  },
+  "raw_repeats": [
+    {
+      "plain_ar": {
+        "tokens_per_second": 40.47800953341544,
+        "speedup_vs_ar": 1.0,
+        "total_tokens": 2048,
+        "elapsed_seconds": 50.59537323121913,
+        "exact_greedy_parity": true
+      },
+      "release_mtp_1p3b_moe": {
+        "tokens_per_second": 49.971431503262814,
+        "speedup_vs_ar": 1.2345328260770916,
+        "mean_accepted_tokens_per_step": 1.851952770208901,
+        "slot1_acceptance_rate": 0.851952770208901,
+        "exact_greedy_match_rate": 0.25,
+        "max_first_split_logprob_gap": 1.5000000596046448,
+        "max_self_prefill_logprob_gap": 2.875,
+        "within_halo_bf16_1logprob_bar": false
+      },
+      "arm_c_full_dual_state_dynamic": {
+        "tokens_per_second": 56.223194931719846,
+        "speedup_vs_ar": 1.388981216709938,
+        "mean_accepted_tokens_per_step": 2.2932584269662923,
+        "mean_chosen_block_size": 1.5584269662921348,
+        "exact_greedy_match_rate": 0.25,
+        "max_first_split_logprob_gap": 0.8749999403953552,
+        "max_self_prefill_logprob_gap": 2.875,
+        "within_halo_bf16_1logprob_bar": true
+      },
+      "arm_c_full_dual_state_fixed_k8": {
+        "tokens_per_second": 58.99607423489964,
+        "speedup_vs_ar": 1.4574845679157507,
+        "mean_accepted_tokens_per_step": 2.905982905982906,
+        "mean_chosen_block_size": 7.739316239316239,
+        "exact_greedy_match_rate": 0.1875,
+        "max_first_split_logprob_gap": 0.8749999403953552,
+        "max_self_prefill_logprob_gap": 3.0,
+        "within_halo_bf16_1logprob_bar": true
+      }
+    },
+    {
+      "plain_ar": {
+        "tokens_per_second": 40.89304987025571,
+        "speedup_vs_ar": 1.0,
+        "total_tokens": 2048,
+        "elapsed_seconds": 50.081860034842975,
+        "exact_greedy_parity": true
+      },
+      "release_mtp_1p3b_moe": {
+        "tokens_per_second": 49.717047670561584,
+        "speedup_vs_ar": 1.215782335343106,
+        "mean_accepted_tokens_per_step": 1.851952770208901,
+        "slot1_acceptance_rate": 0.851952770208901,
+        "exact_greedy_match_rate": 0.25,
+        "max_first_split_logprob_gap": 1.5000000596046448,
+        "max_self_prefill_logprob_gap": 2.875,
+        "within_halo_bf16_1logprob_bar": false
+      },
+      "arm_c_full_dual_state_dynamic": {
+        "tokens_per_second": 56.56196154477911,
+        "speedup_vs_ar": 1.383168086612206,
+        "mean_accepted_tokens_per_step": 2.2932584269662923,
+        "mean_chosen_block_size": 1.5584269662921348,
+        "exact_greedy_match_rate": 0.25,
+        "max_first_split_logprob_gap": 0.8749999403953552,
+        "max_self_prefill_logprob_gap": 2.875,
+        "within_halo_bf16_1logprob_bar": true
+      },
+      "arm_c_full_dual_state_fixed_k8": {
+        "tokens_per_second": 59.35814916639386,
+        "speedup_vs_ar": 1.4515461516009123,
+        "mean_accepted_tokens_per_step": 2.905982905982906,
+        "mean_chosen_block_size": 7.739316239316239,
+        "exact_greedy_match_rate": 0.1875,
+        "max_first_split_logprob_gap": 0.8749999403953552,
+        "max_self_prefill_logprob_gap": 3.0,
+        "within_halo_bf16_1logprob_bar": true
+      }
+    },
+    {
+      "plain_ar": {
+        "tokens_per_second": 40.55616773391679,
+        "speedup_vs_ar": 1.0,
+        "total_tokens": 2048,
+        "elapsed_seconds": 50.49786788132042,
+        "exact_greedy_parity": true
+      },
+      "release_mtp_1p3b_moe": {
+        "tokens_per_second": 49.14987432922204,
+        "speedup_vs_ar": 1.2118964161428498,
+        "mean_accepted_tokens_per_step": 1.851952770208901,
+        "slot1_acceptance_rate": 0.851952770208901,
+        "exact_greedy_match_rate": 0.25,
+        "max_first_split_logprob_gap": 1.5000000596046448,
+        "max_self_prefill_logprob_gap": 2.875,
+        "within_halo_bf16_1logprob_bar": false
+      },
+      "arm_c_full_dual_state_dynamic": {
+        "tokens_per_second": 55.177710160451674,
+        "speedup_vs_ar": 1.360525741052871,
+        "mean_accepted_tokens_per_step": 2.2932584269662923,
+        "mean_chosen_block_size": 1.5584269662921348,
+        "exact_greedy_match_rate": 0.25,
+        "max_first_split_logprob_gap": 0.8749999403953552,
+        "max_self_prefill_logprob_gap": 2.875,
+        "within_halo_bf16_1logprob_bar": true
+      },
+      "arm_c_full_dual_state_fixed_k8": {
+        "tokens_per_second": 57.99288958560991,
+        "speedup_vs_ar": 1.4299400763428378,
+        "mean_accepted_tokens_per_step": 2.905982905982906,
+        "mean_chosen_block_size": 7.739316239316239,
+        "exact_greedy_match_rate": 0.1875,
+        "max_first_split_logprob_gap": 0.8749999403953552,
+        "max_self_prefill_logprob_gap": 3.0,
+        "within_halo_bf16_1logprob_bar": true
+      }
+    }
+  ]
+}

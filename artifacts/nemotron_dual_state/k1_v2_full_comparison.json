@@ -1,0 +1,170 @@
+{
+  "plain_ar": {
+    "tokens_per_second": 40.294,
+    "mean_shard_tokens_per_second": 40.295,
+    "speedup_vs_ar": 1.0,
+    "total_tokens": 3072,
+    "elapsed_seconds": 76.24,
+    "exact_greedy_parity": true,
+    "per_shard_tps": [
+      40.694,
+      40.289,
+      40.243,
+      39.955
+    ]
+  },
+  "release_mtp_1p3b_moe": {
+    "tokens_per_second": 49.088,
+    "speedup_vs_ar": 1.2183,
+    "mean_accepted_tokens_per_step": 1.8557,
+    "exact_greedy_match_rate": 0.3333,
+    "max_first_split_logprob_gap": 1.5,
+    "max_self_prefill_logprob_gap": 2.875,
+    "within_halo_bf16_1logprob_bar": false,
+    "per_shard_tps": [
+      48.553,
+      49.622,
+      48.645,
+      49.53
+    ],
+    "per_shard_tau": [
+      1.8389,
+      1.875,
+      1.8544,
+      1.8544
+    ],
+    "slot1_acceptance_rate": 0.8557
+  },
+  "arm_a_hidden_only_dynamic": {
+    "tokens_per_second": 56.197,
+    "speedup_vs_ar": 1.3947,
+    "mean_accepted_tokens_per_step": 2.2298,
+    "exact_greedy_match_rate": 0.25,
+    "max_first_split_logprob_gap": 0.875,
+    "max_self_prefill_logprob_gap": 1.375,
+    "within_halo_bf16_1logprob_bar": true,
+    "per_shard_tps": [
+      55.647,
+      56.902,
+      57.347,
+      54.893
+    ],
+    "per_shard_tau": [
+      2.211,
+      2.2529,
+      2.2943,
+      2.161
+    ],
+    "mean_chosen_block_size": 1.5
+  },
+  "arm_a_hidden_only_fixed_k8": {
+    "tokens_per_second": 59.539,
+    "speedup_vs_ar": 1.4778,
+    "mean_accepted_tokens_per_step": 2.8532,
+    "exact_greedy_match_rate": 0.2917,
+    "max_first_split_logprob_gap": 1.25,
+    "max_self_prefill_logprob_gap": 1.0,
+    "within_halo_bf16_1logprob_bar": false,
+    "per_shard_tps": [
+      56.815,
+      63.153,
+      59.396,
+      58.793
+    ],
+    "per_shard_tau": [
+      2.7357,
+      3.0158,
+      2.8759,
+      2.7855
+    ],
+    "mean_chosen_block_size": 7.747
+  },
+  "arm_b_gqa_only_dynamic": {
+    "tokens_per_second": 58.09,
+    "speedup_vs_ar": 1.4416,
+    "mean_accepted_tokens_per_step": 2.3371,
+    "exact_greedy_match_rate": 0.25,
+    "max_first_split_logprob_gap": 1.0,
+    "max_self_prefill_logprob_gap": 1.0,
+    "within_halo_bf16_1logprob_bar": true,
+    "per_shard_tps": [
+      58.092,
+      60.375,
+      57.233,
+      56.659
+    ],
+    "per_shard_tau": [
+      2.3283,
+      2.4409,
+      2.3293,
+      2.25
+    ],
+    "mean_chosen_block_size": 1.579
+  },
+  "arm_b_gqa_only_fixed_k8": {
+    "tokens_per_second": 59.739,
+    "speedup_vs_ar": 1.4826,
+    "mean_accepted_tokens_per_step": 2.914,
+    "exact_greedy_match_rate": 0.3333,
+    "max_first_split_logprob_gap": 1.25,
+    "max_self_prefill_logprob_gap": 1.375,
+    "within_halo_bf16_1logprob_bar": false,
+    "per_shard_tps": [
+      58.689,
+      61.212,
+      59.827,
+      59.23
+    ],
+    "per_shard_tau": [
+      2.8476,
+      3.0079,
+      2.9423,
+      2.8582
+    ],
+    "mean_chosen_block_size": 7.745
+  },
+  "arm_c_full_dual_state_dynamic": {
+    "tokens_per_second": 55.938,
+    "speedup_vs_ar": 1.3883,
+    "mean_accepted_tokens_per_step": 2.3128,
+    "exact_greedy_match_rate": 0.2917,
+    "max_first_split_logprob_gap": 0.875,
+    "max_self_prefill_logprob_gap": 2.875,
+    "within_halo_bf16_1logprob_bar": true,
+    "per_shard_tps": [
+      55.077,
+      58.272,
+      55.003,
+      55.399
+    ],
+    "per_shard_tau": [
+      2.2434,
+      2.4427,
+      2.2844,
+      2.2806
+    ],
+    "mean_chosen_block_size": 1.565
+  },
+  "arm_c_full_dual_state_fixed_k8": {
+    "tokens_per_second": 58.681,
+    "speedup_vs_ar": 1.4563,
+    "mean_accepted_tokens_per_step": 2.9264,
+    "exact_greedy_match_rate": 0.2917,
+    "max_first_split_logprob_gap": 0.875,
+    "max_self_prefill_logprob_gap": 3.0,
+    "within_halo_bf16_1logprob_bar": true,
+    "per_shard_tps": [
+      57.276,
+      61.38,
+      59.063,
+      57.006
+    ],
+    "per_shard_tau": [
+      2.8476,
+      3.0766,
+      2.9651,
+      2.8162
+    ],
+    "mean_chosen_block_size": 7.746
+  }
+}

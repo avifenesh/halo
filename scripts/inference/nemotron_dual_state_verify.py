@@ -99,6 +99,20 @@ def _load_dual_state_head_from_dir(
 
 
 @torch.no_grad()
+def _max_self_consistency_logprob_gap(model: torch.nn.Module, seq: torch.Tensor, *, prompt_len: int) -> float:
+    """Measure the widest target log-probability gap between ``seq``'s generated tokens and a single full-sequence
+    prefill of ``seq`` (verifying zero speculative state-rollback corruption beyond BF16 batch-shape tie breaks)."""
+    if seq.shape[1] <= prompt_len:
+        return 0.0
+    logits = model(seq).logits[0, prompt_len - 1 : -1].float()
+    logp = torch.log_softmax(logits, dim=-1)
+    best_logp = logp.max(dim=-1).values
+    chosen_tokens = seq[0, prompt_len:].unsqueeze(-1)
+    chosen_logp = logp.gather(-1, chosen_tokens).squeeze(-1)
+    return float((best_logp - chosen_logp).max().item())
+
+
+@torch.no_grad()
 def _first_split_logprob_gap(model: torch.nn.Module, ar_out: torch.Tensor, spec_out: torch.Tensor) -> tuple[bool, float]:
     """Check token parity and, under BF16 batch-shape rounding splits (agent-docs/optimization/mtp-heads.md#serving),
     measure the target log-probability gap at the first divergence point (must stay <= 1.0 logprob)."""
@@ -236,9 +250,10 @@ def main() -> None:
             eos_token_id=tokenizer.eos_token_id,
         )
         exact_match, split_gap = _first_split_logprob_gap(model, ar_out, spec_res.token_ids)
+        self_gap = _max_self_consistency_logprob_gap(model, spec_res.token_ids, prompt_len=int(input_ids.shape[1]))
         if not exact_match and split_gap > 1.0:
             raise AssertionError(
-                f"Greedy parity logprob gap {split_gap:.4f} > 1.0 on prompt {idx} (beyond BF16 tie-break tolerance)"
+                f"Greedy parity first-split logprob gap {split_gap:.4f} > 1.0 on prompt {idx} (self_gap={self_gap:.4f})"
             )
 
         n_gen = spec_res.generated_tokens
@@ -252,6 +267,7 @@ def main() -> None:
                 "generated_tokens": n_gen,
                 "exact_greedy_match": exact_match,
                 "first_split_logprob_gap": split_gap,
+                "max_self_prefill_logprob_gap": self_gap,
                 "ar_tok_per_s": n_gen / ar_dt,
                 "spec_tok_per_s": spec_res.tokens_per_second,
                 "speedup": (n_gen / spec_res.elapsed_seconds) / (n_gen / ar_dt),
@@ -266,6 +282,7 @@ def main() -> None:
         )
 
     max_gap = max((r["first_split_logprob_gap"] for r in records), default=0.0)
+    max_self_gap = max((r["max_self_prefill_logprob_gap"] for r in records), default=0.0)
     exact_rate = sum(1 for r in records if r["exact_greedy_match"]) / max(1, len(records))
     summary = {
         "model": args.model,
@@ -273,6 +290,7 @@ def main() -> None:
         "num_prompts": len(records),
         "exact_greedy_match_rate": exact_rate,
         "max_first_split_logprob_gap": max_gap,
+        "max_self_prefill_logprob_gap": max_self_gap,
         "within_halo_bf16_1logprob_bar": max_gap <= 1.0,
         "overall_ar_tok_per_s": ar_tokens / max(1e-9, ar_time),
         "overall_spec_tok_per_s": spec_tokens / max(1e-9, spec_time),
