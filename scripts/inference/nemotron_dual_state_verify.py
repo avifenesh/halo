@@ -4,16 +4,15 @@ checkpoint against plain autoregressive decoding on Nemotron-H / hybrid trunks."
 from __future__ import annotations
 
 import argparse
-from functools import partial
 import json
 import logging
-from pathlib import Path
 import time
+from functools import partial
+from pathlib import Path
 
-from safetensors import safe_open
 import torch
+from safetensors import safe_open
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from transformers.cache_utils import DynamicCache
 
 from halo.checkpoint.reading import resolve_checkpoint_weights
 from halo.models.families.nemotron_h import apply_nemotron_h_patches

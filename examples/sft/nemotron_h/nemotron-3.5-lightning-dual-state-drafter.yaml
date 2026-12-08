@@ -20,6 +20,10 @@ mtp_use_ssm_state: true
 mtp_min_acceptance_gain: 0.05
 
 # --- Dataset ---
+# Default public fallback for standalone smoke/repro; for full v3 on-policy multi-domain + multi-turn
+# post-training (18,494 disjoint prose/software/agentic/structured 1-4 turn conversations up to 6K+ tokens),
+# pass --dataset=<path-or-hf-repo-to-train_v3_merged_all.jsonl> (built via scripts/data/harvest_multidomain_nemotron_vllm.py
+# and scripts/data/harvest_multiturn_longctx_nemotron.py).
 dataset:
 - HuggingFaceH4/ultrachat_200k@train_sft
 conversation_field: messages
@@ -36,7 +40,7 @@ max_length: 4096
 per_device_train_batch_size: 1
 per_device_eval_batch_size: 1
 gradient_accumulation_steps: 4
-max_steps: 300
+max_steps: 1100
 
 # --- Optimizer & LR schedule ---
 learning_rate: 3.0e-04

@@ -5,13 +5,12 @@ per-(batch_bucket, block_size) CUDA-graphed parallel block execution."""
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
-from safetensors import safe_open
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from safetensors import safe_open
 
 _PAIRED_LAYERS: tuple[tuple[int, int], ...] = (
     (4, 5),
@@ -32,7 +31,7 @@ class _RMSNorm(nn.Module):
         self.weight = nn.Parameter(torch.ones(dim))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        from vllm import _custom_ops as ops
+        from vllm import _custom_ops as ops  # noqa: PLC0415 — optional vLLM-image dependency
 
         out = torch.empty_like(x)
         ops.rms_norm(out, x, self.weight, self.eps)
@@ -46,7 +45,7 @@ def _get_ssm_read_kernel() -> Any:
     global _SSM_READ_KERNEL
     if _SSM_READ_KERNEL is not None:
         return _SSM_READ_KERNEL
-    from vllm.triton_utils import tl, triton
+    from vllm.triton_utils import tl, triton  # noqa: PLC0415 — optional vLLM-image dependency
 
     @triton.jit
     def _ssm_read_kernel(
@@ -151,7 +150,7 @@ class _VllmPagedTargetKvCrossAttention(nn.Module):
         max_seqlen_k: int,
         block_table: torch.Tensor,
     ) -> torch.Tensor:
-        from vllm.vllm_flash_attn import flash_attn_varlen_func
+        from vllm.vllm_flash_attn import flash_attn_varlen_func  # noqa: PLC0415 — optional vLLM-image dependency
 
         batch, block_size, _ = h.shape
         q = self.q_proj(self.pre_norm(h)).view(batch * block_size, self.num_q_heads, self.head_dim)
@@ -333,7 +332,7 @@ class _VllmDualStateCore(nn.Module):
 
 
 def _build_stage_inputs_kernel():
-    from vllm.triton_utils import tl, triton
+    from vllm.triton_utils import tl, triton  # noqa: PLC0415 — optional vLLM-image dependency
 
     @triton.jit
     def _stage_dual_state_inputs_kernel(
@@ -430,12 +429,27 @@ def _build_stage_inputs_kernel():
     return _stage_dual_state_inputs_kernel
 
 
-def install_vllm_zero_kv_dual_state_hooks() -> None:
+def install_vllm_zero_kv_dual_state_hooks(
+    *,
+    safetensors_path: str,
+    use_kv: bool = True,
+    use_ssm: bool = True,
+    enable_cudagraph: bool = True,
+    record_telemetry: bool = True,
+) -> None:
     """Register `ZeroKvDualStateV2Speculator` inside vLLM 0.32.0's Model Runner V2 (`BaseSpeculator`)."""
-    from vllm.v1.worker.gpu.model_runner import GPUModelRunner as V2ModelRunner
-    import vllm.v1.worker.gpu.spec_decode as v2_sd
-    from vllm.v1.worker.gpu.spec_decode.speculator import BaseSpeculator
+    import vllm.v1.worker.gpu.model_runner as v2_mr_mod  # noqa: PLC0415
+    import vllm.v1.worker.gpu.spec_decode as v2_sd  # noqa: PLC0415
+    from vllm.v1.worker.gpu.model_runner import GPUModelRunner as V2ModelRunner  # noqa: PLC0415
+    from vllm.v1.worker.gpu.spec_decode.speculator import BaseSpeculator  # noqa: PLC0415
 
+    v2_sd._halo_dual_state_opts = {
+        "safetensors_path": safetensors_path,
+        "use_kv": use_kv,
+        "use_ssm": use_ssm,
+        "enable_cudagraph": enable_cudagraph,
+        "record_telemetry": record_telemetry,
+    }
     if getattr(v2_sd, "_halo_dual_state_installed", False):
         return
 
@@ -460,11 +474,12 @@ def install_vllm_zero_kv_dual_state_hooks() -> None:
             self.pcp_manager = None
             self.runner: Any = None
 
-            ckpt_path = os.environ["HALO_DUAL_STATE_SAFENTENSORS"]
-            self.use_kv = os.environ.get("HALO_DUAL_STATE_USE_KV", "1") == "1"
-            self.use_ssm = os.environ.get("HALO_DUAL_STATE_USE_SSM", "1") == "1"
-            self.enable_cudagraph = os.environ.get("HALO_DUAL_STATE_CUDAGRAPH", "1") == "1"
-            self.record_telemetry = os.environ.get("HALO_DUAL_STATE_TELEMETRY", "1") == "1"
+            opts: dict[str, Any] = v2_sd._halo_dual_state_opts
+            ckpt_path = str(opts["safetensors_path"])
+            self.use_kv = bool(opts["use_kv"])
+            self.use_ssm = bool(opts["use_ssm"])
+            self.enable_cudagraph = bool(opts["enable_cudagraph"])
+            self.record_telemetry = bool(opts["record_telemetry"])
 
             self.core = _VllmDualStateCore(
                 hidden_size=self.hidden_size,
@@ -477,7 +492,7 @@ def install_vllm_zero_kv_dual_state_hooks() -> None:
             )
             state: dict[str, torch.Tensor] = {}
             with safe_open(ckpt_path, framework="pt", device="cpu") as reader:
-                for key in reader.keys():
+                for key in reader:
                     if "dual_state." in key:
                         state[key.split("dual_state.", 1)[1]] = reader.get_tensor(key)
             missing, unexpected = self.core.load_state_dict(state, strict=True)
@@ -615,9 +630,7 @@ def install_vllm_zero_kv_dual_state_hooks() -> None:
                 self._mamba_bt_ptrs = torch.zeros(len(_PAIRED_LAYERS), dtype=torch.int64, device=self.device)
 
             self._caches_bound = True
-            import vllm.v1.worker.gpu.spec_decode as v2_sd_ref
-
-            v2_sd_ref._halo_last_speculator = self
+            v2_sd._halo_last_speculator = self
 
         def _select_bucket(self, num_reqs: int) -> int:
             for b in _CG_BUCKETS:
@@ -640,8 +653,8 @@ def install_vllm_zero_kv_dual_state_hooks() -> None:
                 max_seqlen_k=self.max_model_len,
                 block_table=self._static_attn_bt[:b_pad] if self.use_kv else None,
             )
-            logits = F.linear(draft_hidden.reshape(b_pad * k_spec, -1), self.lm_head_weight)
-            torch.argmax(logits, dim=-1, out=self._static_pred[:b_pad, :k_spec].view(-1))
+            logits = F.linear(draft_hidden.reshape(b_pad, k_spec, -1), self.lm_head_weight)
+            torch.argmax(logits, dim=-1, out=self._static_pred[:b_pad, :k_spec])
 
         def _run_or_capture(self, b_pad: int, k_spec: int) -> None:
             if not self.enable_cudagraph:
@@ -766,7 +779,7 @@ def install_vllm_zero_kv_dual_state_hooks() -> None:
 
     def _patched_init_speculator(vllm_config: Any, device: torch.device, req_states: Any):
         spec = vllm_config.speculative_config
-        if spec is not None and os.environ.get("HALO_VLLM_ENABLE_DUAL_STATE") == "1" and spec.use_ngram():
+        if spec is not None and bool(getattr(v2_sd, "_halo_dual_state_opts", None)) and spec.use_ngram():
             return ZeroKvDualStateV2Speculator(vllm_config, device, req_states)
         return orig_init_spec(vllm_config, device, req_states)
 
@@ -782,8 +795,6 @@ def install_vllm_zero_kv_dual_state_hooks() -> None:
             self.speculator.bind_target_model(self.model)
 
     v2_sd.init_speculator = _patched_init_speculator
-    import vllm.v1.worker.gpu.model_runner as v2_mr_mod
-
     v2_mr_mod.init_speculator = _patched_init_speculator
     V2ModelRunner.__init__ = _patched_v2_init
     V2ModelRunner.load_model = _patched_v2_load

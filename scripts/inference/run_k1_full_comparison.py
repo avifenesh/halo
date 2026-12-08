@@ -8,23 +8,23 @@ Every speculative arm is checked for 100% exact greedy token parity against Plai
 from __future__ import annotations
 
 import argparse
-from functools import partial
 import json
 import logging
-from pathlib import Path
 import time
+from functools import partial
+from pathlib import Path
 
-from safetensors import safe_open
 import torch
+from safetensors import safe_open
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from halo.checkpoint.reading import resolve_checkpoint_weights
 from halo.models.families.nemotron_h import apply_nemotron_h_patches
 from halo.models.head_transform import resolve_head_transform
 from halo.models.introspection.config_access import text_config
-from halo.models.introspection.module_tree import backbone_with_layers, decoder_layers
-from halo.models.mtp.head import attach_mtp_head_module, build_mtp_head, mtp_head_path
-from halo.models.mtp.spec import mtp_draft_layer_index, require_mtp_head_spec, stored_head_prefix
+from halo.models.introspection.module_tree import backbone_with_layers
+from halo.models.mtp.head import build_mtp_head, mtp_head_path
+from halo.models.mtp.spec import require_mtp_head_spec, stored_head_prefix
 from halo.models.mtp.speculative import (
     _advance_mamba2_state_from_projected,
     _crop_gqa_caches,
@@ -245,7 +245,7 @@ def main() -> None:
         rel_exact = 0
         rel_max_gap = 0.0
         rel_max_self_gap = 0.0
-        for idx, (inp, gold) in enumerate(zip(input_tensors, ar_outputs, strict=True)):
+        for inp, gold in zip(input_tensors, ar_outputs, strict=True):
             out_ids, st, acc, dt = _release_1step_speculative_decode(
                 model, rel_head, inp, max_new_tokens=args.max_new_tokens, eos_token_id=tokenizer.eos_token_id
             )

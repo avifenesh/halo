@@ -3,9 +3,9 @@ GQA KV rollback, sub-millisecond Mamba-2 accepted-prefix state commit, and MoE-H
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from functools import partial
-import time
 
 import torch
 import torch.nn as nn
@@ -49,10 +49,7 @@ def select_dynamic_block_width(
     ``slot_confidences`` holds per-slot acceptance estimates ``alpha_hat_j in [0, 1]`` of shape ``[gamma_max]`` (or
     ``[B, gamma_max]``, averaged across active rows).
     """
-    if slot_confidences.dim() == 2:
-        alphas = slot_confidences.float().mean(dim=0)
-    else:
-        alphas = slot_confidences.float()
+    alphas = slot_confidences.float().mean(dim=0) if slot_confidences.dim() == 2 else slot_confidences.float()
     gamma_max = int(alphas.numel())
     if gamma_max <= 1:
         return 1
@@ -96,9 +93,15 @@ def _snapshot_recurrent_caches(cache: DynamicCache) -> dict[int, tuple[torch.Ten
     for idx, layer in enumerate(getattr(cache, "layers", ())):
         conv_store = getattr(layer, "conv_states", None)
         rec_store = getattr(layer, "recurrent_states", None)
-        if isinstance(conv_store, dict) and 0 in conv_store and isinstance(rec_store, dict) and 0 in rec_store:
-            if conv_store[0] is not None and rec_store[0] is not None:
-                snap[idx] = (conv_store[0].clone(), rec_store[0].clone())
+        if (
+            isinstance(conv_store, dict)
+            and 0 in conv_store
+            and isinstance(rec_store, dict)
+            and 0 in rec_store
+            and conv_store[0] is not None
+            and rec_store[0] is not None
+        ):
+            snap[idx] = (conv_store[0].clone(), rec_store[0].clone())
     return snap
 
 
@@ -107,10 +110,9 @@ def _crop_gqa_caches(cache: DynamicCache, target_len: int) -> None:
     for layer in getattr(cache, "layers", ()):
         keys = getattr(layer, "keys", None)
         values = getattr(layer, "values", None)
-        if isinstance(keys, torch.Tensor) and isinstance(values, torch.Tensor) and keys.dim() == 4:
-            if keys.shape[2] > target_len:
-                layer.keys = keys[:, :, :target_len, :]
-                layer.values = values[:, :, :target_len, :]
+        if isinstance(keys, torch.Tensor) and isinstance(values, torch.Tensor) and keys.dim() == 4 and keys.shape[2] > target_len:
+            layer.keys = keys[:, :, :target_len, :]
+            layer.values = values[:, :, :target_len, :]
 
 
 def _advance_mamba2_state_from_projected(

@@ -9,12 +9,13 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import multiprocessing as mp
 import os
 from pathlib import Path
 from typing import Any
+
+from transformers import AutoTokenizer
 
 from scripts.data.harvest_multidomain_nemotron_vllm import (
     _forbidden_benchmark_substrings,
@@ -82,7 +83,7 @@ def _collect_multiturn_and_longctx_seeds(
     existing_seed_jsonl: str | None,
     dataset_cache: str | None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    from datasets import load_dataset
+    from datasets import load_dataset  # noqa: PLC0415 — optional data-harvest dependency
 
     forbidden_subs = _forbidden_benchmark_substrings()
     seen: set[str] = set()
@@ -245,8 +246,7 @@ def _worker_multiturn(
     shard_out: str,
 ) -> None:
     os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
-    from transformers import AutoTokenizer
-    from vllm import LLM, SamplingParams
+    from vllm import LLM, SamplingParams  # noqa: PLC0415 — optional vLLM-image dependency
 
     tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
     llm = LLM(
@@ -348,7 +348,7 @@ def main() -> None:
             print(f"MULTITURN_SEEDS_EXTRACTED: total={len(all_items)}")
             return
     else:
-        all_items = [json.loads(l) for l in seed_path.read_text(encoding="utf-8").splitlines() if l.strip()]
+        all_items = [json.loads(line) for line in seed_path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     ctx = mp.get_context("spawn")
     procs = []

@@ -17,6 +17,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from transformers import AutoTokenizer
+
 from scripts.inference.domain_prompt_builder import _CODE_CORPUS, _DOMAIN_TASKS, _PROSE_CORPUS, _STRUCTURED_CORPUS
 
 
@@ -44,9 +46,7 @@ def _is_clean_prompt(text: str, seen: set[str], forbidden_subs: tuple[str, ...],
         if sub in norm:
             return False
     digest = hashlib.sha256(norm.encode("utf-8")).hexdigest()
-    if digest in seen:
-        return False
-    return True
+    return digest not in seen
 
 
 def _extract_first_user_from_messages(msgs: Any) -> str:
@@ -71,7 +71,7 @@ def _collect_multidomain_prompts(
     existing_eval_jsonl: str | None,
     dataset_cache: str | None,
 ) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
-    from datasets import load_dataset
+    from datasets import load_dataset  # noqa: PLC0415
 
     forbidden_subs = _forbidden_benchmark_substrings()
     seen: set[str] = set()
@@ -216,8 +216,7 @@ def _worker_run(
     shard_out: str,
 ) -> None:
     os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
-    from transformers import AutoTokenizer
-    from vllm import LLM, SamplingParams
+    from vllm import LLM, SamplingParams  # noqa: PLC0415 — optional vLLM-image dependency
 
     tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
     rendered: list[str] = []

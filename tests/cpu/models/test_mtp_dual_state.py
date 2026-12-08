@@ -2,14 +2,13 @@
 """Unit tests for the Zero-KV Dual-State block speculative drafter: trunk pair resolution, exact multi-document
 Mamba-2 anchor state extraction, train/eval forward hooks across scopes, and lossless greedy speculative decoding."""
 
-from functools import partial
 import json
+from functools import partial
 
 import pytest
 import torch
 import torch.nn.functional as F
 from transformers import CONFIG_MAPPING, NemotronHConfig, NemotronHForCausalLM
-from transformers.cache_utils import DynamicCache
 
 from halo.configs.sft import MtpArguments
 from halo.model_loading.parallel.keyed_init import draw_from_scratch_
@@ -331,3 +330,7 @@ def test_batched_speculative_decode_dual_state_matches_per_row_greedy_ar():
         )
         assert torch.equal(single.token_ids[0], batched_fixed.sequences[b]), (b, single.token_ids[0], batched_fixed.sequences[b])
         assert torch.equal(single.token_ids[0], batched_dyn.sequences[b]), (b, single.token_ids[0], batched_dyn.sequences[b])
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))

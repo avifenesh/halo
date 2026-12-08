@@ -22,13 +22,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
-from pathlib import Path
 import time
+from pathlib import Path
 from typing import Any
 
 from transformers import AutoTokenizer
 
+from halo.env import env_pinned
 from scripts.inference.domain_prompt_builder import build_domain_prompt_token_lists
 
 _AGENTIC_CORPUS: tuple[str, ...] = (
@@ -165,7 +165,7 @@ def build_multiturn_prompt_tokens(
         ),
     }
     final_tasks = {
-        "prose": _DOMAIN_TASKS_FALLBACK_PROSE if False else "Synthesize every prior turn in our conversation above into a final verified operational architecture checklist and failure-mode matrix.",
+        "prose": "Synthesize every prior turn in our conversation above into a final verified operational architecture checklist and failure-mode matrix.",
         "code": "Integrate and extend all prior turns in our conversation above with a complete async worker pool, deterministic unit tests, and complexity bounds.",
         "agentic": "Given every tool call and observation across the turns above, verify all post-conditions and emit the next JSON `tool_calls` payload plus final incident state.",
         "structured": "Unify all schemas and manifests from our prior turns above into a single consistent transactional SQL migration + validated JSON configuration bundle.",
@@ -195,7 +195,7 @@ def build_multiturn_prompt_tokens(
 
 
 def _parse_dynamic_schedule(spec_str: str) -> list[tuple[int, int, int]]:
-    # Format: "1-1:3,2-4:2,5-8:1,9-256:0"
+    """Parse batch-range schedule string such as `1-1:3,2-16:2,17-48:1,49-128:0`."""
     out: list[tuple[int, int, int]] = []
     for item in spec_str.split(","):
         item = item.strip()
@@ -227,23 +227,28 @@ def main() -> None:
     parser.add_argument("--output-json", required=True)
     args = parser.parse_args()
 
-    os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
-
     if args.mode.startswith("dual_state"):
         assert args.dual_state_safetensors, "--dual-state-safetensors required for dual_state modes"
-        os.environ["HALO_VLLM_ENABLE_DUAL_STATE"] = "1"
-        os.environ["HALO_DUAL_STATE_SAFENTENSORS"] = args.dual_state_safetensors
-        os.environ["HALO_DUAL_STATE_CUDAGRAPH"] = "1"
-        from scripts.inference.vllm_zero_kv_dual_state_proposer import install_vllm_zero_kv_dual_state_hooks
+        from scripts.inference.vllm_zero_kv_dual_state_proposer import (  # noqa: PLC0415
+            install_vllm_zero_kv_dual_state_hooks,
+        )
 
-        install_vllm_zero_kv_dual_state_hooks()
+        install_vllm_zero_kv_dual_state_hooks(
+            safetensors_path=args.dual_state_safetensors,
+            enable_cudagraph=True,
+        )
 
-    from vllm import LLM, SamplingParams
-    import vllm.v1.worker.gpu.spec_decode as v2_sd
+    import torch  # noqa: PLC0415 — optional vLLM-image dependency
+    import vllm.v1.worker.gpu.spec_decode as v2_sd  # noqa: PLC0415 — optional vLLM-image dependency
+    from vllm import LLM, SamplingParams  # noqa: PLC0415 — optional vLLM-image dependency
+    from vllm.config.speculative import SpeculativeConfig  # noqa: PLC0415 — optional vLLM-image dependency
+    from vllm.v1.attention.backends.mamba_attn import BaseMambaAttentionMetadataBuilder  # noqa: PLC0415
 
-    # Fix vLLM 0.32.0 SpeculativeConfig.__repr__ bug when num_speculative_tokens_per_batch_size is set on ngram_gpu / mtp
-    from vllm.config.speculative import SpeculativeConfig
-
+    # Fix two upstream vLLM 0.32.0 bugs with `num_speculative_tokens_per_batch_size` on hybrid Mamba models:
+    # 1) SpeculativeConfig.__repr__ assumes draft_model_config is non-None.
+    # 2) BaseMambaAttentionMetadataBuilder.build_for_cudagraph_capture asserts `m.max_query_len == 1 + self.num_spec_tokens`,
+    #    right after asserting `m.max_query_len <= 1 + self.num_spec_tokens`, breaking FULL CUDA graph capture for dynamic
+    #    batch-size schedules where `1 <= m.max_query_len <= 1 + self.num_spec_tokens`.
     orig_repr = SpeculativeConfig.__repr__
 
     def _safe_repr(self: Any) -> str:
@@ -253,6 +258,14 @@ def main() -> None:
             return f"SpeculativeConfig(method={self.method!r}, num_spec_tokens={self.num_speculative_tokens})"
 
     SpeculativeConfig.__repr__ = _safe_repr  # type: ignore[method-assign]
+
+    def _dynamic_mamba_cg_capture(self: Any, common_attn_metadata: Any) -> Any:
+        m = common_attn_metadata
+        assert m.max_query_len <= 1 + self.num_spec_tokens and m.num_reqs <= self.decode_cudagraph_max_bs
+        num_accepted_tokens = torch.diff(m.query_start_loc) if self.num_spec_tokens > 0 else None
+        return self.build(0, m, num_accepted_tokens=num_accepted_tokens)
+
+    BaseMambaAttentionMetadataBuilder.build_for_cudagraph_capture = _dynamic_mamba_cg_capture  # type: ignore[method-assign]
 
     dyn_sched = _parse_dynamic_schedule(args.dynamic_schedule) if args.dynamic_schedule else None
 
@@ -302,18 +315,19 @@ def main() -> None:
 
     tokenizer = AutoTokenizer.from_pretrained(args.model_path, trust_remote_code=True)
     t_init0 = time.perf_counter()
-    llm = LLM(
-        model=args.model_path,
-        trust_remote_code=True,
-        dtype="bfloat16",
-        max_model_len=args.max_model_len,
-        max_num_seqs=args.max_num_seqs,
-        gpu_memory_utilization=args.gpu_memory_utilization,
-        enforce_eager=False,
-        enable_prefix_caching=False,
-        disable_log_stats=False,
-        speculative_config=spec_cfg,
-    )
+    with env_pinned("VLLM_ENABLE_V1_MULTIPROCESSING", "0"):
+        llm = LLM(
+            model=args.model_path,
+            trust_remote_code=True,
+            dtype="bfloat16",
+            max_model_len=args.max_model_len,
+            max_num_seqs=args.max_num_seqs,
+            gpu_memory_utilization=args.gpu_memory_utilization,
+            enforce_eager=False,
+            enable_prefix_caching=False,
+            disable_log_stats=False,
+            speculative_config=spec_cfg,
+        )
     init_s = time.perf_counter() - t_init0
 
     # Extract KV cache token capacity & peak memory from vLLM engine

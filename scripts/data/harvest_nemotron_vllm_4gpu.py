@@ -10,6 +10,8 @@ import multiprocessing as mp
 import os
 from pathlib import Path
 
+from transformers import AutoTokenizer
+
 
 def _prompt_digest(text: str) -> str:
     normalized = " ".join(text.strip().lower().split())
@@ -17,7 +19,7 @@ def _prompt_digest(text: str) -> str:
 
 
 def _collect_disjoint_prompts(num_train: int, num_eval: int, *, dataset_cache: str | None) -> tuple[list[str], list[str]]:
-    from datasets import load_dataset
+    from datasets import load_dataset  # noqa: PLC0415 — optional data-harvest dependency
 
     ds_eval = load_dataset("HuggingFaceH4/ultrachat_200k", split="test_sft", streaming=True, cache_dir=dataset_cache)
     eval_prompts: list[str] = []
@@ -63,8 +65,7 @@ def _worker_run(
     shard_out: str,
 ) -> None:
     os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
-    from transformers import AutoTokenizer
-    from vllm import LLM, SamplingParams
+    from vllm import LLM, SamplingParams  # noqa: PLC0415 — optional vLLM-image dependency
 
     tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
     rendered = [
@@ -85,7 +86,7 @@ def _worker_run(
 
     out_file = Path(shard_out)
     with out_file.open("w", encoding="utf-8") as handle:
-        for prompt, rendered_prompt, out in zip(shard_prompts, rendered, outputs, strict=True):
+        for prompt, _rendered_prompt, out in zip(shard_prompts, rendered, outputs, strict=True):
             if not out.outputs:
                 continue
             raw_reply = out.outputs[0].text

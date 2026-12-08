@@ -3,9 +3,9 @@ shell, so the trunk's load and its ignore patterns stay untouched and one path s
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from functools import partial
-import logging
 
 import torch
 import torch.nn as nn

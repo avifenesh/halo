@@ -10,14 +10,14 @@ import argparse
 import json
 import math
 import os
-from pathlib import Path
 import time
+from pathlib import Path
 
-from safetensors.torch import save_file
 import torch
 import torch.distributed as dist
 import torch.nn as nn
 import torch.nn.functional as F
+from safetensors.torch import save_file
 from torch.nn.parallel import DistributedDataParallel as DDP
 from torch.utils.data import DataLoader, Dataset
 from torch.utils.data.distributed import DistributedSampler
@@ -116,11 +116,11 @@ class _DFlash2DecoderLayerTrain(nn.Module):
         self.mlp_conv = _DFlash2GroupedConvTrain(hidden_size, taps, group_size, block_size)
 
     def project_context_kv(self, normed_ctx: torch.Tensor, cos_ctx: torch.Tensor, sin_ctx: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        # normed_ctx: [B, L, D] -> returns k_ctx, v_ctx: [B, H_kv, L, head_dim]
-        b, l, _ = normed_ctx.shape
-        k = self.k_norm(self.k_proj(normed_ctx).view(b, l, self.num_kv_heads, self.head_dim))
+        """Project normalized context states into NeoX-RoPE keys and values of shape `[B, H_kv, L, head_dim]`."""
+        b, seq_len, _ = normed_ctx.shape
+        k = self.k_norm(self.k_proj(normed_ctx).view(b, seq_len, self.num_kv_heads, self.head_dim))
         k = _apply_neox_rope(k, cos_ctx.unsqueeze(2), sin_ctx.unsqueeze(2)).transpose(1, 2)
-        v = self.v_proj(normed_ctx).view(b, l, self.num_kv_heads, self.head_dim).transpose(1, 2)
+        v = self.v_proj(normed_ctx).view(b, seq_len, self.num_kv_heads, self.head_dim).transpose(1, 2)
         return k, v
 
     def forward(
@@ -133,7 +133,6 @@ class _DFlash2DecoderLayerTrain(nn.Module):
         sin_q: torch.Tensor,
         ctx_mask: torch.Tensor,
     ) -> torch.Tensor:
-        # h: [B, M, Q, D]
         b, m, q_len, d = h.shape
         n_blk = b * m
         flat = h.view(n_blk, q_len, d)

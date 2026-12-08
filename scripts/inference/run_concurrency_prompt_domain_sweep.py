@@ -9,11 +9,11 @@ Compares:
 from __future__ import annotations
 
 import argparse
-from functools import partial
 import json
 import logging
-from pathlib import Path
 import time
+from functools import partial
+from pathlib import Path
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer

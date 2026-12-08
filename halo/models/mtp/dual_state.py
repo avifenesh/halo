@@ -3,17 +3,17 @@ recurrent states and frozen GQA KV caches directly with zero extra KV or SSM cac
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import copy
-from functools import partial
 import logging
 import math
+from collections.abc import Callable
+from functools import partial
 from typing import NamedTuple
 
-from accelerate import init_empty_weights
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from accelerate import init_empty_weights
 
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX, at_least_fp32, logit_chunk_rows
 from halo.models.head_transform import resolve_head_transform
@@ -606,9 +606,7 @@ class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
             if self.use_ssm_state and cache_layers is not None and pair.recurrent_index < len(cache_layers):
                 rec_layer = cache_layers[pair.recurrent_index]
                 rec_store = getattr(rec_layer, "recurrent_states", None)
-                if isinstance(rec_store, dict) and 0 in rec_store and rec_store[0] is not None:
-                    rec_tensor = rec_store[0].unsqueeze(1)
-                elif isinstance(rec_store, list) and rec_store and rec_store[0] is not None:
+                if isinstance(rec_store, dict) and 0 in rec_store and rec_store[0] is not None or isinstance(rec_store, list) and rec_store and rec_store[0] is not None:
                     rec_tensor = rec_store[0].unsqueeze(1)
                 elif isinstance(rec_store, torch.Tensor):
                     rec_tensor = rec_store.unsqueeze(1)
