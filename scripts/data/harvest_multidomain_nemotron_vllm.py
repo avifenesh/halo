@@ -243,6 +243,7 @@ def _worker_run(
     sampling = SamplingParams(temperature=0.0, max_tokens=max_new_tokens)
     outputs = llm.generate(rendered, sampling)
 
+    uses_reasoning_field = "reasoning_content" in str(getattr(tokenizer, "chat_template", "") or "")
     out_file = Path(shard_out)
     with out_file.open("w", encoding="utf-8") as handle:
         for item, out in zip(kept_items, outputs, strict=True):
@@ -251,7 +252,9 @@ def _worker_run(
             raw_reply = out.outputs[0].text
             if not raw_reply.strip():
                 continue
-            if "</think>" in raw_reply:
+            if not uses_reasoning_field:
+                assistant_msg = {"role": "assistant", "content": raw_reply}
+            elif "</think>" in raw_reply:
                 reasoning, _, answer = raw_reply.partition("</think>")
                 assistant_msg = {"role": "assistant", "reasoning_content": reasoning, "content": answer}
             else:

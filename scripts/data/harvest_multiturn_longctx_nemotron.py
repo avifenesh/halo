@@ -232,7 +232,9 @@ def _collect_multiturn_and_longctx_seeds(
     return mt_items, lc_items
 
 
-def _assistant_dict_from_raw(raw_reply: str) -> dict[str, str]:
+def _assistant_dict_from_raw(raw_reply: str, *, uses_reasoning_field: bool = True) -> dict[str, str]:
+    if not uses_reasoning_field:
+        return {"role": "assistant", "content": raw_reply}
     if "</think>" in raw_reply:
         reasoning, _, answer = raw_reply.partition("</think>")
         return {"role": "assistant", "reasoning_content": reasoning, "content": answer}
@@ -249,6 +251,7 @@ def _worker_multiturn(
     from vllm import LLM, SamplingParams  # noqa: PLC0415 — optional vLLM-image dependency
 
     tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
+    uses_reasoning_field = "reasoning_content" in str(getattr(tokenizer, "chat_template", "") or "")
     llm = LLM(
         model=model_path,
         tensor_parallel_size=1,
@@ -292,7 +295,9 @@ def _worker_multiturn(
             if not out.outputs or not out.outputs[0].text.strip():
                 active[i] = False
                 continue
-            histories[i].append(_assistant_dict_from_raw(out.outputs[0].text))
+            histories[i].append(
+                _assistant_dict_from_raw(out.outputs[0].text, uses_reasoning_field=uses_reasoning_field)
+            )
 
     out_file = Path(shard_out)
     written = 0
