@@ -353,7 +353,12 @@ def main() -> None:
         pass
 
     if args.cells_json:
-        cells = json.loads(args.cells_json)
+        cells_raw = (
+            Path(args.cells_json).read_text(encoding="utf-8")
+            if Path(args.cells_json).is_file()
+            else args.cells_json
+        )
+        cells = json.loads(cells_raw)
     else:
         cells = []
         # Full Concurrency x Prompt Size x Multi-Domain x Multi-Turn Grid
