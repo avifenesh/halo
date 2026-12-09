@@ -31,16 +31,22 @@ from halo.distributed.parallelism_config import ParallelismConfig
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX
 from halo.model_loading.parallel.loader import load_distributed_model
 from halo.models.introspection.config_access import text_config
-from halo.models.introspection.module_tree import backbone_with_layers
+from halo.models.introspection.module_tree import backbone_with_layers, decoder_layers
 from halo.models.mtp.dual_state import (
     _BASE_LOSS_SHARE,
+    _DEFAULT_DRAFT_WIDTH,
     _DPACE_SURVIVAL_FLOOR,
     _FEEDBACK_SHORTLIST_K,
+    _MAX_BLOCK_SIZE,
     ZeroKvDualStateHead,
+    _apply_partial_rope,
+    _attention_geometry,
+    _DualStateCore,
+    _recurrent_geometry,
+    _RMSNorm,
     _select_row_anchors,
-    build_dual_state_head,
 )
-from halo.models.mtp.spec import MtpObjective, resolve_dual_state_pairs
+from halo.models.mtp.spec import DUAL_STATE_SUBMODULE, MTP_HEAD_SPECS, MtpObjective, resolve_dual_state_pairs
 from halo.runtime.process_group import init_distributed
 
 
@@ -107,8 +113,8 @@ def run_extract(args: argparse.Namespace) -> None:
     torch.cuda.set_device(device)
 
     pc = ParallelismConfig(
-        expert_parallel_size=1,
-        expert_tensor_parallel_size=dist.get_world_size(),
+        ep_size=1,
+        expert_tp_size=dist.get_world_size(),
         ep_lazy_loading=False,
         max_concurrent_loading=2,
         use_grouped_gemm=True,
@@ -129,10 +135,10 @@ def run_extract(args: argparse.Namespace) -> None:
     t_cfg = text_config(model.config)
     pairs = resolve_dual_state_pairs(model.config, max_pairs=args.num_draft_layers, ssm_pairing="kv_blind_tail")
     attn_indices = [p.attention_index for p in pairs]
-    num_kv_heads = int(t_cfg.num_key_value_heads)
-    head_dim = int(getattr(t_cfg, "head_dim", None) or (t_cfg.hidden_size // t_cfg.num_attention_heads))
+    num_kv_heads, head_dim = _attention_geometry(t_cfg)
 
-    backbone, layers = backbone_with_layers(model)
+    backbone = backbone_with_layers(model)
+    layers = decoder_layers(backbone)
     emb_mod = model.get_input_embeddings()
     lm_head_mod = model.get_output_embeddings()
 
@@ -161,17 +167,36 @@ def run_extract(args: argparse.Namespace) -> None:
 
     k_buf: dict[int, torch.Tensor] = {}
     v_buf: dict[int, torch.Tensor] = {}
+    pos_emb_buf: dict[int, tuple[torch.Tensor, torch.Tensor]] = {}
     hooks = []
     for slot_i, layer_idx in enumerate(attn_indices):
         layer = layers[layer_idx]
-        attn_mod = getattr(layer, "mixer", None) or getattr(layer, "self_attn", None)
+        attn_mod = getattr(layer, "self_attn", None) or getattr(layer, "mixer", None)
         assert attn_mod is not None and hasattr(attn_mod, "k_proj") and hasattr(attn_mod, "v_proj")
 
-        def _make_khook(si: int):
+        def _make_pos_hook(si: int):
+            def _ph(_m: Any, _a: Any, kwargs: dict[str, Any]) -> None:
+                if rank == 0:
+                    pe = kwargs.get("position_embeddings")
+                    if isinstance(pe, tuple) and len(pe) == 2:
+                        pos_emb_buf[si] = pe
+
+            return _ph
+
+        def _make_khook(si: int, amod: nn.Module):
             def _kh(_m: Any, _inp: Any, out: torch.Tensor) -> None:
                 if rank == 0:
                     b, l_len, _ = out.shape
-                    k_buf[si] = out.detach().view(b, l_len, num_kv_heads, head_dim).transpose(1, 2)[0].to(torch.bfloat16)
+                    k = out.detach().view(b, l_len, num_kv_heads, head_dim)
+                    k_norm = getattr(amod, "k_norm", None)
+                    if k_norm is not None:
+                        k = k_norm(k)
+                    k = k.transpose(1, 2)
+                    pe = pos_emb_buf.get(si)
+                    if pe is not None and getattr(amod, "rotary_emb", None) is not None:
+                        cos, sin = pe
+                        k = _apply_partial_rope(k, cos.unsqueeze(1), sin.unsqueeze(1))
+                    k_buf[si] = k[0].to(torch.bfloat16)
 
             return _kh
 
@@ -183,7 +208,8 @@ def run_extract(args: argparse.Namespace) -> None:
 
             return _vh
 
-        hooks.append(attn_mod.k_proj.register_forward_hook(_make_khook(slot_i)))
+        hooks.append(layer.register_forward_pre_hook(_make_pos_hook(slot_i), with_kwargs=True))
+        hooks.append(attn_mod.k_proj.register_forward_hook(_make_khook(slot_i, attn_mod)))
         hooks.append(attn_mod.v_proj.register_forward_hook(_make_vhook(slot_i)))
 
     tokenizer.padding_side = "right"
@@ -215,7 +241,9 @@ def run_extract(args: argparse.Namespace) -> None:
 
             if rank == 0:
                 pos_ids = batch["position_ids"][0]
-                doc_ids = (pos_ids == 0).to(torch.int16).cumsum(dim=0)
+                doc_starts = (pos_ids == 0).clone()
+                doc_starts[0] = True
+                doc_ids = doc_starts.to(torch.int16).cumsum(dim=0)
                 k_stack = torch.stack([k_buf[i] for i in range(len(attn_indices))], dim=0).cpu()
                 v_stack = torch.stack([v_buf[i] for i in range(len(attn_indices))], dim=0).cpu()
                 shard_rows.append(
@@ -230,6 +258,7 @@ def run_extract(args: argparse.Namespace) -> None:
                 )
                 k_buf.clear()
                 v_buf.clear()
+                pos_emb_buf.clear()
 
                 if len(shard_rows) >= args.rows_per_shard or idx == total_rows - 1:
                     out_file = cache_dir / f"cache_shard_{shard_idx:04d}.pt"
@@ -532,6 +561,7 @@ def run_train(args: argparse.Namespace) -> None:
     from transformers import AutoConfig  # noqa: PLC0415
 
     full_cfg = AutoConfig.from_pretrained(args.model_path, trust_remote_code=False)
+    t_cfg = text_config(full_cfg)
     obj = MtpObjective(
         weight=1.0,
         loss_type="soft",
@@ -545,13 +575,39 @@ def run_train(args: argparse.Namespace) -> None:
         ssm_pairing="kv_blind_tail",
         use_token_feedback=True,
     )
-    core_head = build_dual_state_head(full_cfg, obj, norm_cls=None, norm_eps=float(emb_bundle["norm_eps"]))
+    pairs = resolve_dual_state_pairs(full_cfg, max_pairs=obj.num_draft_layers, ssm_pairing=obj.ssm_pairing)
+    hidden_size = int(t_cfg.hidden_size)
+    d_draft = min(_DEFAULT_DRAFT_WIDTH, hidden_size)
+    norm_eps = float(emb_bundle["norm_eps"])
+    trunk_norm = _RMSNorm(hidden_size, eps=norm_eps)
+    core = _DualStateCore(
+        hidden_size=hidden_size,
+        d_draft=d_draft,
+        num_layers=len(pairs),
+        max_block_size=max(_MAX_BLOCK_SIZE, obj.block_size),
+        use_ssm_state=obj.use_ssm_state,
+        use_target_kv=obj.use_target_kv,
+        use_token_feedback=obj.use_token_feedback,
+        rec_geom=_recurrent_geometry(t_cfg),
+        attn_geom=_attention_geometry(t_cfg),
+        trunk_norm=trunk_norm,
+        eps=norm_eps,
+    )
+    dummy_spec = MTP_HEAD_SPECS[-1]
+    core_head = ZeroKvDualStateHead(
+        dummy_spec,
+        pairs,
+        core,
+        default_block_size=obj.block_size,
+        use_target_kv=obj.use_target_kv,
+        use_ssm_state=obj.use_ssm_state,
+    )
     if args.init_safetensors and Path(args.init_safetensors).is_file():
         sd: dict[str, torch.Tensor] = {}
         with safe_open(args.init_safetensors, framework="pt", device="cpu") as reader:
             for k in reader.keys():
                 if "dual_state." in k:
-                    sd["core." + k.split("dual_state.", 1)[1]] = reader.get_tensor(k)
+                    sd[f"{DUAL_STATE_SUBMODULE}." + k.split("dual_state.", 1)[1]] = reader.get_tensor(k)
         missing, unexpected = core_head.load_state_dict(sd, strict=True)
         assert not missing and not unexpected, f"Warm-start mismatch: {missing} / {unexpected}"
         if rank == 0:
@@ -606,7 +662,7 @@ def run_train(args: argparse.Namespace) -> None:
         prog = float(step - warmup_steps) / float(max(1, total_steps - warmup_steps))
         return args.lr * 0.5 * (1.0 + math.cos(math.pi * min(1.0, prog)))
 
-    rng = torch.Generator(device=device)
+    rng = torch.Generator(device="cpu")
     rng.manual_seed(42 + rank * 1009)
     global_step = 0
     t_train0 = time.perf_counter()
@@ -676,9 +732,9 @@ def run_train(args: argparse.Namespace) -> None:
             out_sf = Path(args.out_safetensors)
             out_sf.parent.mkdir(parents=True, exist_ok=True)
             export_sd = {
-                "mtp.dual_state." + k[len("core.") :]: v.detach().cpu().to(torch.bfloat16).contiguous()
+                "mtp.dual_state." + k[len(f"{DUAL_STATE_SUBMODULE}.") :]: v.detach().cpu().to(torch.bfloat16).contiguous()
                 for k, v in core_head.state_dict().items()
-                if k.startswith("core.")
+                if k.startswith(f"{DUAL_STATE_SUBMODULE}.")
             }
             save_file(export_sd, str(out_sf) + f".ep{epoch}")
             if float(metrics["eval_mtp_acceptance_greedy"]) >= best_greedy:
