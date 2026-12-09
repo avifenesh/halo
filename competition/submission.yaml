@@ -10,7 +10,7 @@ schema: 1
 
 track: "ft-nemotron"
 
-partner_tracks: ["firecrawl", "nebius", "baseten"]
+partner_tracks: ["firecrawl", "nebius", "baseten", "lovable"]
 
 title: "Zero-KV Target-GQA & Dual-State Block Drafters with Zero-Vocab Top-64 Token-Feedback for Nemotron-3.5-Lightning"
 
@@ -196,7 +196,7 @@ finetune:
 # 6. Best-use tracks                                                               (anything in partner_tracks)
 # ------------------------------------------------------------------------------------------------------------
 partner:
-  used: "Firecrawl (Halo partner credits: 2025-2026 SOTA prior-art audit across DFlash, DFly, DSpine, Wavefront, D-PACE, Soft-MTP, HybridSpec, ReplaySSM, EcoSpec, MoE-Spec, and DraftExpert). Nebius Token Factory (Halo partner credits: 96-stream parallel temperature-0.0 on-policy trace generation on nvidia/Nemotron-3.5-Super-VL across 14,169 API requests, 5,596,779 prompt tokens + 7,668,921 completion tokens = 13,265,700 total tokens, producing 12,000 multi-domain and multi-turn 120B conversations). Baseten (Halo partner credits: 18-stream parallel temperature-0.0 on-policy trace generation on nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B across 2,077 API requests, 760,480 prompt tokens + 1,135,656 completion tokens = 1,896,136 total tokens, producing 1,780 multi-domain and multi-turn 120B conversations; combined 114-stream parallel harvest ran at 6,967.8 aggregate completion tok/s in 1,263.6 seconds)."
+  used: "Firecrawl (Halo partner credits: 2025-2026 SOTA prior-art audit across DFlash, DFly, DSpine, Wavefront, D-PACE, Soft-MTP, HybridSpec, ReplaySSM, EcoSpec, MoE-Spec, and DraftExpert). Nebius Token Factory (Halo partner credits: 96-stream parallel temperature-0.0 on-policy trace generation on nvidia/Nemotron-3.5-Super-VL across 14,169 API requests, 5,596,779 prompt tokens + 7,668,921 completion tokens = 13,265,700 total tokens, producing 12,000 multi-domain and multi-turn 120B conversations). Baseten (Halo partner credits: 18-stream parallel temperature-0.0 on-policy trace generation on nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B across 2,077 API requests, 760,480 prompt tokens + 1,135,656 completion tokens = 1,896,136 total tokens, producing 1,780 multi-domain and multi-turn 120B conversations; combined 114-stream parallel harvest ran at 6,967.8 aggregate completion tok/s in 1,263.6 seconds). Lovable (interactive 2,644-cell research monograph and live 3-scale halo:vllm-0.32.0 roofline telemetry explorer across 8B Dense, 30B-A3B Sparse MoE, and 120B-A12B Latent-MoE, prepared in private repository avifenesh/halo-nemotron-lovable ready for deployment upon final sign-off)."
   url: ""
   video: ""
 

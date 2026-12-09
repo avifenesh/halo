@@ -6,7 +6,7 @@
 - Model: `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` at revision `a9904d24bcc1d289a1950fa9d2b978c47cf903b9`
 - Category for optimization tracks: N/A
 - Reference row for optimization tracks: N/A
-- Best-use tracks: `firecrawl`, `nebius`, `baseten`
+- Best-use tracks: `firecrawl`, `nebius`, `baseten`, `lovable`
 - Team lead: `@avifenesh`
 - Branch of the public fork that holds the final code: `ft-nemotron-dualstate`
 - Checkpoints: `https://huggingface.co/Avifenesh/Nemotron-3.5-Lightning-30B-A3B-ZeroKV-v4`, `https://huggingface.co/Avifenesh/Nemotron-H-8B-Reasoning-128K-ZeroKV-v4`, `https://huggingface.co/Avifenesh/Nemotron-3.5-Super-VL-120B-A12B-ZeroKV-v4`
@@ -73,6 +73,7 @@ We also verify `Zero-KV v4` across two additional `nemotron_h` scales in `halo:v
 - Firecrawl: Halo partner credits used for the 2025-2026 speculative decoding and hybrid SSM/MoE prior-art audit across DFlash, DSpine, DFly, D-PACE, Soft-MTP, HybridSpec, ReplaySSM, and MoE-Spec.
 - Nebius Token Factory: Halo partner credits used for `96`-stream parallel `temperature = 0.0` on-policy trace generation on `nvidia/Nemotron-3.5-Super-VL` across `14169` API requests with `5596779` prompt tokens and `7668921` completion tokens for `13265700` total tokens, yielding `12000` SHA-256-disjoint `120B` conversations.
 - Baseten: Halo partner credits used for `18`-stream parallel `temperature = 0.0` on-policy trace generation on `nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B` across `2077` API requests with `760480` prompt tokens and `1135656` completion tokens for `1896136` total tokens, yielding `1780` SHA-256-disjoint `120B` conversations at `6967.8` aggregate completion `tok/s` across `114` combined streams in `1263.6` seconds.
+- Lovable: used to build the interactive `2644`-cell research monograph and live `3`-scale `halo:vllm-0.32.0` roofline telemetry explorer across `8B` Dense, `30B-A3B` Sparse MoE, and `120B-A12B` Latent-MoE.
 
 ## How to reproduce
 
