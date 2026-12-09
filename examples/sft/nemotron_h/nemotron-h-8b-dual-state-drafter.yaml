@@ -1,0 +1,70 @@
+# NVIDIA Nemotron-H-8B-Reasoning-128K (dense 52-layer Mamba-2 + FFN + 4-GQA hybrid, no MoE, no shipped MTP head) —
+# FSDP2 head_only fit of the 4-layer Zero-KV Target-GQA + Top-64 Token-Feedback drafter (mtp.dual_state.*).
+# See agent-docs/optimization/mtp-heads.md#dual-state-block-drafter.
+# Launch: torchrun --nproc_per_node=4 scripts/training/sft.py <this config> --report_to=none
+
+# --- Model ---
+model_name_or_path: nvidia/Nemotron-H-8B-Reasoning-128K
+model_revision: 2dcbcfd95b103843b6ad8e79690f34480ce5a5ae
+attn_implementation: sdpa
+
+# --- Zero-KV v4 block drafter (reads all 4 target GQA KV caches [7, 18, 29, 40] + Top-64 Token-Feedback) ---
+mtp_loss_weight: 1.0
+mtp_loss_type: soft
+mtp_train_scope: head_only
+mtp_drafter_arch: zero_kv_dual_state
+mtp_block_size: 6
+mtp_anchors_per_row: 112
+mtp_use_target_kv: true
+mtp_use_ssm_state: false
+mtp_num_draft_layers: 4
+mtp_ssm_pairing: preceding
+mtp_use_token_feedback: true
+mtp_min_acceptance_gain: 0.05
+
+# --- Dataset ---
+dataset:
+- HuggingFaceH4/ultrachat_200k@train_sft
+conversation_field: messages
+test_size: 0.01
+
+# --- Parallelism ---
+fsdp_reshard_after_forward: true
+gradient_checkpointing: false
+
+# --- Attention & sequence ---
+max_length: 4096
+
+# --- Training ---
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 2
+gradient_accumulation_steps: 4
+max_steps: 1500
+
+# --- Optimizer & LR schedule ---
+learning_rate: 5.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 50
+weight_decay: 0.01
+
+# --- Checkpointing & evaluation ---
+save_steps: 500
+eval_strategy: steps
+eval_steps: 500
+save_total_limit: 2
+save_only_model: true
+output_dir: checkpoints/nemotron-h-8b-dual-state-drafter
+
+# --- Logging ---
+logging_steps: 25
+logging_first_step: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 2
+
+# --- PEFT ---
+use_peft: false
+
+# --- Tokens & chat template ---
+pad_token: <unk>
+assistant_message_template: "<SPECIAL_11>Assistant\n"

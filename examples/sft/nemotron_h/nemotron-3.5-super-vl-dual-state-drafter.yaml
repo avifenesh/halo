@@ -1,0 +1,70 @@
+# NVIDIA Nemotron 3.5 Super VL (120.7B text tower, 88 layers: 40 Mamba-2 + 40 512-expert latent MoE + 8 GQA) —
+# FSDP2 head_only fit of the 4-layer Zero-KV Target-GQA + Top-64 Token-Feedback drafter (mtp.dual_state.*) on 4x 96 GB GPUs.
+# See agent-docs/optimization/mtp-heads.md#dual-state-block-drafter.
+# Launch: torchrun --nproc_per_node=4 scripts/training/sft.py <this config> --report_to=none
+
+# --- Model ---
+model_name_or_path: nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16
+text_only_model: true
+attn_implementation: sdpa
+
+# --- Zero-KV v4 block drafter (~93M params vs 2.9B shipped MoE MTP) ---
+mtp_loss_weight: 1.0
+mtp_loss_type: soft
+mtp_train_scope: head_only
+mtp_drafter_arch: zero_kv_dual_state
+mtp_block_size: 6
+mtp_anchors_per_row: 96
+mtp_use_target_kv: true
+mtp_use_ssm_state: false
+mtp_num_draft_layers: 4
+mtp_ssm_pairing: kv_blind_tail
+mtp_use_token_feedback: true
+mtp_min_acceptance_gain: 0.05
+
+# --- Dataset ---
+dataset:
+- HuggingFaceH4/ultrachat_200k@train_sft
+conversation_field: messages
+test_size: 0.01
+
+# --- Parallelism ---
+fsdp_reshard_after_forward: true
+gradient_checkpointing: false
+
+# --- Attention & sequence ---
+max_length: 4096
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8
+max_steps: 1200
+
+# --- Optimizer & LR schedule ---
+learning_rate: 4.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 50
+weight_decay: 0.01
+
+# --- Checkpointing & evaluation ---
+save_steps: 400
+eval_strategy: steps
+eval_steps: 400
+save_total_limit: 2
+save_only_model: true
+output_dir: checkpoints/nemotron-3.5-super-vl-dual-state-drafter
+
+# --- Logging ---
+logging_steps: 25
+logging_first_step: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 2
+
+# --- PEFT ---
+use_peft: false
+
+# --- Tokens & chat template ---
+pad_token: <unk>
+assistant_message_template: "<|im_start|>assistant\n"

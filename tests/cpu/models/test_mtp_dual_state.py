@@ -346,5 +346,31 @@ def test_batched_speculative_decode_dual_state_matches_per_row_greedy_ar():
         assert torch.equal(single.token_ids[0], batched_dyn.sequences[b]), (b, single.token_ids[0], batched_dyn.sequences[b])
 
 
+def test_dense_nemotron_h_pattern_resolves_pairs_and_skips_moe_spec() -> None:
+    from types import SimpleNamespace
+
+    from halo.models.moe.family_specs import find_moe_family_spec_for_config
+    from halo.models.mtp.spec import DualStatePair, resolve_dual_state_pairs
+
+    dense_cfg = SimpleNamespace(
+        model_type="nemotron_h",
+        num_hidden_layers=52,
+        hybrid_override_pattern="M-M-M-M*-M-M-M-M-M*-M-M-M-M-M*-M-M-M-M-M*-M-M-M-M-M-",
+    )
+    assert find_moe_family_spec_for_config(dense_cfg) is None
+    assert resolve_dual_state_pairs(dense_cfg, max_pairs=4, ssm_pairing="preceding") == (
+        DualStatePair(6, 7),
+        DualStatePair(17, 18),
+        DualStatePair(28, 29),
+        DualStatePair(39, 40),
+    )
+    assert resolve_dual_state_pairs(dense_cfg, max_pairs=4, ssm_pairing="kv_blind_tail") == (
+        DualStatePair(44, 7),
+        DualStatePair(46, 18),
+        DualStatePair(48, 29),
+        DualStatePair(50, 40),
+    )
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
