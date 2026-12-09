@@ -33,8 +33,10 @@ test_size: 0.01
 # --- Parallelism ---
 expert_parallel_size: 1
 expert_tensor_parallel_size: 4
+ep_lazy_loading: false
+max_concurrent_loading: 2
 use_grouped_gemm: true
-fsdp_reshard_after_forward: true
+fsdp_reshard_after_forward: false
 gradient_checkpointing: false
 
 # --- Attention & sequence ---
@@ -45,7 +47,7 @@ max_length: 4096
 per_device_train_batch_size: 1
 per_device_eval_batch_size: 1
 gradient_accumulation_steps: 4
-max_steps: 900
+max_steps: 600
 
 # --- Optimizer & LR schedule ---
 learning_rate: 4.0e-04
