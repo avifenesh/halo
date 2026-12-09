@@ -37,7 +37,9 @@ def _forbidden_benchmark_substrings() -> tuple[str, ...]:
     return tuple(p for p in pieces if p)
 
 
-def _is_clean_prompt(text: str, seen: set[str], forbidden_subs: tuple[str, ...], *, min_chars: int = 48, max_chars: int = 8000) -> bool:
+def _is_clean_prompt(
+    text: str, seen: set[str], forbidden_subs: tuple[str, ...], *, min_chars: int = 48, max_chars: int = 8000
+) -> bool:
     s = text.strip()
     if len(s) < min_chars or len(s) > max_chars:
         return False
@@ -121,7 +123,9 @@ def _collect_multidomain_prompts(
     except Exception as exc:
         print(f"[harvest] warn Llama-Nemotron code: {exc}")
 
-    ds_magi = load_dataset("ise-uiuc/Magicoder-Evol-Instruct-110K", split="train", streaming=True, cache_dir=dataset_cache)
+    ds_magi = load_dataset(
+        "ise-uiuc/Magicoder-Evol-Instruct-110K", split="train", streaming=True, cache_dir=dataset_cache
+    )
     for row in ds_magi:
         if len(collected["software"]) >= quotas["software"]:
             break
@@ -129,7 +133,9 @@ def _collect_multidomain_prompts(
 
     # 2. AGENTIC (tool/function-calling, multi-step planning, environment observations) & STRUCTURED (JSON/YAML/SQL/XML):
     print("[harvest] Streaming agentic & structured prompts...")
-    ds_glaive = load_dataset("glaiveai/glaive-function-calling-v2", split="train", streaming=True, cache_dir=dataset_cache)
+    ds_glaive = load_dataset(
+        "glaiveai/glaive-function-calling-v2", split="train", streaming=True, cache_dir=dataset_cache
+    )
     for row in ds_glaive:
         if len(collected["agentic"]) >= (quotas["agentic"] * 2) // 3:
             break
@@ -153,7 +159,19 @@ def _collect_multidomain_prompts(
         _try_add("agentic", full_agent_prompt)
 
     ds_hermes = load_dataset("NousResearch/Hermes-3-Dataset", split="train", streaming=True, cache_dir=dataset_cache)
-    structured_keywords = ("json", "yaml", "sql", "schema", "csv", "xml", "table", "toml", "graphql", "manifest", "ddl")
+    structured_keywords = (
+        "json",
+        "yaml",
+        "sql",
+        "schema",
+        "csv",
+        "xml",
+        "table",
+        "toml",
+        "graphql",
+        "manifest",
+        "ddl",
+    )
     agentic_keywords = ("tool", "function", "agent", "action:", "observation:", "api", "endpoint", "plan", "workflow")
     for row in ds_hermes:
         if len(collected["agentic"]) >= quotas["agentic"] and len(collected["structured"]) >= quotas["structured"]:
@@ -305,9 +323,7 @@ def main() -> None:
             return
     else:
         train_items = [
-            json.loads(line)
-            for line in seed_train_path.read_text(encoding="utf-8").splitlines()
-            if line.strip()
+            json.loads(line) for line in seed_train_path.read_text(encoding="utf-8").splitlines() if line.strip()
         ]
         eval_items = (
             [json.loads(line) for line in eval_path.read_text(encoding="utf-8").splitlines() if line.strip()]

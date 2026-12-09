@@ -20,7 +20,9 @@ def _require_replaced(src: str, target: str, replacement: str, label: str) -> st
 def export_patch(output_dir: Path) -> Path:
     spec = importlib.util.find_spec("vllm")
     if spec is None or not spec.submodule_search_locations:
-        raise RuntimeError("`vllm` must be importable (run inside `halo:vllm-0.32.0`) to export an exact upstream patch.")
+        raise RuntimeError(
+            "`vllm` must be importable (run inside `halo:vllm-0.32.0`) to export an exact upstream patch."
+        )
 
     vllm_pkg = Path(next(iter(spec.submodule_search_locations))).resolve()
     proposer_src = Path(__file__).resolve().with_name("vllm_zero_kv_dual_state_proposer.py")

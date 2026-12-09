@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Two-stage accelerated head_only trainer for Halo's Zero-KV Dual-State block drafter (`mtp.dual_state.*`):
-  1) `--mode extract`: Runs a single distributed frozen-trunk forward pass (`Pure ETP=4` + compiled BF16-TC Mamba2 SSD)
-     over packed conversations and writes post-norm hidden states + upper-4 GQA KV caches to chunked `.pt` shards.
-  2) `--mode train`: Trains `ZeroKvDualStateHead` under 4-GPU `DistributedDataParallel` (`DP=4`) directly over the
-     cached trunk features using Halo's exact D-PACE Soft-KL (`0.35` base + `0.65` token-feedback) objective, achieving
-     >12x multi-epoch wall-clock speedup on 120B hybrid trunks while eliminating trunk recomputation across epochs.
+1) `--mode extract`: Runs a single distributed frozen-trunk forward pass (`Pure ETP=4` + compiled BF16-TC Mamba2 SSD)
+   over packed conversations and writes post-norm hidden states + upper-4 GQA KV caches to chunked `.pt` shards.
+2) `--mode train`: Trains `ZeroKvDualStateHead` under 4-GPU `DistributedDataParallel` (`DP=4`) directly over the
+   cached trunk features using Halo's exact D-PACE Soft-KL (`0.35` base + `0.65` token-feedback) objective, achieving
+   >12x multi-epoch wall-clock speedup on 120B hybrid trunks while eliminating trunk recomputation across epochs.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -155,8 +156,7 @@ def run_extract(args: argparse.Namespace) -> None:
                     "num_kv_heads": num_kv_heads,
                     "head_dim": head_dim,
                     "norm_eps": float(
-                        getattr(t_cfg, "layer_norm_epsilon", None)
-                        or getattr(t_cfg, "rms_norm_eps", 1e-5)
+                        getattr(t_cfg, "layer_norm_epsilon", None) or getattr(t_cfg, "rms_norm_eps", 1e-5)
                     ),
                     "attn_indices": attn_indices,
                 },
@@ -204,7 +204,9 @@ def run_extract(args: argparse.Namespace) -> None:
             def _vh(_m: Any, _inp: Any, out: torch.Tensor) -> None:
                 if rank == 0:
                     b, l_len, _ = out.shape
-                    v_buf[si] = out.detach().view(b, l_len, num_kv_heads, head_dim).transpose(1, 2)[0].to(torch.bfloat16)
+                    v_buf[si] = (
+                        out.detach().view(b, l_len, num_kv_heads, head_dim).transpose(1, 2)[0].to(torch.bfloat16)
+                    )
 
             return _vh
 
@@ -249,7 +251,9 @@ def run_extract(args: argparse.Namespace) -> None:
                     s = b["seq_idx"]
                     seq_parts.append(s + seq_offset)
                     seq_offset += int(s.max().item()) + 1
-                cat_seq = torch.cat(seq_parts, dim=1).to(device=device, dtype=grp[0]["seq_idx"].dtype, non_blocking=True)
+                cat_seq = torch.cat(seq_parts, dim=1).to(
+                    device=device, dtype=grp[0]["seq_idx"].dtype, non_blocking=True
+                )
                 fwd_kwargs = {"input_ids": cat_ids, "position_ids": cat_pos, "seq_idx": cat_seq}
 
             out = backbone(**fwd_kwargs, use_cache=False)
@@ -484,14 +488,16 @@ def _evaluate_val_rows(
         anchor_hid = hidden.gather(1, anchors.unsqueeze(-1).expand(-1, -1, hidden_size))
         p_slots = torch.arange(1, b_sz, device=device).view(1, 1, b_sz - 1)
         p_pos = (anchors.unsqueeze(-1) + 1 + p_slots).clamp(0, length - 1)
-        prefix_emb = F.embedding(
-            input_ids.gather(1, p_pos.reshape(1, num_anchors * (b_sz - 1))), embed_weight
-        ).view(1, num_anchors, b_sz - 1, hidden_size)
+        prefix_emb = F.embedding(input_ids.gather(1, p_pos.reshape(1, num_anchors * (b_sz - 1))), embed_weight).view(
+            1, num_anchors, b_sz - 1, hidden_size
+        )
 
         anchor_docs = doc_ids.gather(1, anchors)
         t_grid = torch.arange(length, device=device).view(1, 1, length)
         valid_ctx = (t_grid <= anchors.unsqueeze(-1)) & (doc_ids.unsqueeze(1) == anchor_docs.unsqueeze(-1))
-        ctx_mask = valid_ctx.unsqueeze(2).expand(1, num_anchors, b_sz, length).reshape(1, 1, num_anchors * b_sz, length)
+        ctx_mask = (
+            valid_ctx.unsqueeze(2).expand(1, num_anchors, b_sz, length).reshape(1, 1, num_anchors * b_sz, length)
+        )
         kv_pairs = [(k_all[i].unsqueeze(0), v_all[i].unsqueeze(0)) for i in range(k_all.shape[0])]
 
         base_draft, cond_draft = core_head(
@@ -564,7 +570,9 @@ def _evaluate_val_rows(
     core_head.train()
     denom = max(1.0, float(scored_pos.item()))
     anc_d = max(1.0, float(active_anc.item()))
-    slots_list = [round(float(a / max(1.0, b)), 4) for a, b in zip(slot_g_sum.tolist(), slot_cnt.tolist(), strict=True)]
+    slots_list = [
+        round(float(a / max(1.0, b)), 4) for a, b in zip(slot_g_sum.tolist(), slot_cnt.tolist(), strict=True)
+    ]
     return {
         "eval_mtp_acceptance_greedy": round(float(greedy_sum.item()) / denom, 4),
         "eval_mtp_acceptance_tv": round(float(tv_sum.item()) / denom, 4),
@@ -676,7 +684,9 @@ def run_train(args: argparse.Namespace) -> None:
     full_shards = obj_list[0]
 
     usable_shard_n = (len(full_shards) // world) * world
-    assert usable_shard_n >= world, f"Need >={world} full train shards of size {args.rows_per_shard}, got {len(full_shards)}"
+    assert usable_shard_n >= world, (
+        f"Need >={world} full train shards of size {args.rows_per_shard}, got {len(full_shards)}"
+    )
     full_shards = full_shards[:usable_shard_n]
     shards_per_rank = usable_shard_n // world
     steps_per_shard = args.rows_per_shard // args.grad_accum
@@ -793,7 +803,10 @@ def run_train(args: argparse.Namespace) -> None:
             out_sf = Path(args.out_safetensors)
             out_sf.parent.mkdir(parents=True, exist_ok=True)
             export_sd = {
-                "mtp.dual_state." + k[len(f"{DUAL_STATE_SUBMODULE}.") :]: v.detach().cpu().to(torch.bfloat16).contiguous()
+                "mtp.dual_state." + k[len(f"{DUAL_STATE_SUBMODULE}.") :]: v.detach()
+                .cpu()
+                .to(torch.bfloat16)
+                .contiguous()
                 for k, v in core_head.state_dict().items()
                 if k.startswith(f"{DUAL_STATE_SUBMODULE}.")
             }

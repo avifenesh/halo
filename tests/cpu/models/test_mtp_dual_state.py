@@ -4,6 +4,7 @@ Mamba-2 anchor state extraction, train/eval forward hooks across scopes, and los
 
 import json
 from functools import partial
+from types import SimpleNamespace
 
 import pytest
 import torch
@@ -14,6 +15,7 @@ from halo.configs.sft import MtpArguments
 from halo.model_loading.parallel.keyed_init import draw_from_scratch_
 from halo.models.head_transform import resolve_head_transform
 from halo.models.introspection.module_tree import backbone_with_layers
+from halo.models.moe.family_specs import find_moe_family_spec_for_config
 from halo.models.mtp.dual_state import (
     DualStateForwardTerm,
     ZeroKvDualStateHead,
@@ -84,7 +86,9 @@ def _reference_mamba2_states(
 
 
 def test_nemotron_lightning_resolves_toptail_and_preceding_mamba_gqa_pairs():
-    fixture = json.loads((REPO_ROOT / "tests" / "common" / "nemotron_h_lightning_config.json").read_text(encoding="utf-8"))
+    fixture = json.loads(
+        (REPO_ROOT / "tests" / "common" / "nemotron_h_lightning_config.json").read_text(encoding="utf-8")
+    )
     raw = {k: v for k, v in fixture.items() if k != "time_step_limit"}
     config = CONFIG_MAPPING["nemotron_h"](**raw)
     toptail_4 = resolve_dual_state_pairs(config)
@@ -148,9 +152,7 @@ def test_extract_mamba2_anchor_states_matches_step_recurrence_across_packed_docu
         doc_starts=doc_starts,
         chunk_size=32,
     )
-    ref_all = _reference_mamba2_states(
-        x, dt, a_neg, b_ssm, dt_bias=dt_bias, dt_limit=dt_limit, doc_starts=doc_starts
-    )
+    ref_all = _reference_mamba2_states(x, dt, a_neg, b_ssm, dt_bias=dt_bias, dt_limit=dt_limit, doc_starts=doc_starts)
     batch_idx = torch.arange(batch).unsqueeze(1).expand_as(anchors)
     ref = ref_all[batch_idx, anchors]
     assert torch.allclose(extracted, ref, atol=1e-5, rtol=1e-5), (extracted - ref).abs().max().item()
@@ -259,10 +261,18 @@ def test_draw_from_scratch_initializes_every_dual_state_parameter_deterministica
     head_b = build_dual_state_head(model, spec, objective, device="cpu")
     trunk_init = backbone_with_layers(model)._init_weights
     draw_from_scratch_(
-        head_a, 77, what="head_a", init_weights=partial(head_a.init_submodule_weights, trunk_init=trunk_init), prefix="mtp"
+        head_a,
+        77,
+        what="head_a",
+        init_weights=partial(head_a.init_submodule_weights, trunk_init=trunk_init),
+        prefix="mtp",
     )
     draw_from_scratch_(
-        head_b, 77, what="head_b", init_weights=partial(head_b.init_submodule_weights, trunk_init=trunk_init), prefix="mtp"
+        head_b,
+        77,
+        what="head_b",
+        init_weights=partial(head_b.init_submodule_weights, trunk_init=trunk_init),
+        prefix="mtp",
     )
     for (name, pa), (_, pb) in zip(head_a.named_parameters(), head_b.named_parameters(), strict=True):
         assert torch.isfinite(pa).all(), name
@@ -342,16 +352,19 @@ def test_batched_speculative_decode_dual_state_matches_per_row_greedy_ar():
         single = speculative_decode_dual_state(
             model, p.unsqueeze(0), head=head, max_new_tokens=15, max_block_size=4, dynamic_width=False, temperature=0.0
         )
-        assert torch.equal(single.token_ids[0], batched_fixed.sequences[b]), (b, single.token_ids[0], batched_fixed.sequences[b])
-        assert torch.equal(single.token_ids[0], batched_dyn.sequences[b]), (b, single.token_ids[0], batched_dyn.sequences[b])
+        assert torch.equal(single.token_ids[0], batched_fixed.sequences[b]), (
+            b,
+            single.token_ids[0],
+            batched_fixed.sequences[b],
+        )
+        assert torch.equal(single.token_ids[0], batched_dyn.sequences[b]), (
+            b,
+            single.token_ids[0],
+            batched_dyn.sequences[b],
+        )
 
 
 def test_dense_nemotron_h_pattern_resolves_pairs_and_skips_moe_spec() -> None:
-    from types import SimpleNamespace
-
-    from halo.models.moe.family_specs import find_moe_family_spec_for_config
-    from halo.models.mtp.spec import DualStatePair, resolve_dual_state_pairs
-
     dense_cfg = SimpleNamespace(
         model_type="nemotron_h",
         num_hidden_layers=52,

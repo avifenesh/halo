@@ -335,8 +335,10 @@ def _fp32_selective_state_update(
         dt_f = dt_f.float()[..., None]
 
         dA = torch.exp(dt_f * A.float())
-        b_f = B.float().view(batch_size, num_groups, 1, state_size).expand(
-            batch_size, num_groups, heads_per_group, state_size
+        b_f = (
+            B.float()
+            .view(batch_size, num_groups, 1, state_size)
+            .expand(batch_size, num_groups, heads_per_group, state_size)
         )
         b_f = b_f.reshape(batch_size, num_heads, 1, state_size)
         dBx = dt_f * b_f * hidden_states.float()[..., None]
@@ -344,8 +346,10 @@ def _fp32_selective_state_update(
         ssm_states = state.float() * dA + dBx
         state.copy_(ssm_states.to(state.dtype))
 
-        c_f = C.float().view(batch_size, num_groups, 1, state_size).expand(
-            batch_size, num_groups, heads_per_group, state_size
+        c_f = (
+            C.float()
+            .view(batch_size, num_groups, 1, state_size)
+            .expand(batch_size, num_groups, heads_per_group, state_size)
         )
         c_f = c_f.reshape(batch_size * num_heads, state_size, 1)
         out = torch.bmm(ssm_states.view(batch_size * num_heads, head_dim, state_size), c_f)

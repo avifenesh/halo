@@ -42,126 +42,126 @@ result:
   points:
     - {label: "halo_eager_plain_ar_3rep", baseline: 40.585, value: 40.585}
     - {label: "halo_eager_shipped_release_1p3b_mtp_3rep", baseline: 40.585, value: 49.400}
-    - {label: "halo_eager_zero_kv_v4_gqa_tf_dynamic_3rep", baseline: 40.585, value: 72.266}
-    - {label: "halo_eager_zero_kv_v4_gqa_tf_k6_3rep", baseline: 40.585, value: 81.818}
-    - {label: "halo_eager_zero_kv_v4_ssm_gqa_tf_dynamic_3rep", baseline: 40.585, value: 71.188}
-    - {label: "halo_eager_zero_kv_v4_ssm_gqa_tf_k6_3rep", baseline: 40.585, value: 79.524}
-    - {label: "vllm_116cell_geomean_v4_gqa_tf_dyn_vs_plain", baseline: 531.44, value: 688.83}
-    - {label: "vllm_116cell_geomean_v4_ssm_gqa_tf_dyn_vs_plain", baseline: 531.44, value: 682.54}
-    - {label: "vllm_116cell_geomean_v4_gqa_tf_k2_vs_plain", baseline: 531.44, value: 679.80}
+    - {label: "halo_eager_tether_gqa_tf_dynamic_3rep", baseline: 40.585, value: 72.266}
+    - {label: "halo_eager_tether_gqa_tf_k6_3rep", baseline: 40.585, value: 81.818}
+    - {label: "halo_eager_tether_ssm_gqa_tf_dynamic_3rep", baseline: 40.585, value: 71.188}
+    - {label: "halo_eager_tether_ssm_gqa_tf_k6_3rep", baseline: 40.585, value: 79.524}
+    - {label: "vllm_116cell_geomean_tether_gqa_tf_dyn_vs_plain", baseline: 531.44, value: 688.83}
+    - {label: "vllm_116cell_geomean_tether_ssm_gqa_tf_dyn_vs_plain", baseline: 531.44, value: 682.54}
+    - {label: "vllm_116cell_geomean_tether_gqa_tf_k2_vs_plain", baseline: 531.44, value: 679.80}
     - {label: "vllm_116cell_geomean_shipped_dspark_vs_plain", baseline: 531.44, value: 666.89}
-    - {label: "vllm_116cell_geomean_v4_toptail_550_vs_plain", baseline: 531.44, value: 664.24}
+    - {label: "vllm_116cell_geomean_tether_toptail_550_vs_plain", baseline: 531.44, value: 664.24}
     - {label: "vllm_116cell_geomean_release_mtp_k1_vs_plain", baseline: 531.44, value: 634.90}
     - {label: "vllm_116cell_geomean_release_mtp_tuned_vs_plain", baseline: 531.44, value: 605.66}
-    - {label: "vllm_116cell_geomean_v3_dyn_vs_plain", baseline: 531.44, value: 598.27}
-    - {label: "vllm_116cell_geomean_v3_k2_vs_plain", baseline: 531.44, value: 571.26}
+    - {label: "vllm_116cell_geomean_nofeedback_dyn_vs_plain", baseline: 531.44, value: 598.27}
+    - {label: "vllm_116cell_geomean_nofeedback_k2_vs_plain", baseline: 531.44, value: 571.26}
     - {label: "vllm_116cell_geomean_shipped_dflash_vs_plain", baseline: 531.44, value: 556.25}
     - {label: "vllm_116cell_geomean_trained_dflash2_vs_plain", baseline: 531.44, value: 443.12}
-    - {label: "vllm_kv_blocks_v4_gqa_tf_k2_vs_plain", baseline: 1980, value: 1938}
-    - {label: "vllm_kv_blocks_v4_gqa_tf_dyn_vs_plain", baseline: 1980, value: 1919}
-    - {label: "vllm_kv_blocks_v4_ssm_gqa_tf_dyn_vs_plain", baseline: 1980, value: 1915}
+    - {label: "vllm_kv_blocks_tether_gqa_tf_k2_vs_plain", baseline: 1980, value: 1938}
+    - {label: "vllm_kv_blocks_tether_gqa_tf_dyn_vs_plain", baseline: 1980, value: 1919}
+    - {label: "vllm_kv_blocks_tether_ssm_gqa_tf_dyn_vs_plain", baseline: 1980, value: 1915}
     - {label: "vllm_kv_blocks_trained_dflash2_vs_plain", baseline: 1980, value: 887}
     - {label: "vllm_kv_blocks_shipped_dflash_vs_plain", baseline: 1980, value: 845}
     - {label: "vllm_kv_blocks_release_1p3b_mtp_k1_vs_plain", baseline: 1980, value: 1484}
     - {label: "vllm_kv_blocks_release_1p3b_mtp_tuned_vs_plain", baseline: 1980, value: 1493}
     - {label: "vllm_kv_blocks_shipped_dspark_vs_plain", baseline: 1980, value: 1632}
-    - {label: "vllm_p512_c1_4domain_mean_v4_k2_vs_plain", baseline: 187.5, value: 264.6}
-    - {label: "vllm_p512_c1_4domain_mean_v4_dyn_vs_plain", baseline: 187.5, value: 267.4}
-    - {label: "vllm_p512_c1_4domain_mean_v4_ssm_vs_plain", baseline: 187.5, value: 264.5}
+    - {label: "vllm_p512_c1_4domain_mean_tether_k2_vs_plain", baseline: 187.5, value: 264.6}
+    - {label: "vllm_p512_c1_4domain_mean_tether_dyn_vs_plain", baseline: 187.5, value: 267.4}
+    - {label: "vllm_p512_c1_4domain_mean_tether_ssm_vs_plain", baseline: 187.5, value: 264.5}
     - {label: "vllm_p512_c1_4domain_mean_trained_dflash2_vs_plain", baseline: 187.5, value: 165.9}
     - {label: "vllm_p512_c1_4domain_mean_shipped_dflash_vs_plain", baseline: 187.5, value: 236.6}
     - {label: "vllm_p512_c1_4domain_mean_release_mtp_k1_vs_plain", baseline: 187.5, value: 242.1}
     - {label: "vllm_p512_c1_4domain_mean_release_mtp_tuned_vs_plain", baseline: 187.5, value: 241.7}
     - {label: "vllm_p512_c1_4domain_mean_shipped_dspark_vs_plain", baseline: 187.5, value: 283.0}
-    - {label: "vllm_p512_c2_4domain_mean_v4_k2_vs_plain", baseline: 285.9, value: 383.6}
-    - {label: "vllm_p512_c2_4domain_mean_v4_dyn_vs_plain", baseline: 285.9, value: 398.1}
+    - {label: "vllm_p512_c2_4domain_mean_tether_k2_vs_plain", baseline: 285.9, value: 383.6}
+    - {label: "vllm_p512_c2_4domain_mean_tether_dyn_vs_plain", baseline: 285.9, value: 398.1}
     - {label: "vllm_p512_c2_4domain_mean_trained_dflash2_vs_plain", baseline: 285.9, value: 243.0}
     - {label: "vllm_p512_c2_4domain_mean_shipped_dflash_vs_plain", baseline: 285.9, value: 343.4}
     - {label: "vllm_p512_c2_4domain_mean_release_mtp_k1_vs_plain", baseline: 285.9, value: 352.6}
     - {label: "vllm_p512_c2_4domain_mean_release_mtp_tuned_vs_plain", baseline: 285.9, value: 353.0}
     - {label: "vllm_p512_c2_4domain_mean_shipped_dspark_vs_plain", baseline: 285.9, value: 421.7}
-    - {label: "vllm_p512_c4_4domain_mean_v4_k2_vs_plain", baseline: 402.7, value: 543.6}
-    - {label: "vllm_p512_c4_4domain_mean_v4_dyn_vs_plain", baseline: 402.7, value: 550.0}
+    - {label: "vllm_p512_c4_4domain_mean_tether_k2_vs_plain", baseline: 402.7, value: 543.6}
+    - {label: "vllm_p512_c4_4domain_mean_tether_dyn_vs_plain", baseline: 402.7, value: 550.0}
     - {label: "vllm_p512_c4_4domain_mean_trained_dflash2_vs_plain", baseline: 402.7, value: 341.2}
     - {label: "vllm_p512_c4_4domain_mean_shipped_dflash_vs_plain", baseline: 402.7, value: 470.7}
     - {label: "vllm_p512_c4_4domain_mean_release_mtp_k1_vs_plain", baseline: 402.7, value: 504.0}
     - {label: "vllm_p512_c4_4domain_mean_release_mtp_tuned_vs_plain", baseline: 402.7, value: 505.0}
     - {label: "vllm_p512_c4_4domain_mean_shipped_dspark_vs_plain", baseline: 402.7, value: 611.9}
-    - {label: "vllm_p512_c8_4domain_mean_v4_k2_vs_plain", baseline: 632.8, value: 779.2}
-    - {label: "vllm_p512_c8_4domain_mean_v4_dyn_vs_plain", baseline: 632.8, value: 856.1}
+    - {label: "vllm_p512_c8_4domain_mean_tether_k2_vs_plain", baseline: 632.8, value: 779.2}
+    - {label: "vllm_p512_c8_4domain_mean_tether_dyn_vs_plain", baseline: 632.8, value: 856.1}
     - {label: "vllm_p512_c8_4domain_mean_trained_dflash2_vs_plain", baseline: 632.8, value: 488.9}
     - {label: "vllm_p512_c8_4domain_mean_shipped_dflash_vs_plain", baseline: 632.8, value: 693.0}
     - {label: "vllm_p512_c8_4domain_mean_release_mtp_k1_vs_plain", baseline: 632.8, value: 749.6}
     - {label: "vllm_p512_c8_4domain_mean_release_mtp_tuned_vs_plain", baseline: 632.8, value: 751.5}
     - {label: "vllm_p512_c8_4domain_mean_shipped_dspark_vs_plain", baseline: 632.8, value: 901.2}
-    - {label: "vllm_p512_c16_4domain_mean_v4_dyn_vs_plain", baseline: 888.0, value: 1235.3}
-    - {label: "vllm_p512_c16_4domain_mean_v4_k2_vs_plain", baseline: 888.0, value: 1223.6}
+    - {label: "vllm_p512_c16_4domain_mean_tether_dyn_vs_plain", baseline: 888.0, value: 1235.3}
+    - {label: "vllm_p512_c16_4domain_mean_tether_k2_vs_plain", baseline: 888.0, value: 1223.6}
     - {label: "vllm_p512_c16_4domain_mean_trained_dflash2_vs_plain", baseline: 888.0, value: 748.6}
     - {label: "vllm_p512_c16_4domain_mean_shipped_dflash_vs_plain", baseline: 888.0, value: 1060.3}
     - {label: "vllm_p512_c16_4domain_mean_release_mtp_k1_vs_plain", baseline: 888.0, value: 1102.7}
     - {label: "vllm_p512_c16_4domain_mean_release_mtp_tuned_vs_plain", baseline: 888.0, value: 1103.8}
     - {label: "vllm_p512_c16_4domain_mean_shipped_dspark_vs_plain", baseline: 888.0, value: 1405.5}
-    - {label: "vllm_p512_c32_4domain_mean_v4_dyn_vs_plain", baseline: 1378.3, value: 1834.0}
-    - {label: "vllm_p512_c32_4domain_mean_v4_k2_vs_plain", baseline: 1378.3, value: 1821.2}
+    - {label: "vllm_p512_c32_4domain_mean_tether_dyn_vs_plain", baseline: 1378.3, value: 1834.0}
+    - {label: "vllm_p512_c32_4domain_mean_tether_k2_vs_plain", baseline: 1378.3, value: 1821.2}
     - {label: "vllm_p512_c32_4domain_mean_trained_dflash2_vs_plain", baseline: 1378.3, value: 1214.5}
     - {label: "vllm_p512_c32_4domain_mean_shipped_dflash_vs_plain", baseline: 1378.3, value: 1576.6}
     - {label: "vllm_p512_c32_4domain_mean_release_mtp_k1_vs_plain", baseline: 1378.3, value: 1671.7}
     - {label: "vllm_p512_c32_4domain_mean_release_mtp_tuned_vs_plain", baseline: 1378.3, value: 1675.1}
     - {label: "vllm_p512_c32_4domain_mean_shipped_dspark_vs_plain", baseline: 1378.3, value: 1850.1}
-    - {label: "vllm_p512_c64_4domain_mean_v4_dyn_vs_plain", baseline: 1974.7, value: 2495.4}
-    - {label: "vllm_p512_c64_4domain_mean_v4_k2_vs_plain", baseline: 1974.7, value: 2516.0}
+    - {label: "vllm_p512_c64_4domain_mean_tether_dyn_vs_plain", baseline: 1974.7, value: 2495.4}
+    - {label: "vllm_p512_c64_4domain_mean_tether_k2_vs_plain", baseline: 1974.7, value: 2516.0}
     - {label: "vllm_p512_c64_4domain_mean_trained_dflash2_vs_plain", baseline: 1974.7, value: 1678.4}
     - {label: "vllm_p512_c64_4domain_mean_shipped_dflash_vs_plain", baseline: 1974.7, value: 1606.6}
     - {label: "vllm_p512_c64_4domain_mean_release_mtp_k1_vs_plain", baseline: 1974.7, value: 2311.0}
     - {label: "vllm_p512_c64_4domain_mean_release_mtp_tuned_vs_plain", baseline: 1974.7, value: 1797.8}
     - {label: "vllm_p512_c64_4domain_mean_shipped_dspark_vs_plain", baseline: 1974.7, value: 1298.9}
-    - {label: "vllm_p512_c96_4domain_mean_v4_k2_vs_plain", baseline: 2338.3, value: 2956.6}
-    - {label: "vllm_p512_c96_4domain_mean_v4_dyn_vs_plain", baseline: 2338.3, value: 2944.7}
+    - {label: "vllm_p512_c96_4domain_mean_tether_k2_vs_plain", baseline: 2338.3, value: 2956.6}
+    - {label: "vllm_p512_c96_4domain_mean_tether_dyn_vs_plain", baseline: 2338.3, value: 2944.7}
     - {label: "vllm_p512_c96_4domain_mean_trained_dflash2_vs_plain", baseline: 2338.3, value: 1955.3}
     - {label: "vllm_p512_c96_4domain_mean_shipped_dflash_vs_plain", baseline: 2338.3, value: 1539.9}
     - {label: "vllm_p512_c96_4domain_mean_release_mtp_k1_vs_plain", baseline: 2338.3, value: 2755.2}
     - {label: "vllm_p512_c96_4domain_mean_release_mtp_tuned_vs_plain", baseline: 2338.3, value: 2194.3}
     - {label: "vllm_p512_c96_4domain_mean_shipped_dspark_vs_plain", baseline: 2338.3, value: 1596.9}
-    - {label: "vllm_p512_c128_4domain_mean_v4_k2_vs_plain", baseline: 2592.2, value: 3334.9}
-    - {label: "vllm_p512_c128_4domain_mean_v4_dyn_vs_plain", baseline: 2592.2, value: 2644.1}
+    - {label: "vllm_p512_c128_4domain_mean_tether_k2_vs_plain", baseline: 2592.2, value: 3334.9}
+    - {label: "vllm_p512_c128_4domain_mean_tether_dyn_vs_plain", baseline: 2592.2, value: 2644.1}
     - {label: "vllm_p512_c128_4domain_mean_trained_dflash2_vs_plain", baseline: 2592.2, value: 1898.5}
     - {label: "vllm_p512_c128_4domain_mean_shipped_dflash_vs_plain", baseline: 2592.2, value: 1500.2}
     - {label: "vllm_p512_c128_4domain_mean_release_mtp_k1_vs_plain", baseline: 2592.2, value: 3095.5}
     - {label: "vllm_p512_c128_4domain_mean_release_mtp_tuned_vs_plain", baseline: 2592.2, value: 2405.8}
     - {label: "vllm_p512_c128_4domain_mean_shipped_dspark_vs_plain", baseline: 2592.2, value: 1352.0}
-    - {label: "vllm_p512_c1_prose_v4_dyn_vs_plain", baseline: 189.23, value: 267.83}
-    - {label: "vllm_p512_c1_code_v4_k2_vs_plain", baseline: 186.97, value: 245.68}
-    - {label: "vllm_p512_c1_agentic_v4_dyn_vs_plain", baseline: 187.27, value: 317.42}
-    - {label: "vllm_p512_c1_structured_v4_k2_vs_plain", baseline: 186.45, value: 263.34}
-    - {label: "vllm_p512_c128_agentic_v4_k2_vs_plain", baseline: 2907.74, value: 3711.76}
-    - {label: "vllm_p64_c1_4domain_mean_v4_k2_vs_plain", baseline: 190.8, value: 260.4}
-    - {label: "vllm_p64_c96_4domain_mean_v4_k2_vs_plain", baseline: 2713.6, value: 3512.3}
-    - {label: "vllm_p2048_c1_4domain_mean_v4_dyn_vs_plain", baseline: 182.3, value: 258.0}
-    - {label: "vllm_p2048_c16_4domain_mean_v4_dyn_vs_plain", baseline: 711.1, value: 913.8}
-    - {label: "vllm_p2048_c48_4domain_mean_v4_k2_vs_plain", baseline: 1105.8, value: 1358.4}
-    - {label: "vllm_p8192_c1_4domain_mean_v4_dyn_vs_plain", baseline: 158.2, value: 188.1}
-    - {label: "vllm_p8192_c4_4domain_mean_v4_dyn_vs_plain", baseline: 277.0, value: 322.0}
-    - {label: "vllm_p8192_c16_4domain_mean_v4_dyn_vs_plain", baseline: 416.0, value: 476.5}
-    - {label: "vllm_turn2_p1024_c1_4domain_mean_v4_dyn_vs_plain", baseline: 184.8, value: 265.7}
-    - {label: "vllm_turn2_p1024_c16_4domain_mean_v4_dyn_vs_plain", baseline: 859.6, value: 1115.7}
-    - {label: "vllm_turn3_p2048_c1_4domain_mean_v4_dyn_vs_plain", baseline: 181.6, value: 261.2}
-    - {label: "vllm_turn3_p2048_c16_4domain_mean_v4_dyn_vs_plain", baseline: 769.2, value: 1007.0}
-    - {label: "vllm_turn4_p4096_c1_4domain_mean_v4_dyn_vs_plain", baseline: 173.7, value: 237.8}
-    - {label: "vllm_turn4_p4096_c16_4domain_mean_v4_dyn_vs_plain", baseline: 621.4, value: 747.9}
-    - {label: "vllm_8b_116cell_geomean_v4_roofline96_vs_plain", baseline: 409.57, value: 477.94}
-    - {label: "vllm_8b_116cell_geomean_v4_roofline64_vs_plain", baseline: 409.57, value: 477.62}
-    - {label: "vllm_8b_kv_blocks_v4_roofline96_vs_plain", baseline: 4273, value: 4179}
-    - {label: "vllm_120b_tp4_36cell_geomean_v4_18k_e12_dyn_3_2_1_vs_plain", baseline: 590.17, value: 813.18}
-    - {label: "vllm_120b_tp4_36cell_geomean_v4_18k_e12_fixed_k2_vs_plain", baseline: 590.17, value: 806.51}
-    - {label: "vllm_120b_tp4_36cell_geomean_v4_18k_e12_dyn_2_1_vs_plain", baseline: 590.17, value: 796.80}
-    - {label: "vllm_120b_tp4_36cell_geomean_v4_18k_e12_fixed_k1_vs_plain", baseline: 590.17, value: 739.75}
-    - {label: "vllm_120b_tp4_36cell_geomean_v4_18k_e12_dyn_3_2_1_vs_release_2p9b_mtp", baseline: 755.96, value: 813.18}
-    - {label: "vllm_120b_tp4_36cell_geomean_v4_18k_e12_fixed_k2_vs_release_2p9b_mtp", baseline: 755.96, value: 806.51}
-    - {label: "vllm_120b_tp4_36cell_geomean_v4_600step_4k_k1_vs_plain", baseline: 590.17, value: 674.95}
-    - {label: "vllm_120b_tp4_36cell_geomean_v4_600step_4k_k2_vs_plain", baseline: 590.17, value: 670.12}
-    - {label: "vllm_120b_tp4_36cell_geomean_v4_600step_4k_dyn_vs_plain", baseline: 590.17, value: 661.71}
+    - {label: "vllm_p512_c1_prose_tether_dyn_vs_plain", baseline: 189.23, value: 267.83}
+    - {label: "vllm_p512_c1_code_tether_k2_vs_plain", baseline: 186.97, value: 245.68}
+    - {label: "vllm_p512_c1_agentic_tether_dyn_vs_plain", baseline: 187.27, value: 317.42}
+    - {label: "vllm_p512_c1_structured_tether_k2_vs_plain", baseline: 186.45, value: 263.34}
+    - {label: "vllm_p512_c128_agentic_tether_k2_vs_plain", baseline: 2907.74, value: 3711.76}
+    - {label: "vllm_p64_c1_4domain_mean_tether_k2_vs_plain", baseline: 190.8, value: 260.4}
+    - {label: "vllm_p64_c96_4domain_mean_tether_k2_vs_plain", baseline: 2713.6, value: 3512.3}
+    - {label: "vllm_p2048_c1_4domain_mean_tether_dyn_vs_plain", baseline: 182.3, value: 258.0}
+    - {label: "vllm_p2048_c16_4domain_mean_tether_dyn_vs_plain", baseline: 711.1, value: 913.8}
+    - {label: "vllm_p2048_c48_4domain_mean_tether_k2_vs_plain", baseline: 1105.8, value: 1358.4}
+    - {label: "vllm_p8192_c1_4domain_mean_tether_dyn_vs_plain", baseline: 158.2, value: 188.1}
+    - {label: "vllm_p8192_c4_4domain_mean_tether_dyn_vs_plain", baseline: 277.0, value: 322.0}
+    - {label: "vllm_p8192_c16_4domain_mean_tether_dyn_vs_plain", baseline: 416.0, value: 476.5}
+    - {label: "vllm_turn2_p1024_c1_4domain_mean_tether_dyn_vs_plain", baseline: 184.8, value: 265.7}
+    - {label: "vllm_turn2_p1024_c16_4domain_mean_tether_dyn_vs_plain", baseline: 859.6, value: 1115.7}
+    - {label: "vllm_turn3_p2048_c1_4domain_mean_tether_dyn_vs_plain", baseline: 181.6, value: 261.2}
+    - {label: "vllm_turn3_p2048_c16_4domain_mean_tether_dyn_vs_plain", baseline: 769.2, value: 1007.0}
+    - {label: "vllm_turn4_p4096_c1_4domain_mean_tether_dyn_vs_plain", baseline: 173.7, value: 237.8}
+    - {label: "vllm_turn4_p4096_c16_4domain_mean_tether_dyn_vs_plain", baseline: 621.4, value: 747.9}
+    - {label: "vllm_8b_116cell_geomean_tether_roofline96_vs_plain", baseline: 409.57, value: 477.94}
+    - {label: "vllm_8b_116cell_geomean_tether_roofline64_vs_plain", baseline: 409.57, value: 477.62}
+    - {label: "vllm_8b_kv_blocks_tether_roofline96_vs_plain", baseline: 4273, value: 4179}
+    - {label: "vllm_120b_tp4_36cell_geomean_tether_18k_e12_dyn_3_2_1_vs_plain", baseline: 590.17, value: 813.18}
+    - {label: "vllm_120b_tp4_36cell_geomean_tether_18k_e12_fixed_k2_vs_plain", baseline: 590.17, value: 806.51}
+    - {label: "vllm_120b_tp4_36cell_geomean_tether_18k_e12_dyn_2_1_vs_plain", baseline: 590.17, value: 796.80}
+    - {label: "vllm_120b_tp4_36cell_geomean_tether_18k_e12_fixed_k1_vs_plain", baseline: 590.17, value: 739.75}
+    - {label: "vllm_120b_tp4_36cell_geomean_tether_18k_e12_dyn_3_2_1_vs_release_2p9b_mtp", baseline: 755.96, value: 813.18}
+    - {label: "vllm_120b_tp4_36cell_geomean_tether_18k_e12_fixed_k2_vs_release_2p9b_mtp", baseline: 755.96, value: 806.51}
+    - {label: "vllm_120b_tp4_36cell_geomean_tether_600step_4k_k1_vs_plain", baseline: 590.17, value: 674.95}
+    - {label: "vllm_120b_tp4_36cell_geomean_tether_600step_4k_k2_vs_plain", baseline: 590.17, value: 670.12}
+    - {label: "vllm_120b_tp4_36cell_geomean_tether_600step_4k_dyn_vs_plain", baseline: 590.17, value: 661.71}
     - {label: "vllm_120b_tp4_36cell_geomean_release_2p9b_mtp_vs_plain", baseline: 590.17, value: 755.96}
-    - {label: "vllm_120b_tp4_kv_tokens_v4_k1_vs_release_2p9b_mtp", baseline: 1810176, value: 2180352}
+    - {label: "vllm_120b_tp4_kv_tokens_tether_k1_vs_release_2p9b_mtp", baseline: 1810176, value: 2180352}
     - {label: "vllm_0p34_rtx5090_30b_nvfp4_geomean_tether_dyn_vs_plain", baseline: 864.85, value: 1045.79}
     - {label: "vllm_0p34_rtx5090_30b_nvfp4_geomean_tether_k2_vs_plain", baseline: 864.85, value: 999.21}
     - {label: "vllm_0p34_rtx5090_30b_nvfp4_geomean_release_mtp_vs_plain", baseline: 864.85, value: 1020.89}
@@ -223,7 +223,8 @@ partner:
 # 7. Which submission is judged, and the rest                                                   (every track)
 # ------------------------------------------------------------------------------------------------------------
 final_review: false
-trajectories: []
+trajectories:
+  - "https://huggingface.co/datasets/Avifenesh/nemotron-tether-trajectories"
 builds_on:
   - "DFlash: Block Diffusion for Flash Speculative Decoding (Chen et al., 2026) — https://arxiv.org/abs/2602.06036"
   - "DSpine: Breaking Token Independence in Parallel Block Drafters (2026) — https://arxiv.org/abs/2609.36173"

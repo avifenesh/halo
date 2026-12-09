@@ -13,7 +13,6 @@ import math
 from pathlib import Path
 from typing import Any
 
-
 ARM_METADATA: dict[str, dict[str, Any]] = {
     "plain": {
         "label": "Plain vLLM Baseline",
@@ -431,7 +430,9 @@ def main() -> None:
     out_json.write_text(json.dumps(summary_payload, indent=2), encoding="utf-8")
     print(f"Wrote {out_json} ({len(suites)} suites, {total_edge_cells} cells)")
 
-    dl_json = Path("/Users/avifenesh/projects/halo-nemotron-lovable/public/downloads/nemotron_tether_edge_kv_bandwidth_summary.json")
+    dl_json = Path(
+        "/Users/avifenesh/projects/halo-nemotron-lovable/public/downloads/nemotron_tether_edge_kv_bandwidth_summary.json"
+    )
     if dl_json.parent.is_dir():
         dl_json.write_text(json.dumps(summary_payload, indent=2), encoding="utf-8")
         print(f"Wrote {dl_json}")

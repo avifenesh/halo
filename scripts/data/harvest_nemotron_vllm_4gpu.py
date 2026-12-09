@@ -18,7 +18,9 @@ def _prompt_digest(text: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
-def _collect_disjoint_prompts(num_train: int, num_eval: int, *, dataset_cache: str | None) -> tuple[list[str], list[str]]:
+def _collect_disjoint_prompts(
+    num_train: int, num_eval: int, *, dataset_cache: str | None
+) -> tuple[list[str], list[str]]:
     from datasets import load_dataset  # noqa: PLC0415 — optional data-harvest dependency
 
     ds_eval = load_dataset("HuggingFaceH4/ultrachat_200k", split="test_sft", streaming=True, cache_dir=dataset_cache)
@@ -145,9 +147,7 @@ def main() -> None:
             if line.strip()
         ]
         eval_prompts = [
-            json.loads(line)["prompt"]
-            for line in eval_path.read_text(encoding="utf-8").splitlines()
-            if line.strip()
+            json.loads(line)["prompt"] for line in eval_path.read_text(encoding="utf-8").splitlines() if line.strip()
         ]
 
     ctx = mp.get_context("spawn")

@@ -39,7 +39,9 @@ class _RMSNorm(nn.Module):
         return (normed * self.weight.float()).to(x.dtype)
 
 
-def _build_neox_rope_cache(max_pos: int, head_dim: int, theta: float, device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
+def _build_neox_rope_cache(
+    max_pos: int, head_dim: int, theta: float, device: torch.device
+) -> tuple[torch.Tensor, torch.Tensor]:
     inv_freq = 1.0 / (theta ** (torch.arange(0, head_dim, 2, device=device, dtype=torch.float32) / head_dim))
     t = torch.arange(max_pos, device=device, dtype=torch.float32)
     freqs = torch.outer(t, inv_freq)
@@ -75,7 +77,9 @@ class _DFlash2GroupedConvTrain(nn.Module):
         # x: [N_blocks, Q, C], delta: [N_blocks, Q, taps, G]
         n_blk, q_len, _ = x.shape
         blocks = x.view(n_blk, q_len, self.num_groups, self.group_size).float()
-        coeff = self.base_kernel[side].float().view(1, 1, self.taps, self.num_groups, self.group_size) + delta.float().unsqueeze(-1)
+        coeff = self.base_kernel[side].float().view(
+            1, 1, self.taps, self.num_groups, self.group_size
+        ) + delta.float().unsqueeze(-1)
         out = coeff[:, :, 0] * blocks
         for tap in range(1, self.taps):
             if tap < q_len:
@@ -93,7 +97,18 @@ class _DFlash2GroupedConvTrain(nn.Module):
 
 
 class _DFlash2DecoderLayerTrain(nn.Module):
-    def __init__(self, hidden_size: int, intermediate_size: int, num_heads: int, num_kv_heads: int, head_dim: int, taps: int, group_size: int, block_size: int, eps: float = 1e-6):
+    def __init__(
+        self,
+        hidden_size: int,
+        intermediate_size: int,
+        num_heads: int,
+        num_kv_heads: int,
+        head_dim: int,
+        taps: int,
+        group_size: int,
+        block_size: int,
+        eps: float = 1e-6,
+    ):
         super().__init__()
         self.num_heads = num_heads
         self.num_kv_heads = num_kv_heads
@@ -115,7 +130,9 @@ class _DFlash2DecoderLayerTrain(nn.Module):
         self.attention_conv = _DFlash2GroupedConvTrain(hidden_size, taps, group_size, block_size)
         self.mlp_conv = _DFlash2GroupedConvTrain(hidden_size, taps, group_size, block_size)
 
-    def project_context_kv(self, normed_ctx: torch.Tensor, cos_ctx: torch.Tensor, sin_ctx: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    def project_context_kv(
+        self, normed_ctx: torch.Tensor, cos_ctx: torch.Tensor, sin_ctx: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """Project normalized context states into NeoX-RoPE keys and values of shape `[B, H_kv, L, head_dim]`."""
         b, seq_len, _ = normed_ctx.shape
         k = self.k_norm(self.k_proj(normed_ctx).view(b, seq_len, self.num_kv_heads, self.head_dim))
@@ -252,14 +269,18 @@ class _DFlash2TrainModel(nn.Module):
             "fc.weight": self.fc.weight.detach().to(torch.bfloat16).cpu(),
             "hidden_norm.weight": self.hidden_norm.weight.detach().to(torch.bfloat16).cpu(),
             "norm.weight": self.norm.weight.detach().to(torch.bfloat16).cpu(),
-            "candidate_selector.hidden_projection.weight": self.selector_hidden_proj.weight.detach().to(torch.bfloat16).cpu(),
+            "candidate_selector.hidden_projection.weight": self.selector_hidden_proj.weight.detach()
+            .to(torch.bfloat16)
+            .cpu(),
             "candidate_selector.predecessor_codebook": self.predecessor_codebook.detach().to(torch.bfloat16).cpu(),
             "candidate_selector.successor_codebook": self.successor_codebook.detach().to(torch.bfloat16).cpu(),
         }
         for i, layer in enumerate(self.layers):
             p = f"layers.{i}"
             sd[f"{p}.input_layernorm.weight"] = layer.input_layernorm.weight.detach().to(torch.bfloat16).cpu()
-            sd[f"{p}.post_attention_layernorm.weight"] = layer.post_attention_layernorm.weight.detach().to(torch.bfloat16).cpu()
+            sd[f"{p}.post_attention_layernorm.weight"] = (
+                layer.post_attention_layernorm.weight.detach().to(torch.bfloat16).cpu()
+            )
             sd[f"{p}.self_attn.q_proj.weight"] = layer.q_proj.weight.detach().to(torch.bfloat16).cpu()
             sd[f"{p}.self_attn.k_proj.weight"] = layer.k_proj.weight.detach().to(torch.bfloat16).cpu()
             sd[f"{p}.self_attn.v_proj.weight"] = layer.v_proj.weight.detach().to(torch.bfloat16).cpu()
@@ -270,9 +291,13 @@ class _DFlash2TrainModel(nn.Module):
             sd[f"{p}.mlp.up_proj.weight"] = layer.up_proj.weight.detach().to(torch.bfloat16).cpu()
             sd[f"{p}.mlp.down_proj.weight"] = layer.down_proj.weight.detach().to(torch.bfloat16).cpu()
             sd[f"{p}.attention_conv.base_kernel"] = layer.attention_conv.base_kernel.detach().to(torch.bfloat16).cpu()
-            sd[f"{p}.attention_conv.kernel_projection.weight"] = layer.attention_conv.kernel_projection.weight.detach().to(torch.bfloat16).cpu()
+            sd[f"{p}.attention_conv.kernel_projection.weight"] = (
+                layer.attention_conv.kernel_projection.weight.detach().to(torch.bfloat16).cpu()
+            )
             sd[f"{p}.mlp_conv.base_kernel"] = layer.mlp_conv.base_kernel.detach().to(torch.bfloat16).cpu()
-            sd[f"{p}.mlp_conv.kernel_projection.weight"] = layer.mlp_conv.kernel_projection.weight.detach().to(torch.bfloat16).cpu()
+            sd[f"{p}.mlp_conv.kernel_projection.weight"] = (
+                layer.mlp_conv.kernel_projection.weight.detach().to(torch.bfloat16).cpu()
+            )
 
         save_file(sd, str(out_dir / "model.safetensors"))
         cfg = {
@@ -334,7 +359,9 @@ class _OnPolicyJsonlDataset(Dataset):
                     e_idx = rendered.find(end_marker, body_start_char)
                     body_end_char = len(rendered) if e_idx < 0 else (e_idx + len(end_marker))
                     st_tok = len(tokenizer(rendered[:body_start_char], add_special_tokens=False).input_ids)
-                    ed_tok = min(len(ids), len(tokenizer(rendered[:body_end_char], add_special_tokens=False).input_ids))
+                    ed_tok = min(
+                        len(ids), len(tokenizer(rendered[:body_end_char], add_special_tokens=False).input_ids)
+                    )
                     if ed_tok - st_tok >= 8:
                         spans.append((st_tok, ed_tok))
                     if e_idx < 0 or ed_tok >= max_length:
@@ -396,12 +423,16 @@ def main() -> None:
 
     if rank == 0:
         print(f"[DFlash2 Train] Loading frozen Nemotron-3.5-Lightning target on {world_size} GPUs...")
-    target = AutoModelForCausalLM.from_pretrained(
-        args.model_path,
-        trust_remote_code=True,
-        torch_dtype=torch.bfloat16,
-        attn_implementation="sdpa",
-    ).to(device).eval()
+    target = (
+        AutoModelForCausalLM.from_pretrained(
+            args.model_path,
+            trust_remote_code=True,
+            torch_dtype=torch.bfloat16,
+            attn_implementation="sdpa",
+        )
+        .to(device)
+        .eval()
+    )
     for p in target.parameters():
         p.requires_grad_(False)
 
@@ -412,11 +443,14 @@ def main() -> None:
 
     captured_aux: dict[int, torch.Tensor] = {}
     for tid in _TARGET_LAYER_IDS:
+
         def _make_hook(layer_id: int):
             def _hook(_mod, _inp, out):
                 h_out = out[0] if isinstance(out, tuple) else out
                 captured_aux[layer_id] = h_out.detach()
+
             return _hook
+
         t_layers[tid].register_forward_hook(_make_hook(tid))
 
     q_block = 1 + args.num_spec_tokens
@@ -428,7 +462,9 @@ def main() -> None:
 
     # Seed selector codebooks from normalized lm_head / embed projections for fast convergence
     with torch.no_grad():
-        proj_init = torch.randn(target.config.hidden_size, draft_raw.selector_rank, device=device, dtype=torch.float32) / math.sqrt(target.config.hidden_size)
+        proj_init = torch.randn(
+            target.config.hidden_size, draft_raw.selector_rank, device=device, dtype=torch.float32
+        ) / math.sqrt(target.config.hidden_size)
         draft_raw.predecessor_codebook.copy_((embed_weight.float() @ proj_init).to(torch.bfloat16) * 0.1)
         draft_raw.successor_codebook.copy_((lm_head_weight.float() @ proj_init).to(torch.bfloat16) * 0.1)
 
@@ -507,7 +543,9 @@ def main() -> None:
             # Each block m's Q queries attend to context positions t <= anchors[b, m] AND to its own Q block positions!
             t_grid = torch.arange(seq_len, device=device).view(1, 1, seq_len)
             ctx_ok = (t_grid <= anchors.unsqueeze(-1)) & attn_mask.bool().unsqueeze(1)  # [B, M, L]
-            ctx_ok_exp = ctx_ok.unsqueeze(2).expand(bsz, m_anc, q_block, seq_len).reshape(bsz, m_anc * q_block, seq_len)
+            ctx_ok_exp = (
+                ctx_ok.unsqueeze(2).expand(bsz, m_anc, q_block, seq_len).reshape(bsz, m_anc * q_block, seq_len)
+            )
             blk_ids = torch.arange(m_anc, device=device).repeat_interleave(q_block)
             blk_diag = (blk_ids.unsqueeze(0) == blk_ids.unsqueeze(1)).unsqueeze(0).expand(bsz, -1, -1)  # [B, M*Q, M*Q]
             full_attn_mask = torch.cat((ctx_ok_exp, blk_diag), dim=-1).unsqueeze(1)  # [B, 1, M*Q, L + M*Q]
@@ -540,9 +578,9 @@ def main() -> None:
                 slots = torch.arange(k_spec, device=device).view(1, 1, k_spec)
                 t_pos = (anchors.unsqueeze(-1) + 1 + slots).clamp(max=seq_len - 2)
                 y_pos = t_pos + 1
-                in_b = ((anchors.unsqueeze(-1) + 2 + slots) < seq_len) & attn_mask.gather(
-                    1, y_pos.view(bsz, -1)
-                ).view(bsz, m_anc, k_spec).bool()
+                in_b = ((anchors.unsqueeze(-1) + 2 + slots) < seq_len) & attn_mask.gather(1, y_pos.view(bsz, -1)).view(
+                    bsz, m_anc, k_spec
+                ).bool()
 
                 flat_t = t_pos.view(bsz, m_anc * k_spec).unsqueeze(-1).expand(-1, -1, draft_raw.hidden_size)
                 teacher_h = t_hidden.gather(1, flat_t).view(bsz * m_anc, k_spec, draft_raw.hidden_size)
@@ -623,7 +661,7 @@ def main() -> None:
             dt = time.perf_counter() - t_start
             print(
                 f"[DFlash2 step {step:4d}/{args.max_steps}] loss={loss_accum:.4f} slot0_greedy={slot0_acc_accum:.3f} "
-                f"lr={lr_now:.2e} elapsed={dt:.1f}s ({step/dt:.2f} it/s)",
+                f"lr={lr_now:.2e} elapsed={dt:.1f}s ({step / dt:.2f} it/s)",
                 flush=True,
             )
 

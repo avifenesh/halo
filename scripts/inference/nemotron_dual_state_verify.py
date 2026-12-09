@@ -73,9 +73,15 @@ def _load_dual_state_head_from_dir(
 
     head_path = Path(head_dir)
     if not head_path.exists():
-        resolved_sf = resolve_dual_state_safetensors(head_dir, model_name_or_path=getattr(model.config, "_name_or_path", ""))
+        resolved_sf = resolve_dual_state_safetensors(
+            head_dir, model_name_or_path=getattr(model.config, "_name_or_path", "")
+        )
         head_path = Path(resolved_sf)
-    elif head_path.is_dir() and (head_path / "model.safetensors").is_file() and not (head_path / "config.json").is_file():
+    elif (
+        head_path.is_dir()
+        and (head_path / "model.safetensors").is_file()
+        and not (head_path / "config.json").is_file()
+    ):
         head_path = head_path / "model.safetensors"
 
     if head_path.is_file() and head_path.suffix == ".safetensors":
@@ -108,9 +114,7 @@ def _load_dual_state_head_from_dir(
                     rel_key = key[len(prefix) :]
                     state[rel_key] = reader.get_tensor(key)
 
-    layer_indices = {
-        int(k.split(".")[2]) for k in state if k.startswith(f"{DUAL_STATE_SUBMODULE}.layers.")
-    }
+    layer_indices = {int(k.split(".")[2]) for k in state if k.startswith(f"{DUAL_STATE_SUBMODULE}.layers.")}
     num_draft_layers = (max(layer_indices) + 1) if layer_indices else 6
     has_ssm = any(".ssm_reader." in k for k in state)
     has_kv = any(".ctx_attn." in k for k in state)
@@ -155,7 +159,9 @@ def _max_self_consistency_logprob_gap(model: torch.nn.Module, seq: torch.Tensor,
 
 
 @torch.no_grad()
-def _first_split_logprob_gap(model: torch.nn.Module, ar_out: torch.Tensor, spec_out: torch.Tensor) -> tuple[bool, float]:
+def _first_split_logprob_gap(
+    model: torch.nn.Module, ar_out: torch.Tensor, spec_out: torch.Tensor
+) -> tuple[bool, float]:
     """Check token parity and, under BF16 batch-shape rounding splits (agent-docs/optimization/mtp-heads.md#serving),
     measure the target log-probability gap at the first divergence point (must stay <= 1.0 logprob)."""
     min_len = min(ar_out.shape[1], spec_out.shape[1])
@@ -210,7 +216,9 @@ def _greedy_ar_decode(
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True, help="Trunk checkpoint path or HuggingFace Hub ID.")
-    parser.add_argument("--head-checkpoint", default=None, help="Checkpoint directory storing mtp.dual_state.* weights.")
+    parser.add_argument(
+        "--head-checkpoint", default=None, help="Checkpoint directory storing mtp.dual_state.* weights."
+    )
     parser.add_argument("--block-size", type=int, default=8)
     parser.add_argument("--max-new-tokens", type=int, default=128)
     parser.add_argument("--no-dynamic-width", action="store_true")
@@ -242,9 +250,7 @@ def main() -> None:
     else:
         base_name = Path(args.model.rstrip("/")).name
         head_dir = (
-            DEFAULT_HF_ZERO_KV_DRAFTERS.get(args.model)
-            or DEFAULT_HF_ZERO_KV_DRAFTERS.get(base_name)
-            or args.model
+            DEFAULT_HF_ZERO_KV_DRAFTERS.get(args.model) or DEFAULT_HF_ZERO_KV_DRAFTERS.get(base_name) or args.model
         )
     head = _load_dual_state_head_from_dir(
         model,
@@ -352,7 +358,8 @@ def main() -> None:
         "overall_ar_tok_per_s": ar_tokens / max(1e-9, ar_time),
         "overall_spec_tok_per_s": spec_tokens / max(1e-9, spec_time),
         "overall_wall_speedup": (spec_tokens / max(1e-9, spec_time)) / max(1e-9, ar_tokens / max(1e-9, ar_time)),
-        "mean_accepted_tokens_per_step": sum(r["mean_accepted_tokens_per_step"] for r in records) / max(1, len(records)),
+        "mean_accepted_tokens_per_step": sum(r["mean_accepted_tokens_per_step"] for r in records)
+        / max(1, len(records)),
         "mean_chosen_block_size": sum(r["mean_chosen_block_size"] for r in records) / max(1, len(records)),
         "records": records,
     }

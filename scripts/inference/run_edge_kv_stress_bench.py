@@ -11,6 +11,7 @@ CUDA-graph dynamic Mamba builder patch as `run_vllm_tuned_matrix_sweep.py`, whil
 from __future__ import annotations
 
 import argparse
+import contextlib
 import gc
 import json
 import sys
@@ -229,10 +230,8 @@ def main() -> None:
         kv_cfg = engine_core.model_executor.driver_worker.worker.model_runner.kv_cache_config
         kv_cache_num_blocks = int(getattr(kv_cfg, "num_blocks", 0))
     except Exception:
-        try:
+        with contextlib.suppress(Exception):
             kv_cache_num_blocks = int(getattr(llm.llm_engine.vllm_config.cache_config, "num_gpu_blocks", 0) or 0)
-        except Exception:
-            pass
 
     tokenizer = AutoTokenizer.from_pretrained(args.model_path, trust_remote_code=True)
     concs = [int(x) for x in args.concurrencies.split(",") if x.strip()]

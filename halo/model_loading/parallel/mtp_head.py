@@ -249,7 +249,9 @@ def _draw_dual_state_head(
         init_weights=partial(head.init_submodule_weights, trunk_init=backbone_with_layers(model)._init_weights),
         prefix=path,
     )
-    cast_loaded_parameters(head, resolve_load_dtype(dtype, model.config), keep_fp32=pc.fp32_non_ep_params, ep_wrapped=False)
+    cast_loaded_parameters(
+        head, resolve_load_dtype(dtype, model.config), keep_fp32=pc.fp32_non_ep_params, ep_wrapped=False
+    )
     return head
 
 

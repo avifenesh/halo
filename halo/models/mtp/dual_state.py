@@ -267,7 +267,9 @@ class _RecurrentStateReader(nn.Module):
     def forward(self, h: torch.Tensor, state: torch.Tensor) -> torch.Tensor:
         """``h: [B, M, K, d_draft]``, ``state: [B, M, H_m, D_m, N_ssm]`` -> residual delta ``[B, M, K, d_draft]``."""
         batch, num_anchors, block_size, _ = h.shape
-        probe = self.probe_proj(self.pre_norm(h)).view(batch, num_anchors, block_size, self.num_groups, self.state_size)
+        probe = self.probe_proj(self.pre_norm(h)).view(
+            batch, num_anchors, block_size, self.num_groups, self.state_size
+        )
         grouped_state = state.view(
             batch, num_anchors, self.num_groups, self.heads_per_group, self.head_dim, self.state_size
         )
@@ -535,7 +537,10 @@ class _DualStateCore(nn.Module):
         if block_size > 1:
             masks = self.mask_embeddings[1:block_size].to(bonus_embedding.dtype)
             slot_tokens = torch.cat(
-                (bonus_embedding.unsqueeze(2), masks.view(1, 1, block_size - 1, hidden_size).expand(batch, num_anchors, -1, -1)),
+                (
+                    bonus_embedding.unsqueeze(2),
+                    masks.view(1, 1, block_size - 1, hidden_size).expand(batch, num_anchors, -1, -1),
+                ),
                 dim=2,
             )
         else:
@@ -917,7 +922,9 @@ def _select_row_anchors(
             active[row] = True
         else:
             jitter = float(torch.rand((), generator=generator).item())
-            bins = ((torch.arange(chosen_m, device=valid_idx.device, dtype=torch.float32) + jitter) * n_valid) / chosen_m
+            bins = (
+                (torch.arange(chosen_m, device=valid_idx.device, dtype=torch.float32) + jitter) * n_valid
+            ) / chosen_m
             picks = bins.floor().long().clamp(0, n_valid - 1)
             anchors[row] = valid_idx[picks]
             active[row] = True
@@ -1142,7 +1149,9 @@ class DualStateForwardTerm:
         safe_teacher_pos = teacher_pos.clamp(0, length - 1)
         safe_target_pos = target_pos.clamp(0, length - 1)
 
-        flat_teacher_idx = safe_teacher_pos.reshape(batch, num_anchors * block_size).unsqueeze(-1).expand(-1, -1, hidden_size)
+        flat_teacher_idx = (
+            safe_teacher_pos.reshape(batch, num_anchors * block_size).unsqueeze(-1).expand(-1, -1, hidden_size)
+        )
         teacher_hidden = hidden.gather(1, flat_teacher_idx).view(batch, num_anchors, block_size, hidden_size)
 
         flat_target_idx = safe_target_pos.reshape(batch, num_anchors * block_size)
@@ -1161,7 +1170,9 @@ class DualStateForwardTerm:
         targets = targets.masked_fill(~slot_valid, LABEL_IGNORE_INDEX)
         return teacher_hidden, targets, slot_valid
 
-    def _execute_head_blocks(self, hidden: torch.Tensor, *, scoped: bool) -> tuple[torch.Tensor, torch.Tensor | None, int]:
+    def _execute_head_blocks(
+        self, hidden: torch.Tensor, *, scoped: bool
+    ) -> tuple[torch.Tensor, torch.Tensor | None, int]:
         batch, length, hidden_size = hidden.shape
         block_size = min(self._objective.block_size, max(1, length - 2))
         anchors = self._anchors
@@ -1178,7 +1189,9 @@ class DualStateForwardTerm:
         if self._head.core.token_feedback is not None and block_size > 1:
             prefix_slots = torch.arange(1, block_size, device=hidden.device).view(1, 1, block_size - 1)
             prefix_pos = (anchors.unsqueeze(-1) + 1 + prefix_slots).clamp(0, length - 1)
-            flat_prefix_idx = prefix_pos.reshape(batch, num_anchors * (block_size - 1)).unsqueeze(-1).expand(-1, -1, hidden_size)
+            flat_prefix_idx = (
+                prefix_pos.reshape(batch, num_anchors * (block_size - 1)).unsqueeze(-1).expand(-1, -1, hidden_size)
+            )
             prefix_emb = emb_source.gather(1, flat_prefix_idx).view(batch, num_anchors, block_size - 1, hidden_size)
 
         if scoped and hidden.requires_grad:
@@ -1190,7 +1203,10 @@ class DualStateForwardTerm:
         num_pairs = len(self._head.pairs)
         rec_states = [self._rec_states.get(i) for i in range(num_pairs)] if self._head.use_ssm_state else None
         kv_pairs = (
-            [(self._k_cache[i], self._v_cache[i]) if i in self._k_cache and i in self._v_cache else None for i in range(num_pairs)]
+            [
+                (self._k_cache[i], self._v_cache[i]) if i in self._k_cache and i in self._v_cache else None
+                for i in range(num_pairs)
+            ]
             if self._head.use_target_kv
             else None
         )
@@ -1294,9 +1310,7 @@ class DualStateForwardTerm:
             per_slot_g = [round(float(v), 4) for v in (slot_greedy / denom).tolist()]
             tau_g = float(exp_greedy_sum.item() / active_anchors.item())
             tau_tv = float(exp_tv_sum.item() / active_anchors.item())
-            logger.info(
-                f"[DualState Eval] tau_greedy={tau_g:.3f}, tau_tv={tau_tv:.3f}, slot_greedy={per_slot_g}"
-            )
+            logger.info(f"[DualState Eval] tau_greedy={tau_g:.3f}, tau_tv={tau_tv:.3f}, slot_greedy={per_slot_g}")
 
     def _project_rows(self, rows: torch.Tensor, *, frozen_head: bool) -> torch.Tensor:
         if not frozen_head:
@@ -1319,7 +1333,9 @@ class DualStateForwardTerm:
         total_anchors = batch * num_anchors
         draft_blocks = draft.reshape(total_anchors, block_size, width)
         cond_blocks = cond_draft.reshape(total_anchors, block_size, width) if cond_draft is not None else None
-        teacher_blocks = (teacher_hidden.detach() if scoped else teacher_hidden).reshape(total_anchors, block_size, width)
+        teacher_blocks = (teacher_hidden.detach() if scoped else teacher_hidden).reshape(
+            total_anchors, block_size, width
+        )
         target_blocks = targets.reshape(total_anchors, block_size)
         valid_blocks = slot_valid.reshape(total_anchors, block_size)
 
@@ -1336,8 +1352,10 @@ class DualStateForwardTerm:
         ) -> tuple[torch.Tensor, torch.Tensor]:
             with torch.no_grad():
                 q_probs_detached = torch.softmax(q_logits.detach(), dim=-1)
-                alpha = torch.minimum(p_probs_detached, q_probs_detached).sum(dim=-1).clamp(
-                    min=_DPACE_SURVIVAL_FLOOR, max=1.0
+                alpha = (
+                    torch.minimum(p_probs_detached, q_probs_detached)
+                    .sum(dim=-1)
+                    .clamp(min=_DPACE_SURVIVAL_FLOOR, max=1.0)
                 )
                 alpha = torch.where(v_mask, alpha, torch.ones_like(alpha))
                 if block_size > 1:
@@ -1388,9 +1406,7 @@ class DualStateForwardTerm:
                 c_chunk = cond_blocks[start:stop]
                 q_cond = at_least_fp32(self._project_rows(c_chunk, frozen_head=scoped))
                 c_loss, c_w = _branch_loss_and_weights(q_cond, p_probs_detached, p_target_live, y_chunk, v_mask)
-                weighted_loss_sum = weighted_loss_sum + (
-                    _BASE_LOSS_SHARE * b_loss + (1.0 - _BASE_LOSS_SHARE) * c_loss
-                )
+                weighted_loss_sum = weighted_loss_sum + (_BASE_LOSS_SHARE * b_loss + (1.0 - _BASE_LOSS_SHARE) * c_loss)
                 weight_sum = weight_sum + (_BASE_LOSS_SHARE * b_w + (1.0 - _BASE_LOSS_SHARE) * c_w)
             else:
                 weighted_loss_sum = weighted_loss_sum + b_loss

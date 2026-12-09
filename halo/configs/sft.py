@@ -173,15 +173,11 @@ class MtpArguments(ValidatedConfig):
     )
     mtp_block_size: int = field(
         default=8,
-        metadata={
-            "help": "zero_kv_dual_state: parallel speculative block width drafted per anchor (in [1, 16])."
-        },
+        metadata={"help": "zero_kv_dual_state: parallel speculative block width drafted per anchor (in [1, 16])."},
     )
     mtp_anchors_per_row: int = field(
         default=64,
-        metadata={
-            "help": "zero_kv_dual_state: maximum stratified anchor positions trained per row."
-        },
+        metadata={"help": "zero_kv_dual_state: maximum stratified anchor positions trained per row."},
     )
     mtp_use_target_kv: bool = field(
         default=True,
@@ -199,9 +195,7 @@ class MtpArguments(ValidatedConfig):
     )
     mtp_num_draft_layers: int = field(
         default=4,
-        metadata={
-            "help": "zero_kv_dual_state: maximum number of paired Dual-State draft layers (in [1, 8])."
-        },
+        metadata={"help": "zero_kv_dual_state: maximum number of paired Dual-State draft layers (in [1, 8])."},
     )
     mtp_ssm_pairing: MtpSsmPairing = field(
         default="kv_blind_tail",

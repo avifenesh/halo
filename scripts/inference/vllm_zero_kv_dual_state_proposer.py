@@ -62,7 +62,9 @@ def resolve_dual_state_safetensors(
         sf_files = sorted(local.glob("*.safetensors"))
         if len(sf_files) == 1:
             return str(sf_files[0])
-        raise FileNotFoundError(f"Directory {local} contains no `{default_filename}` (found {[p.name for p in sf_files]})")
+        raise FileNotFoundError(
+            f"Directory {local} contains no `{default_filename}` (found {[p.name for p in sf_files]})"
+        )
 
     from huggingface_hub import hf_hub_download  # noqa: PLC0415
 
@@ -77,6 +79,7 @@ def resolve_dual_state_safetensors(
             repo_id = target
             filename = default_filename
     return str(hf_hub_download(repo_id=repo_id, filename=filename))
+
 
 _PAIRED_LAYERS_6: tuple[tuple[int, int], ...] = (
     (4, 5),
@@ -241,9 +244,7 @@ class _VllmRecurrentStateReader(nn.Module):
     def forward(self, h: torch.Tensor, state_pool: torch.Tensor, phys_blocks: torch.Tensor) -> torch.Tensor:
         batch, block_size, _ = h.shape
         probe = self.probe_proj(self.pre_norm(h)).contiguous()
-        read = torch.empty(
-            (batch, block_size, self.num_heads * self.head_dim), device=h.device, dtype=h.dtype
-        )
+        read = torch.empty((batch, block_size, self.num_heads * self.head_dim), device=h.device, dtype=h.dtype)
         kernel = _get_ssm_read_kernel()
         kernel[(batch, self.num_heads)](
             probe,
@@ -550,9 +551,7 @@ class _VllmDualStateLayer(nn.Module):
         r_heads, r_dim, r_state, r_groups = rec_geom
         kv_heads, head_dim, q_heads = attn_geom
         self.ssm_reader = (
-            _VllmRecurrentStateReader(
-                d_draft, r_heads, r_dim, r_state, r_groups, eps, tp_all_reduce=tp_all_reduce
-            )
+            _VllmRecurrentStateReader(d_draft, r_heads, r_dim, r_state, r_groups, eps, tp_all_reduce=tp_all_reduce)
             if use_ssm_state
             else None
         )
@@ -861,11 +860,7 @@ def install_vllm_zero_kv_dual_state_hooks(
             self.runner: Any = None
 
             opts: dict[str, Any] = getattr(v2_sd, "_halo_dual_state_opts", None) or {}
-            raw_ckpt = str(
-                opts.get("safetensors_path")
-                or getattr(vllm_config.speculative_config, "model", "")
-                or ""
-            )
+            raw_ckpt = str(opts.get("safetensors_path") or getattr(vllm_config.speculative_config, "model", "") or "")
             ckpt_path = resolve_dual_state_safetensors(
                 raw_ckpt,
                 model_name_or_path=str(vllm_config.model_config.model),
@@ -1122,9 +1117,8 @@ def install_vllm_zero_kv_dual_state_hooks(
 
             for m_idx, a_idx in self.paired_layers:
                 if self.use_ssm:
-                    m_mod = (
-                        fc.get(f"model.layers.{m_idx}.mixer")
-                        or fc.get(f"language_model.model.layers.{m_idx}.mixer")
+                    m_mod = fc.get(f"model.layers.{m_idx}.mixer") or fc.get(
+                        f"language_model.model.layers.{m_idx}.mixer"
                     )
                     m_gid = self._mamba_layer_to_gid.get(m_idx)
                     assert m_mod is not None and m_gid is not None and len(m_mod.kv_cache) >= 2
@@ -1135,9 +1129,8 @@ def install_vllm_zero_kv_dual_state_hooks(
                     self._mamba_bt_cols = m_bt_gpu.shape[1]
                     bt_ptrs.append(m_bt_gpu.data_ptr())
                 if self.use_kv:
-                    a_mod = (
-                        fc.get(f"model.layers.{a_idx}.mixer.attn")
-                        or fc.get(f"language_model.model.layers.{a_idx}.mixer.attn")
+                    a_mod = fc.get(f"model.layers.{a_idx}.mixer.attn") or fc.get(
+                        f"language_model.model.layers.{a_idx}.mixer.attn"
                     )
                     assert a_mod is not None and isinstance(a_mod.kv_cache, torch.Tensor)
                     if self._first_a_mod is None:
@@ -1340,13 +1333,15 @@ def install_vllm_zero_kv_dual_state_hooks(
             num_reqs = input_batch.num_reqs
             k_spec = self.num_speculative_steps if num_speculative_tokens is None else num_speculative_tokens
             ext_kv = getattr(self.runner, "extensible_kv_cache", None) if self.runner is not None else None
-            in_ext_sizing = (
-                ext_kv is not None
-                and getattr(ext_kv, "num_committed_blocks", 0)
-                != getattr(getattr(self.runner, "kv_cache_config", None), "num_blocks", 0)
+            in_ext_sizing = ext_kv is not None and getattr(ext_kv, "num_committed_blocks", 0) != getattr(
+                getattr(self.runner, "kv_cache_config", None), "num_blocks", 0
             )
             if dummy_run or is_profile or in_ext_sizing or num_reqs == 0 or k_spec <= 0:
-                if (dummy_run or is_profile or in_ext_sizing) and self.lm_head is not None and not self._lm_head_is_dense:
+                if (
+                    (dummy_run or is_profile or in_ext_sizing)
+                    and self.lm_head is not None
+                    and not self._lm_head_is_dense
+                ):
                     self._project_lm_head(self._static_anchor_hidden[:1])
                 if k_spec == 0 and num_reqs > 0:
                     self.drafts[:num_reqs].fill_(-1)

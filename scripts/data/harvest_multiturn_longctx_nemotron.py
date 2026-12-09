@@ -56,8 +56,8 @@ _FOLLOWUP_TEMPLATES: dict[str, tuple[tuple[str, str, str], ...]] = {
         ),
         (
             'Environment Feedback: `{"exit_code": 1, "stderr": "ValidationError: missing required field `idempotency_key` in payload", "attempt": 1}`.\nDiagnose the tool error from your previous call and emit the corrected JSON tool call.',
-            'Environment Feedback: `{"exit_code": 0, "stdout": "{\"records_matched\": 148, \"next_cursor\": \"cur_9f82a\", \"has_more\": true}"}`.\nContinue the multi-step agent loop bypaginating/aggregating via the next tool call or state update.',
-            'Environment Feedback: `{"exit_code": 0, "stdout": "{\"records_matched\": 37, \"next_cursor\": null, \"has_more\": false}"}`.\nClose out the agentic workflow with a validated JSON summary of all 185 records and actions taken.',
+            'Environment Feedback: `{"exit_code": 0, "stdout": "{"records_matched": 148, "next_cursor": "cur_9f82a", "has_more": true}"}`.\nContinue the multi-step agent loop bypaginating/aggregating via the next tool call or state update.',
+            'Environment Feedback: `{"exit_code": 0, "stdout": "{"records_matched": 37, "next_cursor": null, "has_more": false}"}`.\nClose out the agentic workflow with a validated JSON summary of all 185 records and actions taken.',
         ),
     ),
     "structured": (
@@ -95,8 +95,12 @@ def _collect_multiturn_and_longctx_seeds(
                     seen.add(obj.get("sha256") or _prompt_digest(obj["prompt"]))
 
     ds_ultra = load_dataset("HuggingFaceH4/ultrachat_200k", split="train_sft", streaming=True, cache_dir=dataset_cache)
-    ds_magi = load_dataset("ise-uiuc/Magicoder-Evol-Instruct-110K", split="train", streaming=True, cache_dir=dataset_cache)
-    ds_glaive = load_dataset("glaiveai/glaive-function-calling-v2", split="train", streaming=True, cache_dir=dataset_cache)
+    ds_magi = load_dataset(
+        "ise-uiuc/Magicoder-Evol-Instruct-110K", split="train", streaming=True, cache_dir=dataset_cache
+    )
+    ds_glaive = load_dataset(
+        "glaiveai/glaive-function-calling-v2", split="train", streaming=True, cache_dir=dataset_cache
+    )
     ds_hermes = load_dataset("NousResearch/Hermes-3-Dataset", split="train", streaming=True, cache_dir=dataset_cache)
 
     # 1. Multi-turn 2-, 3-, and 4-turn conversations across all 4 domains
@@ -139,7 +143,9 @@ def _collect_multiturn_and_longctx_seeds(
         chosen = [p0, *tmpl[: target_turns - 1]]
         d = _prompt_digest(p0)
         seen.add(d)
-        dom_buckets["software"].append({"domain": "software", "user_turns": chosen, "num_turns": len(chosen), "sha256": d})
+        dom_buckets["software"].append(
+            {"domain": "software", "user_turns": chosen, "num_turns": len(chosen), "sha256": d}
+        )
 
     # Agentic multi-turn: 2, 3, and 4 turns (tool schema + user request -> tool observation -> recovery/next tool -> summary)
     while len(dom_buckets["agentic"]) < mt_per_dom:
@@ -148,7 +154,9 @@ def _collect_multiturn_and_longctx_seeds(
         chat = str(row.get("chat") or "")
         if "USER:" not in chat:
             continue
-        raw_u_parts = [seg.split("ASSISTANT:", 1)[0].split("<|endoftext|>", 1)[0].strip() for seg in chat.split("USER:")[1:]]
+        raw_u_parts = [
+            seg.split("ASSISTANT:", 1)[0].split("<|endoftext|>", 1)[0].strip() for seg in chat.split("USER:")[1:]
+        ]
         raw_u_parts = [u for u in raw_u_parts if u]
         if not raw_u_parts:
             continue
@@ -163,7 +171,9 @@ def _collect_multiturn_and_longctx_seeds(
             chosen = [p0, *tmpl[: target_turns - 1]]
         d = _prompt_digest(p0)
         seen.add(d)
-        dom_buckets["agentic"].append({"domain": "agentic", "user_turns": chosen, "num_turns": len(chosen), "sha256": d})
+        dom_buckets["agentic"].append(
+            {"domain": "agentic", "user_turns": chosen, "num_turns": len(chosen), "sha256": d}
+        )
 
     # Structured multi-turn: 2, 3, and 4 turns
     struct_kw = ("json", "yaml", "sql", "schema", "xml", "table", "manifest", "ddl", "csv")
@@ -190,11 +200,15 @@ def _collect_multiturn_and_longctx_seeds(
         if not _is_clean_prompt(p0, seen, forbidden_subs, min_chars=40, max_chars=2400):
             continue
         target_turns = 2 + (len(dom_buckets["structured"]) % 3)
-        tmpl = _FOLLOWUP_TEMPLATES["structured"][len(dom_buckets["structured"]) % len(_FOLLOWUP_TEMPLATES["structured"])]
+        tmpl = _FOLLOWUP_TEMPLATES["structured"][
+            len(dom_buckets["structured"]) % len(_FOLLOWUP_TEMPLATES["structured"])
+        ]
         chosen = [p0, *tmpl[: target_turns - 1]]
         d = _prompt_digest(p0)
         seen.add(d)
-        dom_buckets["structured"].append({"domain": "structured", "user_turns": chosen, "num_turns": len(chosen), "sha256": d})
+        dom_buckets["structured"].append(
+            {"domain": "structured", "user_turns": chosen, "num_turns": len(chosen), "sha256": d}
+        )
 
     for i in range(mt_per_dom):
         for dom in ("prose", "software", "agentic", "structured"):
@@ -226,9 +240,13 @@ def _collect_multiturn_and_longctx_seeds(
             follow = _FOLLOWUP_TEMPLATES[dom][idx % len(_FOLLOWUP_TEMPLATES[dom])][0]
             turns = [long_p0, follow] if (idx % 2 == 0) else [long_p0]
             d = _prompt_digest(long_p0[:512] + f"_lc_{dom}_{idx}")
-            lc_items.append({"domain": dom, "user_turns": turns, "num_turns": len(turns), "sha256": d, "long_context": True})
+            lc_items.append(
+                {"domain": dom, "user_turns": turns, "num_turns": len(turns), "sha256": d, "long_context": True}
+            )
 
-    print(f"[multiturn-harvest] Prepared {len(mt_items)} multi-turn (2..4 turns) + {len(lc_items)} long-context items.")
+    print(
+        f"[multiturn-harvest] Prepared {len(mt_items)} multi-turn (2..4 turns) + {len(lc_items)} long-context items."
+    )
     return mt_items, lc_items
 
 

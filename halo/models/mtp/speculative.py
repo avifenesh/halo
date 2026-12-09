@@ -110,7 +110,12 @@ def _crop_gqa_caches(cache: DynamicCache, target_len: int) -> None:
     for layer in getattr(cache, "layers", ()):
         keys = getattr(layer, "keys", None)
         values = getattr(layer, "values", None)
-        if isinstance(keys, torch.Tensor) and isinstance(values, torch.Tensor) and keys.dim() == 4 and keys.shape[2] > target_len:
+        if (
+            isinstance(keys, torch.Tensor)
+            and isinstance(values, torch.Tensor)
+            and keys.dim() == 4
+            and keys.shape[2] > target_len
+        ):
             layer.keys = keys[:, :, :target_len, :]
             layer.values = values[:, :, :target_len, :]
 
@@ -467,7 +472,9 @@ def speculative_decode_dual_state_batched(
         sequences: list[torch.Tensor] = []
         gen_counts: list[int] = []
         for b in range(batch_c):
-            prompt_unpadded = input_ids[b][valid_mask[b, :prompt_width] if valid_mask.shape[1] >= prompt_width else slice(None)]
+            prompt_unpadded = input_ids[b][
+                valid_mask[b, :prompt_width] if valid_mask.shape[1] >= prompt_width else slice(None)
+            ]
             if attention_mask is not None:
                 prompt_unpadded = input_ids[b][attention_mask[b].to(device=device, dtype=torch.bool)]
             else:
@@ -519,7 +526,9 @@ def speculative_decode_dual_state(
     At ``temperature > 0.0``, uses exact Leviathan-Kalman-Matias speculative rejection sampling.
     """
     if input_ids.dim() != 2 or input_ids.shape[0] != 1:
-        raise ValueError(f"speculative_decode_dual_state expects [1, prompt_len] input_ids, got {tuple(input_ids.shape)}")
+        raise ValueError(
+            f"speculative_decode_dual_state expects [1, prompt_len] input_ids, got {tuple(input_ids.shape)}"
+        )
     resolved_head = head if head is not None else find_mtp_head(model)
     if not isinstance(resolved_head, ZeroKvDualStateHead):
         raise ValueError("Model carries no attached ZeroKvDualStateHead.")
@@ -636,9 +645,7 @@ def speculative_decode_dual_state(
                     else step_cap
                 )
                 gamma = min(gamma, step_cap)
-                sampled_slots = [
-                    _sample_from_probs(draft_probs[:, j, :], rng) for j in range(gamma)
-                ]
+                sampled_slots = [_sample_from_probs(draft_probs[:, j, :], rng) for j in range(gamma)]
                 draft_tokens = torch.cat(sampled_slots, dim=1)
 
             verify_input = torch.cat((bonus_token, draft_tokens), dim=1)
@@ -692,7 +699,9 @@ def speculative_decode_dual_state(
                     else:
                         residual = (target_probs[:, j, :] - draft_probs[:, j, :]).clamp_min(0.0)
                         res_sum = residual.sum(dim=-1, keepdim=True)
-                        residual = torch.where(res_sum > 1e-12, residual / res_sum.clamp_min(1e-12), target_probs[:, j, :])
+                        residual = torch.where(
+                            res_sum > 1e-12, residual / res_sum.clamp_min(1e-12), target_probs[:, j, :]
+                        )
                         next_bonus = _sample_from_probs(residual, rng)
                         break
                 if next_bonus is None and not hit_eos and len(generated) < max_new_tokens:

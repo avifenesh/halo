@@ -161,7 +161,7 @@ def build_multiturn_prompt_tokens(
             ),
             (
                 "Add a Kubernetes CronJob YAML manifest for hourly partition maintenance and reconciliation.",
-                "apiVersion: batch/v1\nkind: CronJob\nmetadata:\n  name: ledger-partition-reconciler\nspec:\n  schedule: \"0 * * * *\"\n",
+                'apiVersion: batch/v1\nkind: CronJob\nmetadata:\n  name: ledger-partition-reconciler\nspec:\n  schedule: "0 * * * *"\n',
             ),
         ),
     }
@@ -175,7 +175,9 @@ def build_multiturn_prompt_tokens(
     exch = prior_exchanges[domain][:n_prior]
     rows: list[list[int]] = []
     # Seed context filler from single-turn builder if target_tokens exceeds base multi-turn history
-    base_fillers = build_prompt_tokens_with_agentic(tokenizer, domain=domain, target_tokens=max(128, target_tokens), concurrency=concurrency)
+    base_fillers = build_prompt_tokens_with_agentic(
+        tokenizer, domain=domain, target_tokens=max(128, target_tokens), concurrency=concurrency
+    )
     for idx in range(concurrency):
         msgs: list[dict[str, str]] = []
         for t_i, (u_txt, a_txt) in enumerate(exch):
@@ -415,9 +417,7 @@ def main() -> None:
 
     if args.cells_json:
         cells_raw = (
-            Path(args.cells_json).read_text(encoding="utf-8")
-            if Path(args.cells_json).is_file()
-            else args.cells_json
+            Path(args.cells_json).read_text(encoding="utf-8") if Path(args.cells_json).is_file() else args.cells_json
         )
         cells = json.loads(cells_raw)
     else:

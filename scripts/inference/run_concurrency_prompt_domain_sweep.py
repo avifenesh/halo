@@ -140,7 +140,7 @@ _DOMAIN_TASKS: dict[str, tuple[str, ...]] = {
         "Implement an async backpressure wrapper in Python around the data structures above with bounded memory, timeout cancellation, and clean shutdown.",
     ),
     "structured": (
-        "Output ONLY a valid JSON document matching the schema `{ \"service_plan\": [...], \"sql_migrations\": [...], \"alerts\": [...] }` derived from the specification above.",
+        'Output ONLY a valid JSON document matching the schema `{ "service_plan": [...], "sql_migrations": [...], "alerts": [...] }` derived from the specification above.',
         "Convert the service topology and SQL DDL above into a strict YAML Kubernetes + Prometheus alerting manifest with explicit resource limits and quorum rules.",
         "Generate a normalized JSON Schema (Draft 2020-12) and three synthetic JSON test records validating edge cases of the ledger postings and shard topology above.",
         "Produce a structured SQL query plan analysis + JSON capacity table computing IOPS, storage growth, and retry amplification per shard.",
@@ -337,7 +337,9 @@ def batched_release_1step_decode(
             snap = _snapshot_recurrent_caches(cache)
             captured_proj.clear()
             capturing = True
-            v_out = backbone(input_ids=verify_in, attention_mask=verify_mask.long(), past_key_values=cache, use_cache=True)
+            v_out = backbone(
+                input_ids=verify_in, attention_mask=verify_mask.long(), past_key_values=cache, use_cache=True
+            )
             capturing = False
 
             v_hid = v_out.last_hidden_state
@@ -468,12 +470,23 @@ def main() -> None:
                         cells.append((dom, p_sz, c))
 
     # Warmup
-    w_ids, w_mask = build_domain_prompt_batch(tokenizer, domain="prose", target_tokens=64, concurrency=2, device=device)
+    w_ids, w_mask = build_domain_prompt_batch(
+        tokenizer, domain="prose", target_tokens=64, concurrency=2, device=device
+    )
     batched_greedy_ar_decode(model, w_ids, w_mask, max_new_tokens=8, eos_token_id=tokenizer.eos_token_id)
     if rel_head is not None:
-        batched_release_1step_decode(model, rel_head, w_ids, w_mask, max_new_tokens=8, eos_token_id=tokenizer.eos_token_id)
+        batched_release_1step_decode(
+            model, rel_head, w_ids, w_mask, max_new_tokens=8, eos_token_id=tokenizer.eos_token_id
+        )
     speculative_decode_dual_state_batched(
-        model, w_ids, w_mask, head=ds_head, max_new_tokens=8, max_block_size=args.block_size, dynamic_width=True, eos_token_id=tokenizer.eos_token_id
+        model,
+        w_ids,
+        w_mask,
+        head=ds_head,
+        max_new_tokens=8,
+        max_block_size=args.block_size,
+        dynamic_width=True,
+        eos_token_id=tokenizer.eos_token_id,
     )
 
     records: list[dict] = []
@@ -509,7 +522,12 @@ def main() -> None:
         # 2. Shipped 1.30B Release MTP
         if rel_head is not None:
             rel_seqs, rel_tok, rel_steps, rel_acc, rel_dt = batched_release_1step_decode(
-                model, rel_head, inp_ids, attn_mask, max_new_tokens=args.max_new_tokens, eos_token_id=tokenizer.eos_token_id
+                model,
+                rel_head,
+                inp_ids,
+                attn_mask,
+                max_new_tokens=args.max_new_tokens,
+                eos_token_id=tokenizer.eos_token_id,
             )
             rel_agg_tps = rel_tok / rel_dt
             rel_tau = (rel_acc + rel_steps) / max(1, rel_steps)
@@ -566,7 +584,11 @@ def main() -> None:
         logger.info(
             f"[{dom} | P={int(actual_mean_prompt_len)} | C={c} | VRAM={peak_gb:.1f}GiB] "
             f"AR={ar_agg_tps:.1f} tok/s | "
-            + (f"Rel1.3B={cell_rec['release_mtp_1p3b']['aggregate_tok_per_s']:.1f} ({cell_rec['release_mtp_1p3b']['speedup_vs_ar']:.2f}x) | " if rel_head is not None else "")
+            + (
+                f"Rel1.3B={cell_rec['release_mtp_1p3b']['aggregate_tok_per_s']:.1f} ({cell_rec['release_mtp_1p3b']['speedup_vs_ar']:.2f}x) | "
+                if rel_head is not None
+                else ""
+            )
             + f"DS_dyn={cell_rec['dual_state_dynamic']['aggregate_tok_per_s']:.1f} ({cell_rec['dual_state_dynamic']['speedup_vs_ar']:.2f}x, tau={cell_rec['dual_state_dynamic']['mean_tau']:.2f}, g={cell_rec['dual_state_dynamic']['mean_gamma']:.1f}) | "
             + f"DS_k4={cell_rec['dual_state_fixed_k4']['aggregate_tok_per_s']:.1f} ({cell_rec['dual_state_fixed_k4']['speedup_vs_ar']:.2f}x, tau={cell_rec['dual_state_fixed_k4']['mean_tau']:.2f}) | "
             + f"DS_k8={cell_rec[f'dual_state_fixed_k{args.block_size}']['aggregate_tok_per_s']:.1f} ({cell_rec[f'dual_state_fixed_k{args.block_size}']['speedup_vs_ar']:.2f}x, tau={cell_rec[f'dual_state_fixed_k{args.block_size}']['mean_tau']:.2f})"

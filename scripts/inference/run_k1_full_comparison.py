@@ -215,7 +215,9 @@ def main() -> None:
     ar_total_tok = 0
     ar_total_s = 0.0
     for inp in input_tensors:
-        out_ids, dt = _greedy_ar_decode(model, inp, max_new_tokens=args.max_new_tokens, eos_token_id=tokenizer.eos_token_id)
+        out_ids, dt = _greedy_ar_decode(
+            model, inp, max_new_tokens=args.max_new_tokens, eos_token_id=tokenizer.eos_token_id
+        )
         ar_outputs.append(out_ids)
         ar_total_tok += int(out_ids.shape[1] - inp.shape[1])
         ar_total_s += dt

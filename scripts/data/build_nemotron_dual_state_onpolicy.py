@@ -84,7 +84,9 @@ def main() -> None:
         for start in range(0, len(train_prompts), args.batch_size):
             batch_prompts = train_prompts[start : start + args.batch_size]
             rendered = [
-                tokenizer.apply_chat_template([{"role": "user", "content": p}], tokenize=False, add_generation_prompt=True)
+                tokenizer.apply_chat_template(
+                    [{"role": "user", "content": p}], tokenize=False, add_generation_prompt=True
+                )
                 for p in batch_prompts
             ]
             enc = tokenizer(rendered, return_tensors="pt", padding=True, truncation=True, max_length=2048).to(device)

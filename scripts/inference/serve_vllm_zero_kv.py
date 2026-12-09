@@ -63,8 +63,12 @@ def main() -> None:
         default="",
         help="HuggingFace Hub ID (e.g. Avifenesh/Nemotron-3.5-Lightning-30B-A3B-Tether) or local .safetensors.",
     )
-    parser.add_argument("--num-spec-tokens", type=int, default=0, help="Override K_max (0 = hardware-roofline default).")
-    parser.add_argument("--dynamic-schedule", default="auto", help="Dynamic batch schedule ('auto', '' for static, or '1-16:3,...').")
+    parser.add_argument(
+        "--num-spec-tokens", type=int, default=0, help="Override K_max (0 = hardware-roofline default)."
+    )
+    parser.add_argument(
+        "--dynamic-schedule", default="auto", help="Dynamic batch schedule ('auto', '' for static, or '1-16:3,...')."
+    )
     parser.add_argument("--ssm-pairing", default="kv_blind_tail", choices=("kv_blind_tail", "preceding"))
     parser.add_argument("--tensor-parallel-size", type=int, default=1)
     parser.add_argument("--max-model-len", type=int, default=12288)
@@ -134,7 +138,9 @@ def main() -> None:
             *extra_vllm_args,
         ]
         if args.dry_run:
-            print(json.dumps({"resolved_safetensors": resolved_sf, "speculative_config": spec_cfg, "cmd": cmd}, indent=2))
+            print(
+                json.dumps({"resolved_safetensors": resolved_sf, "speculative_config": spec_cfg, "cmd": cmd}, indent=2)
+            )
             return
 
         cur_pp = env_str("PYTHONPATH", "")
