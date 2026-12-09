@@ -652,7 +652,8 @@ def install_vllm_zero_kv_dual_state_hooks(
             slot_emb = state.get("slot_embeddings")
             ckpt_max_block = int(slot_emb.shape[0]) if slot_emb is not None else 16
             d_draft = int(slot_emb.shape[1]) if slot_emb is not None else 1024
-            hf_text_cfg = vllm_config.model_config.hf_text_config
+            hf_cfg = vllm_config.model_config.hf_config
+            hf_text_cfg = getattr(hf_cfg, "llm_config", None) or vllm_config.model_config.hf_text_config
             norm_eps = float(
                 getattr(hf_text_cfg, "norm_eps", None)
                 or getattr(hf_text_cfg, "rms_norm_eps", None)

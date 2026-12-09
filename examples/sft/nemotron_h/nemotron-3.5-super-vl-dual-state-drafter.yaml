@@ -5,6 +5,7 @@
 
 # --- Model ---
 model_name_or_path: nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16
+model_revision: fb0ee0bc6b3f70342afd8d84cb80dbadbaa8a1fe
 text_only_model: true
 attn_implementation: sdpa
 
