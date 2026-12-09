@@ -12,7 +12,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from safetensors import safe_open
 
-_PAIRED_LAYERS: tuple[tuple[int, int], ...] = (
+_PAIRED_LAYERS_6: tuple[tuple[int, int], ...] = (
     (4, 5),
     (11, 12),
     (18, 19),
@@ -21,6 +21,14 @@ _PAIRED_LAYERS: tuple[tuple[int, int], ...] = (
     (41, 42),
 )
 
+_PAIRED_LAYERS_4_TOPTAIL: tuple[tuple[int, int], ...] = (
+    (44, 19),
+    (46, 26),
+    (48, 33),
+    (50, 42),
+)
+
+_FEEDBACK_SHORTLIST_K = 64
 _CG_BUCKETS: tuple[int, ...] = (1, 2, 4, 8, 16, 24, 32, 48, 64, 96, 128, 192, 256)
 
 
@@ -237,16 +245,45 @@ class _VllmDualStateLayer(nn.Module):
         self.blk_attn.cache_gates(dtype)
 
 
+class _VllmTokenFeedbackCell(nn.Module):
+    def __init__(self, hidden_size: int, d_draft: int, eps: float):
+        super().__init__()
+        self.d_draft = d_draft
+        self.u_norm = _RMSNorm(d_draft, eps=eps)
+        self.tok_proj = nn.Linear(hidden_size, d_draft, bias=False)
+        self.gate_up = nn.Linear(3 * d_draft, 2 * d_draft, bias=False)
+        self.state_proj = nn.Linear(d_draft, d_draft, bias=False)
+        self.out_proj = nn.Linear(d_draft, hidden_size, bias=False)
+        self.gate = nn.Parameter(torch.full((hidden_size,), 0.25))
+        self.register_buffer("_tanh_gate", torch.zeros(hidden_size), persistent=False)
+
+    def cache_gate(self, dtype: torch.dtype) -> None:
+        self._tanh_gate = torch.tanh(self.gate.detach().float()).to(dtype)
+
+    def step(
+        self,
+        u_normed_slot: torch.Tensor,
+        prev_tok_normed_emb: torch.Tensor,
+        state: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        t_feat = self.tok_proj(prev_tok_normed_emb)
+        g, up = self.gate_up(torch.cat((u_normed_slot, t_feat, state), dim=-1)).chunk(2, dim=-1)
+        next_state = state + self.state_proj(F.silu(g) * up)
+        delta = self.out_proj(next_state) * self._tanh_gate
+        return delta, next_state
+
+
 class _VllmDualStateCore(nn.Module):
     def __init__(
         self,
         *,
         hidden_size: int = 2688,
         d_draft: int = 1024,
-        num_layers: int = 6,
+        num_layers: int = 4,
         max_block_size: int = 16,
         use_ssm_state: bool = True,
         use_target_kv: bool = True,
+        use_token_feedback: bool = True,
         eps: float = 1e-5,
     ):
         super().__init__()
@@ -273,13 +310,16 @@ class _VllmDualStateCore(nn.Module):
             ]
         )
         self.out_proj = nn.Linear(d_draft, hidden_size, bias=False)
+        self.token_feedback = _VllmTokenFeedbackCell(hidden_size, d_draft, eps=eps) if use_token_feedback else None
         self.output_norm = _RMSNorm(hidden_size, eps=eps)
 
     def cache_gates(self, dtype: torch.dtype) -> None:
         for layer in self.layers:
             layer.cache_gates(dtype)
+        if self.token_feedback is not None:
+            self.token_feedback.cache_gate(dtype)
 
-    def forward(
+    def forward_features(
         self,
         bonus_embedding: torch.Tensor,
         anchor_hidden: torch.Tensor,
@@ -292,7 +332,7 @@ class _VllmDualStateCore(nn.Module):
         seqused_k: torch.Tensor | None,
         max_seqlen_k: int,
         block_table: torch.Tensor | None,
-    ) -> torch.Tensor:
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         batch, hidden_size = anchor_hidden.shape
         if block_size > 1:
             masks = self.mask_embeddings[1:block_size]
@@ -328,7 +368,7 @@ class _VllmDualStateCore(nn.Module):
                 )
             h = h + layer.blk_attn(h)
             h = h + layer.mlp(h)
-        return self.output_norm(repeated_hidden + self.out_proj(h))
+        return h, repeated_hidden + self.out_proj(h)
 
 
 def _build_stage_inputs_kernel():
@@ -432,6 +472,7 @@ def _build_stage_inputs_kernel():
 def install_vllm_zero_kv_dual_state_hooks(
     *,
     safetensors_path: str,
+    paired_layers: tuple[tuple[int, int], ...] | None = None,
     use_kv: bool = True,
     use_ssm: bool = True,
     enable_cudagraph: bool = True,
@@ -445,6 +486,7 @@ def install_vllm_zero_kv_dual_state_hooks(
 
     v2_sd._halo_dual_state_opts = {
         "safetensors_path": safetensors_path,
+        "paired_layers": paired_layers,
         "use_kv": use_kv,
         "use_ssm": use_ssm,
         "enable_cudagraph": enable_cudagraph,
@@ -476,25 +518,45 @@ def install_vllm_zero_kv_dual_state_hooks(
 
             opts: dict[str, Any] = v2_sd._halo_dual_state_opts
             ckpt_path = str(opts["safetensors_path"])
-            self.use_kv = bool(opts["use_kv"])
-            self.use_ssm = bool(opts["use_ssm"])
             self.enable_cudagraph = bool(opts["enable_cudagraph"])
             self.record_telemetry = bool(opts["record_telemetry"])
 
-            self.core = _VllmDualStateCore(
-                hidden_size=self.hidden_size,
-                d_draft=1024,
-                num_layers=len(_PAIRED_LAYERS),
-                max_block_size=max(16, self.num_speculative_steps),
-                use_ssm_state=self.use_ssm,
-                use_target_kv=self.use_kv,
-                eps=1e-5,
-            )
             state: dict[str, torch.Tensor] = {}
             with safe_open(ckpt_path, framework="pt", device="cpu") as reader:
                 for key in reader:
                     if "dual_state." in key:
                         state[key.split("dual_state.", 1)[1]] = reader.get_tensor(key)
+
+            layer_ids = {int(k.split(".")[1]) for k in state if k.startswith("layers.")}
+            num_layers = (max(layer_ids) + 1) if layer_ids else 4
+            has_ssm_weights = any(".ssm_reader." in k for k in state)
+            has_kv_weights = any(".ctx_attn." in k for k in state)
+            has_token_feedback = any(k.startswith("token_feedback.") for k in state)
+            self.use_kv = bool(opts["use_kv"]) and has_kv_weights
+            self.use_ssm = bool(opts["use_ssm"]) and has_ssm_weights
+
+            explicit_pairs = opts.get("paired_layers")
+            if explicit_pairs is not None:
+                self.paired_layers: tuple[tuple[int, int], ...] = tuple(explicit_pairs)
+            elif num_layers == 6:
+                self.paired_layers = _PAIRED_LAYERS_6
+            elif num_layers == 4:
+                self.paired_layers = _PAIRED_LAYERS_4_TOPTAIL
+            else:
+                raise ValueError(f"Specify paired_layers explicitly for num_layers={num_layers}")
+            if len(self.paired_layers) != num_layers:
+                raise ValueError(f"paired_layers len {len(self.paired_layers)} != checkpoint num_layers {num_layers}")
+
+            self.core = _VllmDualStateCore(
+                hidden_size=self.hidden_size,
+                d_draft=1024,
+                num_layers=num_layers,
+                max_block_size=max(16, self.num_speculative_steps),
+                use_ssm_state=has_ssm_weights,
+                use_target_kv=has_kv_weights,
+                use_token_feedback=has_token_feedback,
+                eps=1e-5,
+            )
             missing, unexpected = self.core.load_state_dict(state, strict=True)
             if missing or unexpected:
                 raise RuntimeError(f"DualState vLLM V2 weight mismatch: missing={missing}, unexpected={unexpected}")
@@ -527,7 +589,7 @@ def install_vllm_zero_kv_dual_state_hooks(
             self._static_seqused_k = torch.zeros(self.max_num_reqs, dtype=torch.int32, device=device)
             self._static_attn_bt: torch.Tensor | None = None
             self._static_mamba_phys = torch.zeros(
-                (len(_PAIRED_LAYERS), self.max_num_reqs), dtype=torch.int64, device=device
+                (len(self.paired_layers), self.max_num_reqs), dtype=torch.int64, device=device
             )
             self._static_pred = torch.zeros(
                 (self.max_num_reqs, max(1, self.num_speculative_steps)), dtype=torch.int64, device=device
@@ -581,7 +643,7 @@ def install_vllm_zero_kv_dual_state_hooks(
                 elif "Mamba" in spec_cls:
                     self._mamba_block_size = grp.kv_cache_spec.block_size
                     for name in grp.layer_names:
-                        for m_idx, _ in _PAIRED_LAYERS:
+                        for m_idx, _ in self.paired_layers:
                             if f"layers.{m_idx}." in name:
                                 self._mamba_layer_to_gid[m_idx] = gid
 
@@ -590,7 +652,7 @@ def install_vllm_zero_kv_dual_state_hooks(
             self._paged_kv_pairs.clear()
             bt_ptrs: list[int] = []
 
-            for m_idx, a_idx in _PAIRED_LAYERS:
+            for m_idx, a_idx in self.paired_layers:
                 if self.use_ssm:
                     m_mod = fc.get(f"model.layers.{m_idx}.mixer")
                     m_gid = self._mamba_layer_to_gid.get(m_idx)
@@ -627,7 +689,7 @@ def install_vllm_zero_kv_dual_state_hooks(
             if self.use_ssm:
                 self._mamba_bt_ptrs = torch.tensor(bt_ptrs, dtype=torch.int64, device=self.device)
             else:
-                self._mamba_bt_ptrs = torch.zeros(len(_PAIRED_LAYERS), dtype=torch.int64, device=self.device)
+                self._mamba_bt_ptrs = torch.zeros(len(self.paired_layers), dtype=torch.int64, device=self.device)
 
             self._caches_bound = True
             v2_sd._halo_last_speculator = self
@@ -641,7 +703,7 @@ def install_vllm_zero_kv_dual_state_hooks(
         def _forward_bucket(self, b_pad: int, k_spec: int) -> None:
             bonus_emb = self._embed(self._static_bonus_ids[:b_pad])
             cu_q = self._cu_q_arange[: b_pad + 1] * k_spec
-            draft_hidden = self.core(
+            u_slots, pre_norm_base = self.core.forward_features(
                 bonus_emb,
                 self._static_anchor_hidden[:b_pad],
                 block_size=k_spec,
@@ -653,8 +715,27 @@ def install_vllm_zero_kv_dual_state_hooks(
                 max_seqlen_k=self.max_model_len,
                 block_table=self._static_attn_bt[:b_pad] if self.use_kv else None,
             )
-            logits = F.linear(draft_hidden.reshape(b_pad, k_spec, -1), self.lm_head_weight)
-            torch.argmax(logits, dim=-1, out=self._static_pred[:b_pad, :k_spec])
+            base_hidden = self.core.output_norm(pre_norm_base)
+            logits = F.linear(base_hidden.reshape(b_pad, k_spec, -1), self.lm_head_weight)
+            fb = self.core.token_feedback
+            if fb is None or k_spec <= 1:
+                torch.argmax(logits, dim=-1, out=self._static_pred[:b_pad, :k_spec])
+                return
+
+            torch.argmax(logits[:, 0, :], dim=-1, out=self._static_pred[:b_pad, 0])
+            k_cand = min(_FEEDBACK_SHORTLIST_K, int(logits.shape[-1]))
+            _, top_ids = torch.topk(logits[:, 1:, :], k=k_cand, dim=-1)
+            cand_w = F.embedding(top_ids, self.lm_head_weight)
+            u_normed = fb.u_norm(u_slots[:, 1:, :])
+            state = torch.zeros((b_pad, fb.d_draft), dtype=u_slots.dtype, device=u_slots.device)
+            for slot_offset in range(k_spec - 1):
+                prev_emb = self.core.enorm(self._embed(self._static_pred[:b_pad, slot_offset]))
+                delta, state = fb.step(u_normed[:, slot_offset, :], prev_emb, state)
+                cond_h = self.core.output_norm(pre_norm_base[:, slot_offset + 1, :] + delta)
+                scores = torch.bmm(cand_w[:, slot_offset, :, :], cond_h.unsqueeze(-1)).squeeze(-1)
+                best_idx = torch.argmax(scores, dim=-1, keepdim=True)
+                next_tok = top_ids[:, slot_offset, :].gather(1, best_idx).squeeze(1)
+                self._static_pred[:b_pad, slot_offset + 1].copy_(next_tok)
 
         def _run_or_capture(self, b_pad: int, k_spec: int) -> None:
             if not self.enable_cudagraph:
@@ -756,7 +837,7 @@ def install_vllm_zero_kv_dual_state_hooks(
                 HAS_ALIGN_STATE_IDX=has_align,
                 USE_KV=self.use_kv,
                 USE_SSM=self.use_ssm,
-                NUM_PAIRS=len(_PAIRED_LAYERS),
+                NUM_PAIRS=len(self.paired_layers),
                 BT_BLOCK=64,
             )
             torch.index_select(

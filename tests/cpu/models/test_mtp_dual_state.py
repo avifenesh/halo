@@ -83,12 +83,26 @@ def _reference_mamba2_states(
     return torch.stack(all_states, dim=1)
 
 
-def test_nemotron_lightning_resolves_exact_six_mamba_gqa_pairs():
+def test_nemotron_lightning_resolves_toptail_and_preceding_mamba_gqa_pairs():
     fixture = json.loads((REPO_ROOT / "tests" / "common" / "nemotron_h_lightning_config.json").read_text(encoding="utf-8"))
     raw = {k: v for k, v in fixture.items() if k != "time_step_limit"}
     config = CONFIG_MAPPING["nemotron_h"](**raw)
-    pairs = resolve_dual_state_pairs(config)
-    assert pairs == (
+    toptail_4 = resolve_dual_state_pairs(config)
+    assert toptail_4 == (
+        DualStatePair(44, 19),
+        DualStatePair(46, 26),
+        DualStatePair(48, 33),
+        DualStatePair(50, 42),
+    )
+    preceding_4 = resolve_dual_state_pairs(config, max_pairs=4, ssm_pairing="preceding")
+    assert preceding_4 == (
+        DualStatePair(18, 19),
+        DualStatePair(25, 26),
+        DualStatePair(32, 33),
+        DualStatePair(41, 42),
+    )
+    preceding_6 = resolve_dual_state_pairs(config, max_pairs=6, ssm_pairing="preceding")
+    assert preceding_6 == (
         DualStatePair(4, 5),
         DualStatePair(11, 12),
         DualStatePair(18, 19),

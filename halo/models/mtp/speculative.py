@@ -345,21 +345,22 @@ def speculative_decode_dual_state_batched(
                     batch_c, 1, step_cap, valid_mask.shape[1]
                 )
 
-            draft_hidden = resolved_head.draft_block_from_cache(
+            draft_tokens_all, conf_all = resolved_head.draft_greedy_from_cache(
                 bonus_emb,
                 anchor_hidden,
                 cache,
+                input_embeddings=input_emb_layer,
+                output_embeddings=model.get_output_embeddings(),
+                project_fn=project,
                 block_size=step_cap,
                 kv_length=valid_mask.shape[1],
                 ctx_attn_mask=ctx_mask,
             )
-            draft_logits = project(draft_hidden).float()
             active_indices = [b for b in range(batch_c) if not finished[b]]
             active_t = torch.tensor(active_indices, dtype=torch.long, device=device)
 
             if dynamic_width and step_cap > 1:
-                draft_probs = torch.softmax(draft_logits[active_t], dim=-1)
-                confidences = draft_probs.max(dim=-1).values
+                confidences = conf_all[active_t]
                 gamma = select_dynamic_block_width(
                     confidences,
                     batch_size=len(active_indices),
@@ -370,7 +371,7 @@ def speculative_decode_dual_state_batched(
             else:
                 gamma = step_cap
 
-            draft_tokens = draft_logits[:, :gamma, :].argmax(dim=-1)
+            draft_tokens = draft_tokens_all[:, :gamma]
             verify_input = torch.cat((bonus_tokens, draft_tokens), dim=1)
             verify_attn_mask = torch.cat(
                 (valid_mask, torch.ones((batch_c, 1 + gamma), dtype=torch.bool, device=device)),
@@ -589,36 +590,52 @@ def speculative_decode_dual_state(
             step_cap = min(gamma_cap, remaining)
             bonus_emb = input_emb_layer(bonus_token).squeeze(1)
 
-            draft_hidden = resolved_head.draft_block_from_cache(
-                bonus_emb,
-                anchor_hidden,
-                cache,
-                block_size=step_cap,
-                kv_length=committed_len,
-            )
-            draft_logits = project(draft_hidden).float()
             if temperature <= 0.0:
-                draft_probs = torch.softmax(draft_logits, dim=-1)
-                confidences = draft_probs.max(dim=-1).values.squeeze(0)
+                draft_tokens_all, conf_all = resolved_head.draft_greedy_from_cache(
+                    bonus_emb,
+                    anchor_hidden,
+                    cache,
+                    input_embeddings=input_emb_layer,
+                    output_embeddings=output_emb_layer,
+                    project_fn=project,
+                    block_size=step_cap,
+                    kv_length=committed_len,
+                )
+                confidences = conf_all.squeeze(0)
+                gamma = (
+                    select_dynamic_block_width(
+                        confidences,
+                        batch_size=1,
+                        num_routed_experts=num_routed_experts,
+                        experts_per_token=experts_per_token,
+                    )
+                    if dynamic_width and step_cap > 1
+                    else step_cap
+                )
+                gamma = min(gamma, step_cap)
+                draft_tokens = draft_tokens_all[:, :gamma]
             else:
+                draft_hidden = resolved_head.draft_block_from_cache(
+                    bonus_emb,
+                    anchor_hidden,
+                    cache,
+                    block_size=step_cap,
+                    kv_length=committed_len,
+                )
+                draft_logits = project(draft_hidden).float()
                 draft_probs = torch.softmax(draft_logits / temperature, dim=-1)
                 confidences = draft_probs.max(dim=-1).values.squeeze(0)
-
-            gamma = (
-                select_dynamic_block_width(
-                    confidences,
-                    batch_size=1,
-                    num_routed_experts=num_routed_experts,
-                    experts_per_token=experts_per_token,
+                gamma = (
+                    select_dynamic_block_width(
+                        confidences,
+                        batch_size=1,
+                        num_routed_experts=num_routed_experts,
+                        experts_per_token=experts_per_token,
+                    )
+                    if dynamic_width and step_cap > 1
+                    else step_cap
                 )
-                if dynamic_width and step_cap > 1
-                else step_cap
-            )
-            gamma = min(gamma, step_cap)
-
-            if temperature <= 0.0:
-                draft_tokens = draft_logits[:, :gamma, :].argmax(dim=-1)
-            else:
+                gamma = min(gamma, step_cap)
                 sampled_slots = [
                     _sample_from_probs(draft_probs[:, j, :], rng) for j in range(gamma)
                 ]

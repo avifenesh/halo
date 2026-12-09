@@ -51,6 +51,7 @@ UNSURVEYED_TAIL = (
 MtpScope = Literal["joint", "detached", "head_only"]
 MtpLossType = Literal["hard", "soft"]
 MtpDrafterArch = Literal["release", "zero_kv_dual_state"]
+MtpSsmPairing = Literal["kv_blind_tail", "preceding"]
 
 DUAL_STATE_SUBMODULE = "dual_state"
 _RECURRENT_LAYER_KINDS = frozenset({"mamba", "linear_attention"})
@@ -78,6 +79,9 @@ class MtpObjective:
     anchors_per_row: int = 64
     use_target_kv: bool = True
     use_ssm_state: bool = True
+    num_draft_layers: int = 4
+    ssm_pairing: MtpSsmPairing = "kv_blind_tail"
+    use_token_feedback: bool = True
 
 
 @dataclass(frozen=True)
@@ -275,8 +279,19 @@ def _reject_another_chain(spec: MtpHeadSpec, text, model_type: str) -> None:
         )
 
 
-def resolve_dual_state_pairs(config, *, max_pairs: int = 6) -> tuple[DualStatePair, ...]:
-    """Up to ``max_pairs`` evenly spaced ``(recurrent_index, attention_index)`` pairs off ``config``'s trunk."""
+def resolve_dual_state_pairs(
+    config,
+    *,
+    max_pairs: int = 4,
+    ssm_pairing: MtpSsmPairing = "kv_blind_tail",
+) -> tuple[DualStatePair, ...]:
+    """Up to ``max_pairs`` ``(recurrent_index, attention_index)`` taps off ``config``'s hybrid trunk.
+
+    When ``ssm_pairing == 'kv_blind_tail'`` and the trunk has recurrent layers above its final full-attention layer
+    (such as Nemotron 3.5 Lightning's layers 44, 46, 48, 50 above GQA layer 42), pairs the deepest ``k`` recurrent
+    states—covering the KV-blind top tail—with the deepest ``k`` full-attention KV caches. Otherwise pairs selected
+    full-attention layers with their immediately preceding recurrent layers.
+    """
     text = text_config(config)
     raw_kinds = getattr(text, "layer_types", None) or getattr(text, "layers_block_type", None)
     if not raw_kinds:
@@ -285,6 +300,7 @@ def resolve_dual_state_pairs(config, *, max_pairs: int = 6) -> tuple[DualStatePa
             "layers_block_type with both recurrent (mamba/linear_attention) and full-attention layers."
         )
     kinds = tuple(raw_kinds[: text.num_hidden_layers])
+    rec_indices = [index for index, kind in enumerate(kinds) if kind in _RECURRENT_LAYER_KINDS]
     pairs: list[DualStatePair] = []
     last_recurrent: int | None = None
     for index, kind in enumerate(kinds):
@@ -297,6 +313,19 @@ def resolve_dual_state_pairs(config, *, max_pairs: int = 6) -> tuple[DualStatePa
             "mtp_drafter_arch 'zero_kv_dual_state' found no full-attention layer preceded by a recurrent "
             f"(mamba/linear_attention) layer in layer_types={list(kinds)}."
         )
+
+    k_pairs = min(max_pairs, len(pairs))
+    last_attn = pairs[-1].attention_index
+    has_kv_blind_tail = any(r > last_attn for r in rec_indices)
+
+    if ssm_pairing == "kv_blind_tail" and has_kv_blind_tail and len(rec_indices) >= k_pairs:
+        deep_attns = [p.attention_index for p in pairs[-k_pairs:]]
+        deep_recs = rec_indices[-k_pairs:]
+        return tuple(DualStatePair(r, a) for r, a in zip(deep_recs, deep_attns, strict=True))
+
+    if has_kv_blind_tail and len(pairs) > k_pairs:
+        return tuple(pairs[-k_pairs:])
+
     if len(pairs) <= max_pairs:
         return tuple(pairs)
     step = (len(pairs) - 1) / max(1, max_pairs - 1)

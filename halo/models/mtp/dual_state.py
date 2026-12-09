@@ -37,6 +37,8 @@ _MAX_BLOCK_SIZE = 16
 _DEFAULT_DRAFT_WIDTH = 1024
 _EXTRACTOR_CHUNK_SIZE = 64
 _DPACE_SURVIVAL_FLOOR = 0.20
+_FEEDBACK_SHORTLIST_K = 64
+_BASE_LOSS_SHARE = 0.35
 
 
 class DualStateBlockMetrics(NamedTuple):
@@ -363,6 +365,54 @@ class _SwiGluMlp(nn.Module):
         return self.down_proj(F.silu(gate) * up)
 
 
+class _TokenFeedbackCell(nn.Module):
+    """Zero-vocab-table sequential intra-block token feedback refining slots ``j >= 1`` from the frozen target
+    embedding of the discrete token selected at slot ``j - 1``."""
+
+    def __init__(self, hidden_size: int, d_draft: int, eps: float):
+        super().__init__()
+        self.d_draft = d_draft
+        self.u_norm = _RMSNorm(d_draft, eps=eps)
+        self.tok_proj = nn.Linear(hidden_size, d_draft, bias=False)
+        self.gate_up = nn.Linear(3 * d_draft, 2 * d_draft, bias=False)
+        self.state_proj = nn.Linear(d_draft, d_draft, bias=False)
+        self.out_proj = nn.Linear(d_draft, hidden_size, bias=False)
+        self.gate = nn.Parameter(torch.full((hidden_size,), 0.25))
+
+    def step(
+        self,
+        u_normed_slot: torch.Tensor,
+        prev_tok_normed_emb: torch.Tensor,
+        state: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Single sequential refinement step for slot ``j >= 1`` (`[..., d_draft]` -> `(delta_hidden, next_state)`)."""
+        t_feat = self.tok_proj(prev_tok_normed_emb)
+        g, up = self.gate_up(torch.cat((u_normed_slot, t_feat, state), dim=-1)).chunk(2, dim=-1)
+        next_state = state + self.state_proj(F.silu(g) * up)
+        delta = self.out_proj(next_state) * torch.tanh(self.gate).to(u_normed_slot.dtype)
+        return delta, next_state
+
+    def forward_teacher_prefix(
+        self,
+        u_slots: torch.Tensor,
+        prev_tok_normed_embs: torch.Tensor,
+    ) -> torch.Tensor:
+        """Compute residual hidden refinements ``[B, M, K - 1, D]`` across slots ``1 .. K - 1``."""
+        _, _, block_size, _ = u_slots.shape
+        u_normed = self.u_norm(u_slots[:, :, 1:, :])
+        t_all = self.tok_proj(prev_tok_normed_embs)
+        state = torch.zeros_like(u_slots[:, :, 0, :])
+        gate = torch.tanh(self.gate).to(u_slots.dtype)
+        deltas: list[torch.Tensor] = []
+        for slot_offset in range(block_size - 1):
+            g, up = self.gate_up(
+                torch.cat((u_normed[:, :, slot_offset, :], t_all[:, :, slot_offset, :], state), dim=-1)
+            ).chunk(2, dim=-1)
+            state = state + self.state_proj(F.silu(g) * up)
+            deltas.append(self.out_proj(state) * gate)
+        return torch.stack(deltas, dim=2)
+
+
 class _DualStateLayer(nn.Module):
     def __init__(
         self,
@@ -411,6 +461,7 @@ class _DualStateCore(nn.Module):
         max_block_size: int,
         use_ssm_state: bool,
         use_target_kv: bool,
+        use_token_feedback: bool = True,
         rec_geom: tuple[int, int, int, int],
         attn_geom: tuple[int, int],
         trunk_norm: nn.Module,
@@ -442,6 +493,7 @@ class _DualStateCore(nn.Module):
             ]
         )
         self.out_proj = nn.Linear(d_draft, hidden_size, bias=False)
+        self.token_feedback = _TokenFeedbackCell(hidden_size, d_draft, eps=eps) if use_token_feedback else None
         self.output_norm = copy.deepcopy(trunk_norm)
         self.reset_special_parameters()
 
@@ -462,8 +514,10 @@ class _DualStateCore(nn.Module):
             if layer.ctx_attn is not None:
                 nn.init.ones_(layer.ctx_attn.gate)
             nn.init.ones_(layer.blk_attn.adj_gate)
+        if self.token_feedback is not None:
+            nn.init.constant_(self.token_feedback.gate, 0.25)
 
-    def forward(
+    def forward_features(
         self,
         bonus_embedding: torch.Tensor,
         anchor_hidden: torch.Tensor,
@@ -473,8 +527,8 @@ class _DualStateCore(nn.Module):
         kv_pairs: list[tuple[torch.Tensor, torch.Tensor] | None] | None = None,
         ctx_attn_mask: torch.Tensor | None = None,
         q_cos_sin: tuple[torch.Tensor, torch.Tensor] | None = None,
-    ) -> torch.Tensor:
-        """``bonus_embedding: [B, M, D]``, ``anchor_hidden: [B, M, D]`` -> ``[B, M, K, D]``."""
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return ``(u_slots: [B, M, K, d_draft], pre_norm_base: [B, M, K, D])`` before ``output_norm``."""
         if not (1 <= block_size <= self.max_block_size):
             raise ValueError(f"block_size must be in [1, {self.max_block_size}], got {block_size}")
         batch, num_anchors, hidden_size = anchor_hidden.shape
@@ -494,7 +548,30 @@ class _DualStateCore(nn.Module):
             rec_state = rec_states[idx] if rec_states is not None and idx < len(rec_states) else None
             kv_pair = kv_pairs[idx] if kv_pairs is not None and idx < len(kv_pairs) else None
             h = layer(h, rec_state=rec_state, kv_pair=kv_pair, ctx_attn_mask=ctx_attn_mask, q_cos_sin=q_cos_sin)
-        return self.output_norm(repeated_hidden + self.out_proj(h))
+        return h, repeated_hidden + self.out_proj(h)
+
+    def forward(
+        self,
+        bonus_embedding: torch.Tensor,
+        anchor_hidden: torch.Tensor,
+        *,
+        block_size: int,
+        rec_states: list[torch.Tensor | None] | None = None,
+        kv_pairs: list[tuple[torch.Tensor, torch.Tensor] | None] | None = None,
+        ctx_attn_mask: torch.Tensor | None = None,
+        q_cos_sin: tuple[torch.Tensor, torch.Tensor] | None = None,
+    ) -> torch.Tensor:
+        """``bonus_embedding: [B, M, D]``, ``anchor_hidden: [B, M, D]`` -> ``[B, M, K, D]``."""
+        _, pre_norm_base = self.forward_features(
+            bonus_embedding,
+            anchor_hidden,
+            block_size=block_size,
+            rec_states=rec_states,
+            kv_pairs=kv_pairs,
+            ctx_attn_mask=ctx_attn_mask,
+            q_cos_sin=q_cos_sin,
+        )
+        return self.output_norm(pre_norm_base)
 
 
 class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
@@ -541,6 +618,9 @@ class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
             )
             if lin is not None
         }
+        if self.core.token_feedback is not None:
+            residual_linears.add(self.core.token_feedback.state_proj)
+            residual_linears.add(self.core.token_feedback.out_proj)
         if isinstance(module, nn.Linear):
             std = residual_std if module in residual_linears else 0.02
             nn.init.normal_(module.weight, mean=0.0, std=std)
@@ -555,6 +635,8 @@ class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
             nn.init.normal_(module.slot_embeddings, mean=0.0, std=0.02)
         elif isinstance(module, (_RecurrentStateReader, _TargetKvCrossAttention)):
             nn.init.ones_(module.gate)
+        elif isinstance(module, _TokenFeedbackCell):
+            nn.init.constant_(module.gate, 0.25)
         elif isinstance(module, _BlockSelfAttention):
             nn.init.ones_(module.adj_gate)
 
@@ -584,19 +666,12 @@ class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
         )
         return out.squeeze(1) if squeeze_anchors else out
 
-    @torch.no_grad()
-    def draft_block_from_cache(
+    def _extract_cache_views(
         self,
-        bonus_embedding: torch.Tensor,
-        anchor_hidden: torch.Tensor,
         past_key_values,
         *,
-        block_size: int | None = None,
         kv_length: int | None = None,
-        ctx_attn_mask: torch.Tensor | None = None,
-    ) -> torch.Tensor:
-        """Zero-copy inference call at ``M = 1`` anchor per batch row, reading directly from ``past_key_values``."""
-        k_blocks = self.default_block_size if block_size is None else block_size
+    ) -> tuple[list[torch.Tensor | None], list[tuple[torch.Tensor, torch.Tensor] | None]]:
         rec_states: list[torch.Tensor | None] = []
         kv_pairs: list[tuple[torch.Tensor, torch.Tensor] | None] = []
         cache_layers = getattr(past_key_values, "layers", None) if past_key_values is not None else None
@@ -606,7 +681,14 @@ class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
             if self.use_ssm_state and cache_layers is not None and pair.recurrent_index < len(cache_layers):
                 rec_layer = cache_layers[pair.recurrent_index]
                 rec_store = getattr(rec_layer, "recurrent_states", None)
-                if isinstance(rec_store, dict) and 0 in rec_store and rec_store[0] is not None or isinstance(rec_store, list) and rec_store and rec_store[0] is not None:
+                if (
+                    isinstance(rec_store, dict)
+                    and 0 in rec_store
+                    and rec_store[0] is not None
+                    or isinstance(rec_store, list)
+                    and rec_store
+                    and rec_store[0] is not None
+                ):
                     rec_tensor = rec_store[0].unsqueeze(1)
                 elif isinstance(rec_store, torch.Tensor):
                     rec_tensor = rec_store.unsqueeze(1)
@@ -623,7 +705,22 @@ class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
                         values = values[:, :, :kv_length, :]
                     kv_tuple = (keys, values)
             kv_pairs.append(kv_tuple)
+        return rec_states, kv_pairs
 
+    @torch.no_grad()
+    def draft_block_from_cache(
+        self,
+        bonus_embedding: torch.Tensor,
+        anchor_hidden: torch.Tensor,
+        past_key_values,
+        *,
+        block_size: int | None = None,
+        kv_length: int | None = None,
+        ctx_attn_mask: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Zero-copy inference call at ``M = 1`` anchor per batch row, reading directly from ``past_key_values``."""
+        k_blocks = self.default_block_size if block_size is None else block_size
+        rec_states, kv_pairs = self._extract_cache_views(past_key_values, kv_length=kv_length)
         return self.forward(
             bonus_embedding,
             anchor_hidden,
@@ -632,6 +729,74 @@ class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
             kv_pairs=kv_pairs,
             ctx_attn_mask=ctx_attn_mask,
         )
+
+    @torch.no_grad()
+    def draft_greedy_from_cache(
+        self,
+        bonus_embedding: torch.Tensor,
+        anchor_hidden: torch.Tensor,
+        past_key_values,
+        *,
+        input_embeddings: nn.Module,
+        output_embeddings: nn.Module,
+        project_fn: Callable[[torch.Tensor], torch.Tensor],
+        block_size: int | None = None,
+        kv_length: int | None = None,
+        ctx_attn_mask: torch.Tensor | None = None,
+        shortlist_k: int = _FEEDBACK_SHORTLIST_K,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Single-`lm_head` parallel draft plus left-to-right token-feedback top-`shortlist_k` reranking.
+
+        Returns ``(draft_tokens: [B, K], slot_confidences: [B, K])``.
+        """
+        k_blocks = self.default_block_size if block_size is None else block_size
+        rec_states, kv_pairs = self._extract_cache_views(past_key_values, kv_length=kv_length)
+        u_slots, pre_norm_base = self.core.forward_features(
+            bonus_embedding.unsqueeze(1),
+            anchor_hidden.unsqueeze(1),
+            block_size=k_blocks,
+            rec_states=rec_states,
+            kv_pairs=kv_pairs,
+            ctx_attn_mask=ctx_attn_mask,
+        )
+        u_slots = u_slots.squeeze(1)
+        pre_norm_base = pre_norm_base.squeeze(1)
+        base_hidden = self.core.output_norm(pre_norm_base)
+        base_logits = project_fn(base_hidden).float()
+        base_probs = torch.softmax(base_logits, dim=-1)
+        confidences = base_probs.max(dim=-1).values
+        draft_tokens = base_logits.argmax(dim=-1)
+
+        fb = self.core.token_feedback
+        lm_weight = getattr(output_embeddings, "weight", None)
+        lm_bias = getattr(output_embeddings, "bias", None)
+        if fb is None or k_blocks <= 1 or lm_weight is None:
+            return draft_tokens, confidences
+
+        k_cand = min(shortlist_k, int(base_logits.shape[-1]))
+        _, top_ids = torch.topk(base_logits[:, 1:, :], k=k_cand, dim=-1)
+        cand_w = F.embedding(top_ids, lm_weight)
+        cand_b = F.embedding(top_ids, lm_bias.unsqueeze(-1)).squeeze(-1) if lm_bias is not None else None
+
+        u_normed = fb.u_norm(u_slots[:, 1:, :])
+        state = torch.zeros_like(u_slots[:, 0, :])
+        chosen_cols = [draft_tokens[:, 0]]
+        conf_cols = [confidences[:, 0]]
+
+        for slot_offset in range(k_blocks - 1):
+            prev_emb = self.core.enorm(input_embeddings(chosen_cols[-1]))
+            delta, state = fb.step(u_normed[:, slot_offset, :], prev_emb, state)
+            cond_h = self.core.output_norm(pre_norm_base[:, slot_offset + 1, :] + delta)
+            scores = torch.bmm(cand_w[:, slot_offset, :, :].to(cond_h.dtype), cond_h.unsqueeze(-1)).squeeze(-1).float()
+            if cand_b is not None:
+                scores = scores + cand_b[:, slot_offset, :].float()
+            cand_probs = torch.softmax(scores, dim=-1)
+            best_val, best_idx = cand_probs.max(dim=-1, keepdim=True)
+            next_tok = top_ids[:, slot_offset, :].gather(1, best_idx).squeeze(1)
+            chosen_cols.append(next_tok)
+            conf_cols.append(best_val.squeeze(1))
+
+        return torch.stack(chosen_cols, dim=1), torch.stack(conf_cols, dim=1)
 
 
 def build_dual_state_head(
@@ -644,7 +809,11 @@ def build_dual_state_head(
     """Build :class:`ZeroKvDualStateHead` for ``model`` on ``device`` (detached from ``model``)."""
     text = text_config(model.config)
     backbone = backbone_with_layers(model)
-    pairs = resolve_dual_state_pairs(model.config)
+    pairs = resolve_dual_state_pairs(
+        model.config,
+        max_pairs=objective.num_draft_layers,
+        ssm_pairing=objective.ssm_pairing,
+    )
     hidden_size = int(text.hidden_size)
     d_draft = min(_DEFAULT_DRAFT_WIDTH, hidden_size)
     trunk_norm = getattr(backbone, spec.trunk_norm)
@@ -660,6 +829,7 @@ def build_dual_state_head(
             max_block_size=max(_MAX_BLOCK_SIZE, objective.block_size),
             use_ssm_state=objective.use_ssm_state,
             use_target_kv=objective.use_target_kv,
+            use_token_feedback=objective.use_token_feedback,
             rec_geom=rec_geom,
             attn_geom=attn_geom,
             trunk_norm=trunk_norm,
@@ -969,10 +1139,11 @@ class DualStateForwardTerm:
         targets = targets.masked_fill(~slot_valid, LABEL_IGNORE_INDEX)
         return teacher_hidden, targets, slot_valid
 
-    def _execute_head_blocks(self, hidden: torch.Tensor, *, scoped: bool) -> tuple[torch.Tensor, int]:
+    def _execute_head_blocks(self, hidden: torch.Tensor, *, scoped: bool) -> tuple[torch.Tensor, torch.Tensor | None, int]:
         batch, length, hidden_size = hidden.shape
         block_size = min(self._objective.block_size, max(1, length - 2))
         anchors = self._anchors
+        num_anchors = anchors.shape[1]
         bonus_pos = (anchors + 1).clamp(0, length - 1)
 
         emb_source = self._embeddings.detach() if scoped else self._embeddings
@@ -980,9 +1151,19 @@ class DualStateForwardTerm:
 
         bonus_emb = emb_source.gather(1, bonus_pos.unsqueeze(-1).expand(-1, -1, hidden_size))
         anchor_hid = hid_source.gather(1, anchors.unsqueeze(-1).expand(-1, -1, hidden_size))
+
+        prefix_emb: torch.Tensor | None = None
+        if self._head.core.token_feedback is not None and block_size > 1:
+            prefix_slots = torch.arange(1, block_size, device=hidden.device).view(1, 1, block_size - 1)
+            prefix_pos = (anchors.unsqueeze(-1) + 1 + prefix_slots).clamp(0, length - 1)
+            flat_prefix_idx = prefix_pos.reshape(batch, num_anchors * (block_size - 1)).unsqueeze(-1).expand(-1, -1, hidden_size)
+            prefix_emb = emb_source.gather(1, flat_prefix_idx).view(batch, num_anchors, block_size - 1, hidden_size)
+
         if scoped and hidden.requires_grad:
             bonus_emb = bonus_emb.requires_grad_()
             anchor_hid = anchor_hid.requires_grad_()
+            if prefix_emb is not None:
+                prefix_emb = prefix_emb.requires_grad_()
 
         num_pairs = len(self._head.pairs)
         rec_states = [self._rec_states.get(i) for i in range(num_pairs)] if self._head.use_ssm_state else None
@@ -992,7 +1173,7 @@ class DualStateForwardTerm:
             else None
         )
         ctx_mask = self._build_context_mask(length, block_size) if self._head.use_target_kv else None
-        draft = self._head(
+        u_slots, pre_norm_base = self._head.core.forward_features(
             bonus_emb,
             anchor_hid,
             block_size=block_size,
@@ -1000,11 +1181,19 @@ class DualStateForwardTerm:
             kv_pairs=kv_pairs,
             ctx_attn_mask=ctx_mask,
         )
+        base_draft = self._head.core.output_norm(pre_norm_base)
+        cond_draft: torch.Tensor | None = None
+        if prefix_emb is not None and self._head.core.token_feedback is not None:
+            normed_prefix = self._head.core.enorm(prefix_emb)
+            delta_hidden = self._head.core.token_feedback.forward_teacher_prefix(u_slots, normed_prefix)
+            pre_norm_cond = torch.cat((pre_norm_base[:, :, :1, :], pre_norm_base[:, :, 1:, :] + delta_hidden), dim=2)
+            cond_draft = self._head.core.output_norm(pre_norm_cond)
+
         self._embeddings = None
         self._k_cache.clear()
         self._v_cache.clear()
         self._rec_states.clear()
-        return draft, block_size
+        return base_draft, cond_draft, block_size
 
     @torch.no_grad()
     def _score_held_out(self, hidden: torch.Tensor) -> None:
@@ -1012,7 +1201,8 @@ class DualStateForwardTerm:
             zero = hidden.new_zeros((), dtype=torch.float32)
             self._acceptance = MtpAcceptance(zero, zero, zero, hidden.new_zeros((), dtype=torch.long))
             return
-        draft, block_size = self._execute_head_blocks(hidden, scoped=True)
+        base_draft, cond_draft, block_size = self._execute_head_blocks(hidden, scoped=True)
+        scored_draft = cond_draft if cond_draft is not None else base_draft
         teacher_hidden, targets, slot_valid = self._gather_block_supervision(hidden, block_size)
 
         valid_flat = slot_valid.reshape(-1)
@@ -1024,13 +1214,14 @@ class DualStateForwardTerm:
         self._acceptance = score_drafts(
             self._project,
             teacher_hidden.reshape(-1, hidden.size(-1))[valid_flat],
-            draft.reshape(-1, draft.size(-1))[valid_flat],
+            scored_draft.reshape(-1, scored_draft.size(-1))[valid_flat],
             targets.reshape(-1)[valid_flat],
             chunk_rows=self._chunk_rows,
         )
 
-        num_anchors_total = draft.shape[0] * draft.shape[1]
-        draft_blocks = draft.reshape(num_anchors_total, block_size, draft.size(-1))
+        num_anchors_total = scored_draft.shape[0] * scored_draft.shape[1]
+        draft_blocks = scored_draft.reshape(num_anchors_total, block_size, scored_draft.size(-1))
+        base_blocks = base_draft.reshape(num_anchors_total, block_size, base_draft.size(-1))
         teacher_blocks = teacher_hidden.reshape(num_anchors_total, block_size, hidden.size(-1))
         valid_blocks = slot_valid.reshape(num_anchors_total, block_size)
         anchors_per_chunk = max(1, self._chunk_rows // max(1, block_size))
@@ -1050,8 +1241,17 @@ class DualStateForwardTerm:
             d_chunk = draft_blocks[start:stop]
             t_chunk = teacher_blocks[start:stop]
             p = torch.softmax(at_least_fp32(self._project(t_chunk)), dim=-1)
-            q = torch.softmax(at_least_fp32(self._project(d_chunk)), dim=-1)
-            drafted = q.argmax(dim=-1, keepdim=True)
+            q_logits = at_least_fp32(self._project(d_chunk))
+            q = torch.softmax(q_logits, dim=-1)
+            if cond_draft is not None and block_size > 1:
+                b_logits = at_least_fp32(self._project(base_blocks[start:stop, 1:, :]))
+                k_cand = min(_FEEDBACK_SHORTLIST_K, int(b_logits.shape[-1]))
+                _, top_ids = torch.topk(b_logits, k=k_cand, dim=-1)
+                short_scores = q_logits[:, 1:, :].gather(-1, top_ids)
+                short_pick = top_ids.gather(-1, short_scores.argmax(dim=-1, keepdim=True))
+                drafted = torch.cat((q_logits[:, :1, :].argmax(dim=-1, keepdim=True), short_pick), dim=1)
+            else:
+                drafted = q.argmax(dim=-1, keepdim=True)
             alpha_tv = torch.minimum(p, q).sum(dim=-1) * v_mask.float()
             alpha_greedy = p.gather(-1, drafted).squeeze(-1) * v_mask.float()
 
@@ -1171,15 +1371,23 @@ class DualStateForwardTerm:
             self._term = zero_touch
             return output
 
-        draft, block_size = self._execute_head_blocks(hidden, scoped=scoped)
+        base_draft, cond_draft, block_size = self._execute_head_blocks(hidden, scoped=scoped)
         teacher_hidden, targets, slot_valid = self._gather_block_supervision(hidden, block_size)
-        weighted_loss_sum, weight_sum = self._compute_survival_weighted_loss(
-            draft, teacher_hidden, targets, slot_valid, scoped=scoped
+        base_loss_sum, weight_sum = self._compute_survival_weighted_loss(
+            base_draft, teacher_hidden, targets, slot_valid, scoped=scoped
         )
+        if cond_draft is not None:
+            cond_loss_sum, cond_weight_sum = self._compute_survival_weighted_loss(
+                cond_draft, teacher_hidden, targets, slot_valid, scoped=scoped
+            )
+            weighted_loss_sum = _BASE_LOSS_SHARE * base_loss_sum + (1.0 - _BASE_LOSS_SHARE) * cond_loss_sum
+            weight_sum = _BASE_LOSS_SHARE * weight_sum + (1.0 - _BASE_LOSS_SHARE) * cond_weight_sum
+        else:
+            weighted_loss_sum = base_loss_sum
 
         ntp_targets = (self._labels[:, 1:] != LABEL_IGNORE_INDEX).sum().clamp_min(1)
         mean_head_loss = weighted_loss_sum / weight_sum.clamp_min(1.0)
-        self._scale = draft.new_tensor(self._objective.weight)
+        self._scale = base_draft.new_tensor(self._objective.weight)
         self._head_sum = weighted_loss_sum.detach()
         self._head_weight_sum = weight_sum.detach().clamp_min(1.0)
         self._term = mean_head_loss * ntp_targets.to(mean_head_loss.dtype)

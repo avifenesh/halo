@@ -24,7 +24,7 @@ from halo.configs.script_arguments import (
 from halo.data.conversation import TEMPLATE_COLUMN_KNOBS
 from halo.data.sources.token_mix import TokenSource
 from halo.models.attention.tree_plan import FullAttentionForm
-from halo.models.mtp.spec import MtpDrafterArch, MtpHeadRequest, MtpLossType, MtpObjective, MtpScope
+from halo.models.mtp.spec import MtpDrafterArch, MtpHeadRequest, MtpLossType, MtpObjective, MtpScope, MtpSsmPairing
 
 
 @dataclass
@@ -197,6 +197,27 @@ class MtpArguments(ValidatedConfig):
             "recurrent state at the anchor."
         },
     )
+    mtp_num_draft_layers: int = field(
+        default=4,
+        metadata={
+            "help": "zero_kv_dual_state: maximum number of paired Dual-State draft layers (in [1, 8])."
+        },
+    )
+    mtp_ssm_pairing: MtpSsmPairing = field(
+        default="kv_blind_tail",
+        metadata={
+            "help": "zero_kv_dual_state: kv_blind_tail pairs the trunk's deepest recurrent layers (including top "
+            "layers above the final GQA layer) with the deepest GQA KV layers; preceding pairs each GQA layer with "
+            "its nearest preceding recurrent layer."
+        },
+    )
+    mtp_use_token_feedback: bool = field(
+        default=True,
+        metadata={
+            "help": "zero_kv_dual_state: refine slots >= 1 sequentially with a zero-vocab-table token-feedback cell "
+            "conditioned on the frozen target embedding of the token drafted at the prior slot."
+        },
+    )
 
     def _validate_fields(self) -> None:
         super()._validate_fields()
@@ -205,7 +226,17 @@ class MtpArguments(ValidatedConfig):
         require_finite(owner, **present(mtp_min_acceptance_gain=self.mtp_min_acceptance_gain))
         require_int(owner, ge=1, le=16, mtp_block_size=self.mtp_block_size)
         require_int(owner, ge=1, mtp_anchors_per_row=self.mtp_anchors_per_row)
-        require_bool(owner, mtp_use_target_kv=self.mtp_use_target_kv, mtp_use_ssm_state=self.mtp_use_ssm_state)
+        require_int(owner, ge=1, le=8, mtp_num_draft_layers=self.mtp_num_draft_layers)
+        require_bool(
+            owner,
+            mtp_use_target_kv=self.mtp_use_target_kv,
+            mtp_use_ssm_state=self.mtp_use_ssm_state,
+            mtp_use_token_feedback=self.mtp_use_token_feedback,
+        )
+        if self.mtp_ssm_pairing not in get_args(MtpSsmPairing):
+            raise ValueError(
+                f"{owner}: mtp_ssm_pairing must be one of {get_args(MtpSsmPairing)}, got {self.mtp_ssm_pairing!r}."
+            )
         if self.mtp_loss_type not in get_args(MtpLossType):
             raise ValueError(
                 f"{owner}: mtp_loss_type must be one of {get_args(MtpLossType)}, got {self.mtp_loss_type!r}."
@@ -232,6 +263,9 @@ class MtpArguments(ValidatedConfig):
                 "mtp_anchors_per_row",
                 "mtp_use_target_kv",
                 "mtp_use_ssm_state",
+                "mtp_num_draft_layers",
+                "mtp_ssm_pairing",
+                "mtp_use_token_feedback",
             )
         if self.mtp_train_scope != "head_only" and differs_from_default(self, "mtp_min_acceptance_gain"):
             raise ValueError(
@@ -254,6 +288,9 @@ class MtpArguments(ValidatedConfig):
             anchors_per_row=self.mtp_anchors_per_row,
             use_target_kv=self.mtp_use_target_kv,
             use_ssm_state=self.mtp_use_ssm_state,
+            num_draft_layers=self.mtp_num_draft_layers,
+            ssm_pairing=self.mtp_ssm_pairing,
+            use_token_feedback=self.mtp_use_token_feedback,
         )
         return MtpHeadRequest(objective, self.mtp_head_source)
 

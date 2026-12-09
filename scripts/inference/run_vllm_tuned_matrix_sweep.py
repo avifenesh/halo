@@ -212,6 +212,11 @@ def main() -> None:
     parser.add_argument("--model-path", required=True)
     parser.add_argument("--mode", required=True)
     parser.add_argument("--dual-state-safetensors", default="")
+    parser.add_argument(
+        "--dual-state-pairs",
+        default="",
+        help="Optional comma-separated mamba:attn pairs such as '18:19,25:26,32:33,41:42'; auto-detected if omitted.",
+    )
     parser.add_argument("--dflash2-model-dir", default="")
     parser.add_argument("--num-spec-tokens", type=int, default=3)
     parser.add_argument("--dynamic-schedule", default="")
@@ -233,8 +238,16 @@ def main() -> None:
             install_vllm_zero_kv_dual_state_hooks,
         )
 
+        paired_override: tuple[tuple[int, int], ...] | None = None
+        if args.dual_state_pairs.strip():
+            paired_override = tuple(
+                (int(item.split(":")[0]), int(item.split(":")[1]))
+                for item in args.dual_state_pairs.split(",")
+                if item.strip()
+            )
         install_vllm_zero_kv_dual_state_hooks(
             safetensors_path=args.dual_state_safetensors,
+            paired_layers=paired_override,
             enable_cudagraph=True,
         )
 
