@@ -90,8 +90,9 @@ class _RMSNorm(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         from vllm import _custom_ops as ops  # noqa: PLC0415 — optional vLLM-image dependency
 
-        out = torch.empty_like(x)
-        ops.rms_norm(out, x, self.weight, self.eps)
+        x_c = x.contiguous()
+        out = torch.empty_like(x_c)
+        ops.rms_norm(out, x_c, self.weight, self.eps)
         return out
 
 
@@ -811,6 +812,7 @@ def install_vllm_zero_kv_dual_state_hooks(
                 self.vocab_end = int(getattr(lm_head, "vocab_end_index", self.vocab_start + shard_vocab))
 
         def _embed(self, token_ids: torch.Tensor) -> torch.Tensor:
+            token_ids = token_ids.contiguous()
             if callable(self.embed_tokens):
                 return self.embed_tokens(token_ids)
             return self._inner_model.embed_input_ids(token_ids)
@@ -949,9 +951,9 @@ def install_vllm_zero_kv_dual_state_hooks(
             self._static_pred[:b_pad, 0].copy_(s0_g_idx.gather(-1, s0_win).squeeze(-1))
 
             k_cand = min(_FEEDBACK_SHORTLIST_K, shard_vocab)
-            loc_vals, loc_ids = torch.topk(logits[:, 1:, :], k=k_cand, dim=-1)
-            all_vals = tensor_model_parallel_all_gather(loc_vals, dim=-1)
-            all_ids = tensor_model_parallel_all_gather(loc_ids + self.vocab_start, dim=-1)
+            loc_vals, loc_ids = torch.topk(logits[:, 1:, :].contiguous(), k=k_cand, dim=-1)
+            all_vals = tensor_model_parallel_all_gather(loc_vals.contiguous(), dim=-1)
+            all_ids = tensor_model_parallel_all_gather((loc_ids + self.vocab_start).contiguous(), dim=-1)
             _, top_pos = torch.topk(all_vals, k=k_cand, dim=-1)
             top_ids = all_ids.gather(-1, top_pos)
 
@@ -972,7 +974,7 @@ def install_vllm_zero_kv_dual_state_hooks(
                 self._static_pred[:b_pad, slot_offset + 1].copy_(next_tok)
 
         def _run_or_capture(self, b_pad: int, k_spec: int) -> None:
-            if not self.enable_cudagraph:
+            if not self.enable_cudagraph or self.tp_size > 1:
                 self._forward_bucket(b_pad, k_spec)
                 return
             key = (b_pad, k_spec)
