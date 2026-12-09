@@ -183,6 +183,14 @@ At each sampled anchor `a`, one forward of `ZeroKvDualStateHead` drafts `mtp_blo
 
 When a release checkpoint stores no `mtp.dual_state.*` weights, including checkpoints such as dense `Nemotron-H-8B-Reasoning-128K` that ship with no `mtp.*` tail, the loader draws the head on CPU from `seed` at the drafter's own residual depth. Saved checkpoints store `mtp.dual_state.*` and reload through `_stream_tail`. `scripts/inference/nemotron_dual_state_verify.py` calls `speculative_decode_dual_state` to check greedy parity against autoregressive decoding with no draft KV or SSM cache. `scripts/inference/vllm_zero_kv_dual_state_proposer.py` serves `ZeroKvDualStateV2Speculator` in `vLLM` Model Runner V2 for single-GPU and tensor-parallel runs, paired with `examples/sft/nemotron_h/nemotron-h-8b-dual-state-drafter.yaml`, `examples/sft/nemotron_h/nemotron-3.5-lightning-dual-state-drafter.yaml`, and `examples/sft/nemotron_h/nemotron-3.5-super-vl-dual-state-drafter.yaml`.
 
+Measured on `4x RTX PRO 6000` in `halo:blackwell-1.3.0` and `halo:vllm-0.32.0` at `temperature = 0.0` with `mtp_use_target_kv: true`, `mtp_use_ssm_state: false`, and `mtp_use_token_feedback: true`:
+
+| Trunk | Head params | Fit steps | Held-out 6-slot greedy acceptance | vLLM serving layout | Geomean `tok/s` vs Plain vLLM | KV retention |
+|---|---:|---:|---|---:|---|---|
+| `Nemotron-H-8B-Reasoning-128K` | `92.7M` | `870` FSDP2 | `0.0145` to `0.3492` | `TP=1`, `116` cells, `1-16:3,17-32:2,33-128:0` | `477.94` vs `409.57`, `1.167x` | `4179 / 4273` blocks, `97.8%` |
+| `NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` | `85.2M` | `2200` FSDP2 | `0.3336` to `0.5884` | `TP=1`, `116` cells, `1-16:3,17-128:2` | `688.83` vs `531.44`, `1.296x` | `1919 / 1980` blocks, `96.9%` |
+| `NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16` | `92.4M` | `600` ETP4 | `0.0151` to `0.3982` | `TP=4`, `36` cells, static `K=1` | `674.95` vs `590.17`, `1.144x` | `2180352` tokens vs `1810176` on `2.9B` MTP |
+
 ## Refusals
 
 Before the load (`reject_unsupported_mtp_options`, `halo/trainers/sft_rules.py`): context, tensor and pipeline parallelism, HSDP, an accelerate launch, adapters and quantized loads, `lowp_precision`, `torch_compile`, `tree_packing`, image rows, label smoothing, `loss_type` other than `nll` or `chunked_nll`, `save_sharded_ep` where the export writes trunk copies, and `mtp_head_source` under `init_from_scratch`. `head_only` also refuses gradient checkpointing and `gradient_checkpointing_plan`, freeze patterns, `init_from_scratch`, a balancing mode that updates off the trunk, `fp32_non_ep_params`, `fp32_experts`, and a gate with no eval split. A trainer whose forward takes no labels raises at construction, as does a head the freeze patterns froze whole. `added_special_tokens` past the checkpoint's rows raises at tokenizer setup: the resize replaces the output embedding the head's term holds. Grow the vocabulary first with `patch_vocab.py`, which carries the head.
