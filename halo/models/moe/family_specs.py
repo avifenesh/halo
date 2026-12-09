@@ -544,14 +544,26 @@ def moe_model_types() -> frozenset[str]:
 def find_moe_family_spec_for_config(config) -> MoEFamilySpec | None:
     """The family of ``config``'s text tower, the root's own type where it has none. A composite spelling
     (``mistral3``, ``lfm2_vl``, ``cohere2_vision``) names a family only through a tower of that family, as the same
-    spelling also wraps dense towers (``ministral3``, ``mistral``, ``lfm2``, ``cohere2``). The lookups that read a
-    checkpoint's root type alone (the sharded EP save and its merge, the expert-adapter merge) take
-    :func:`find_moe_family_spec`."""
+    spelling also wraps dense towers (``ministral3``, ``mistral``, ``lfm2``, ``cohere2``). A dense ``nemotron_h``
+    tower whose ``layers_block_type`` / ``hybrid_override_pattern`` declares no ``moe`` layers likewise names none.
+    The lookups that read a checkpoint's root type alone (the sharded EP save and its merge, the expert-adapter merge)
+    take :func:`find_moe_family_spec`."""
     if config is None:
         return None
-    return find_moe_family_spec(
-        getattr(text_config(config), "model_type", None) or getattr(config, "model_type", None)
-    )
+    tc = text_config(config)
+    spec = find_moe_family_spec(getattr(tc, "model_type", None) or getattr(config, "model_type", None))
+    if spec is NEMOTRON_H:
+        blocks = getattr(tc, "layers_block_type", None) or (
+            tc.get("layers_block_type") if isinstance(tc, dict) else None
+        )
+        pattern = getattr(tc, "hybrid_override_pattern", None) or (
+            tc.get("hybrid_override_pattern") if isinstance(tc, dict) else None
+        )
+        if blocks is not None and "moe" not in blocks:
+            return None
+        if blocks is None and isinstance(pattern, str) and pattern and "E" not in pattern:
+            return None
+    return spec
 
 
 def moe_family_spellings(config) -> frozenset[MoEFamilySpec]:
