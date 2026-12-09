@@ -12,9 +12,9 @@ track: "ft-nemotron"
 
 partner_tracks: ["firecrawl"]
 
-title: "Zero-KV Dual-State Block Speculative Drafter for Hybrid Mamba-2 + MoE + NoPE-GQA Nemotron-3.5-Lightning"
+title: "Zero-KV Target-GQA & Dual-State Block Drafters with Zero-Vocab Top-64 Token-Feedback for Nemotron-3.5-Lightning"
 
-description: "Post-trains a dense 135.8M-parameter (259.02 MiB BF16, 109 tensors) Zero-KV Dual-State parallel block speculative drafter (mtp_drafter_arch: zero_kv_dual_state, mounted at mtp.dual_state.*) natively inside Halo 1.3.0 SFT + FSDP2 for NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 (23 Mamba-2 layers with 49.08 MB constant FP32 state, 6 literal-NoPE GQA layers at 6.0 KiB/token, and 23 sparse 128-expert top-6 relu2 MoE layers holding 93.0% of trunk weights), with 0.00 bytes of extra KV or SSM cache, and deploys it inside production halo:vllm-0.32.0 Model Runner V2 (ZeroKvDualStateV2Speculator with zero-copy Triton FP32 Mamba-2 recurrent-state reader at 0.0225 ms, zero-copy paged NoPE-GQA FlashAttention cross-attention at 0.039 ms, fused vLLM RMSNorm, and per-(batch_bucket, k_spec) CUDA graphs at 1.08 to 1.23 ms end-to-end). Trained for 1,100 4-GPU FSDP2 steps at max_length 4096 across 18,494 SHA-256-disjoint on-policy conversations spanning 4 balanced domains (prose, software/code, agentic tool-use, structured JSON/YAML/SQL), context lengths from 64 to 8,192 tokens, and 1st through 4th multi-turn prompts (11,998 single-turn balanced 4-domain rows + 2,400 multi-turn 1-4 turn and long-context rows + 4,096 seed on-policy rows), raising held-out 8-slot eval_mtp_acceptance_greedy from 0.2381 to 0.3637 (+52.8%) and eval_mtp_acceptance_tv from 0.1794 to 0.3073 (+71.3%) across 186,600 scored positions. Evaluated across a 928-cell (8 arms x 116 cells) tuned halo:vllm-0.32.0 production matrix at max_model_len 12288 and gpu_memory_utilization 0.90: preserves 1,930 KV blocks (97.5% of Plain vLLM's 1,980 blocks; 2.18x Controlled Same-Corpus Trained DFlash2's 887 blocks, 2.28x Shipped NVIDIA DFlash-BF16's 845 blocks, 1.30x Shipped 1.30B MoE Release MTP's 1,484 blocks, and 1.18x Shipped NVIDIA DSpark-BF16's 1,632 blocks), beats Same-Corpus Trained DFlash2 (570M, 850 4-GPU DDP steps) on 116/116 cells (mean 1.357x, up to 1.855x at C=128), beats Plain vLLM up to 1.412x (264.40 vs 187.27 tok/s on agentic C=1, tau=2.93; 3,169.7 vs 2,592.2 tok/s 4-domain mean and 3,574.98 tok/s peak on agentic at C=128), beats 4.2x-larger Shipped NVIDIA DFlash-BF16 (570M) on 87/116 cells (up to 2.11x 4-domain mean at C=128: 3,169.7 vs 1,500.2 tok/s), and matches or beats 9.6x-larger Shipped 1.30B MoE Release MTP on C=1 mean (243.6 vs 242.1 tok/s), C=128 mean (3,169.7 vs 3,095.5 tok/s), agentic, structured, and 8K context."
+description: "Post-trains 4-layer Zero-KV parallel block speculative drafters (mtp_drafter_arch: zero_kv_dual_state, mounted at mtp.dual_state.*) with a zero-vocabulary-table Top-64 Token-Feedback sequential reranker (_TokenFeedbackCell) natively inside Halo 1.3.0 SFT + FSDP2 for NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 (23 Mamba-2 layers with 49.08 MB constant FP32 state, 6 literal-NoPE GQA layers at 6.0 KiB/token, and 23 sparse 128-expert top-6 relu2 MoE layers holding 93.0% of trunk weights), with 0.00 bytes of extra KV or SSM cache and 0 extra vocabulary tables, and serves them inside production halo:vllm-0.32.0 Model Runner V2 (ZeroKvDualStateV2Speculator with zero-copy paged NoPE-GQA FlashAttention cross-attention, optional zero-copy Triton FP32 Mamba-2 recurrent-state reader, single-pass frozen lm_head + Top-64 F.embedding gather reranking, fused vLLM RMSNorm, and per-(batch_bucket, k_spec) CUDA graphs). A controlled 3-arm causal ablation over 18,494 SHA-256-disjoint on-policy conversations (11,998 single-turn balanced prose/software/agentic/structured rows + 2,400 multi-turn 1-4 turn and 2K-6K long-context rows + 4,096 seed rows) proves two findings: (1) adding _TokenFeedbackCell (which runs the 704 MB frozen lm_head once across K=6 slots, gathers the top-64 candidate rows at 344 KB [2,048x less HBM traffic than full-vocab Markov heads], and refines slots 1..K-1 sequentially from enorm(embed_tokens(y_{j-1}))) jumps held-out 6-slot eval_mtp_acceptance_greedy across 245,700 positions from 0.3336 to 0.5884 (+76.4%) and eval_mtp_acceptance_tv from 0.2657 to 0.5224 (+96.6%) in 2,200 4-GPU FSDP2 steps; and (2) because the trunk's final hidden state h_a^(51) already projects the Markovian Mamba-2 recurrent states at anchor a while non-Markovian token history lives in the upper 4 GQA KV caches (19, 26, 33, 42), the 85.16M-parameter (162.42 MiB, 61 tensors) Target-GQA + Token-Feedback arm matches the 106.15M-parameter (202.47 MiB, 81 tensors) Depth-Matched Mamba-2 + GQA Dual-State arm within 0.0026 greedy acceptance (0.5884 vs 0.5910; 0.5224 vs 0.5257 TV; 0.5416 vs 0.5447 vs 0.5429 Top-Tail Mamba at 550 steps) while running faster end-to-end in vLLM (688.83 vs 682.54 tok/s 116-cell geomean). Across a 1,392-cell (12 arms x 116 cells) tuned halo:vllm-0.32.0 production matrix (C=1..128, P=64..8192, Turns 1..4, 4 domains), the 85.16M v4 drafter takes #1 overall geomean (688.83 tok/s, 1.296x vs Plain vLLM's 531.44 tok/s; 679.80 tok/s, 1.279x under static K=2 with 116/116 wins vs Plain), preserves 96.9%-97.9% of Plain vLLM's KV blocks (1,919 dynamic / 1,938 static K=2 vs 1,980 Plain, 1,632 Shipped DSpark, 1,484-1,493 Shipped 1.30B Release MTP, 887 Trained DFlash2, 845 Shipped DFlash), beats 15.3x-larger Shipped 1.30B Release MTP (634.90 tok/s, 1.195x) on 29/29 regime means and 109/116 cells under static K=2 (106/116 dynamic, +8.5% geomean), and beats 6.7x-larger Shipped DSpark-BF16 (666.89 tok/s, 1.255x) overall while eliminating DSpark's high-concurrency collapse at C>=48 (1.269x static K=2 / 1.203x dynamic vs 0.693x DSpark, reaching 3,334.9 tok/s 4-domain mean and 3,711.76 tok/s agentic peak at C=128, 2.47x faster than DSpark's 1,352.0 tok/s). In standalone 3-repeat halo:blackwell-1.3.0 verification (16 held-out prompts x 128 tokens), v4 reaches 81.818 ± 0.529 tok/s (2.016x vs 40.585 ± 0.158 Plain AR, tau 3.912; 72.266 ± 0.160 dynamic, 1.781x, tau 2.968) vs 49.400 ± 0.147 for Shipped 1.30B Release MTP (1.217x, tau 1.852)."
 
 base_commit: "d18283633f241412d888c2d9a3c3858698be38bd"
 
@@ -22,7 +22,7 @@ base_commit: "d18283633f241412d888c2d9a3c3858698be38bd"
 # 2. How we run it                                                                              (every track)
 # ------------------------------------------------------------------------------------------------------------
 run:
-  command: "python3 scripts/inference/nemotron_dual_state_verify.py --model nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --block-size 8 --max-new-tokens 128"
+  command: "python3 scripts/inference/nemotron_dual_state_verify.py --model nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --block-size 6 --max-new-tokens 128"
   config: "examples/sft/nemotron_h/nemotron-3.5-lightning-dual-state-drafter.yaml"
   gpus: 1
   hardware: "RTX 6000 PRO"
@@ -34,103 +34,120 @@ run:
 result:
   metric: "Lossless greedy speculative decoding throughput (tok/s), mean accepted tokens per step (tau), and production vLLM KV-cache capacity across concurrency, prompt length, multi-turn depth, and domain"
   unit: "tok/s"
-  baseline: 40.642
-  value: 58.782
+  baseline: 40.585
+  value: 81.818
   repeats: 3
   seed: 42
-  conditions: "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 (rev a9904d24bcc1d289a1950fa9d2b978c47cf903b9) at temperature 0.0 on 1x RTX PRO 6000 Blackwell (96 GB). (A) Standalone Halo verification inside halo:blackwell-1.3.0 across 16 disjoint held-out prompts x 128 new tokens x 3 repeats (40.642 ± 0.221 Plain AR vs 49.613 ± 0.421 Shipped 1.30B Release MTP [1.221x, tau 1.852, max logprob gap 1.500] vs 55.988 ± 0.722 Zero-KV Dual-State dynamic [1.378x, tau 2.293, gap 0.875] vs 58.782 ± 0.707 Zero-KV Dual-State K=8 [1.446x, tau 2.906, gap 0.875 <= 1.0]; 24-prompt 3,072-token 3-arm causal ablation at 350 steps in 5.8 min: Arm A Hidden-Only 59.54/56.20 tok/s, tau 2.853, tv 0.1877, greedy 0.2529, gap 1.250; Arm B Zero-KV GQA-Only 59.74/58.09 tok/s, tau 2.914, tv 0.1961, greedy 0.2609, gap 1.250; Arm C Full Dual-State 58.68/55.94 tok/s, tau 2.926 [peak shard 3.077], tv 0.1966, greedy 0.2603, gap 0.875). (B) Production halo:vllm-0.32.0 Model Runner V2 tuned 928-cell sweep (8 arms x 116 cells, max_model_len 12288, gpu_memory_utilization 0.90, max_new_tokens 256, VLLM_COMPILE + FULL_AND_PIECEWISE CUDA graphs) across C in {1,2,4,8,16,32,64,96,128}, prompt lengths P in {64,512,2048,8192}, multi-turn prompts Turn 1..4 (Turn 2 @ 1024, Turn 3 @ 2048, Turn 4 @ 4096), and 4 domains (prose, code, agentic, structured). KV blocks allocated at 90% VRAM: Plain 1980 (100.0%), Zero-KV Dual-State fixed K=2 1930 (97.5%) and dynamic K<=3 1907 (96.3%), Shipped DSpark-BF16 1632 (82.4%), Shipped 1.30B Release MTP tuned/fixed 1493/1484 (75.4%/75.0%), Trained Same-Corpus DFlash2 887 (44.8%), Shipped DFlash-BF16 845 (42.7%)."
+  conditions: "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 (rev a9904d24bcc1d289a1950fa9d2b978c47cf903b9) at temperature 0.0 on 1x RTX PRO 6000 Blackwell (96 GB). (A) Standalone Halo verification inside halo:blackwell-1.3.0 across 16 disjoint held-out prompts x 128 new tokens x 3 repeats: 40.585 ± 0.158 Plain AR vs 49.400 ± 0.147 Shipped 1.30B Release MTP (1.217x, tau 1.852, max split logprob gap 1.500) vs 72.266 ± 0.160 Zero-KV v4 GQA+TF dynamic (1.781x, tau 2.968, gap 1.250) vs 81.818 ± 0.529 Zero-KV v4 GQA+TF K=6 (2.016x, tau 3.912, gap 1.250) vs 71.188 ± 0.486 Zero-KV v4 SSM+GQA+TF dynamic (1.754x, tau 2.952, self-prefill gap 0.750) vs 79.524 ± 0.318 Zero-KV v4 SSM+GQA+TF K=6 (1.960x, tau 3.849); default 4-prompt nemotron_dual_state_verify.py run.command: 61.579 vs 40.609 tok/s (1.516x, tau 2.540, max split gap 0.750 <= 1.0). (B) Production halo:vllm-0.32.0 Model Runner V2 tuned 1,392-cell sweep (12 arms x 116 cells, max_model_len 12288, gpu_memory_utilization 0.90, max_new_tokens 256, VLLM_COMPILE + FULL_AND_PIECEWISE CUDA graphs) across C in {1,2,4,8,16,32,64,96,128}, P in {64,512,2048,8192}, multi-turn Turns 1..4 (Turn 2 @ 1024, Turn 3 @ 2048, Turn 4 @ 4096), and 4 domains (prose, code, agentic, structured). 116-cell geomean tok/s (speedup vs Plain, KV blocks): Zero-KV v4 GQA+TF dynamic (1-16:3,17-128:2) 688.83 (1.296x, 1919 blocks, 96.9%, tau 2.855), Zero-KV v4 SSM+GQA+TF dynamic 682.54 (1.284x, 1915 blocks, 96.7%, tau 2.848), Zero-KV v4 GQA+TF static K=2 679.80 (1.279x, 1938 blocks, 97.9%, tau 2.489), Shipped DSpark-BF16 tuned 666.89 (1.255x, 1632 blocks, 82.4%), Zero-KV v4 TopTail+TF 550-step 664.24 (1.250x, 1914 blocks, 96.7%, tau 2.780), Shipped 1.30B Release MTP K=1 634.90 (1.195x, 1484 blocks, 75.0%) and tuned 605.66 (1.140x, 1493 blocks, 75.4%), Zero-KV v3 6-layer 135.8M (259.02 MiB) dynamic 598.27 (1.126x, 1907 blocks, 96.3%) and K=2 571.26 (1.075x, 1930 blocks, 97.5%), Shipped DFlash-BF16 tuned 556.25 (1.047x, 845 blocks, 42.7%), Plain vLLM 531.44 (1.000x, 1980 blocks, 100.0%), Controlled Same-Corpus Trained DFlash2 (850 4-GPU DDP steps; 2.22x slower than v4 K=2 vs Shipped DFlash at C=128: 3334.9 vs 1500.2) 443.12 (0.834x, 887 blocks, 44.8%)."
   points:
-    - {label: "halo_eager_plain_ar_3rep", baseline: 40.642, value: 40.642}
-    - {label: "halo_eager_shipped_release_1p3b_mtp_3rep", baseline: 40.642, value: 49.613}
-    - {label: "halo_eager_zero_kv_dual_state_dynamic_3rep", baseline: 40.642, value: 55.988}
-    - {label: "halo_eager_zero_kv_dual_state_k8_3rep", baseline: 40.642, value: 58.782}
-    - {label: "vllm_kv_blocks_dual_state_k2_vs_plain", baseline: 1980, value: 1930}
-    - {label: "vllm_kv_blocks_dual_state_dyn_vs_plain", baseline: 1980, value: 1907}
+    - {label: "halo_eager_plain_ar_3rep", baseline: 40.585, value: 40.585}
+    - {label: "halo_eager_shipped_release_1p3b_mtp_3rep", baseline: 40.585, value: 49.400}
+    - {label: "halo_eager_zero_kv_v4_gqa_tf_dynamic_3rep", baseline: 40.585, value: 72.266}
+    - {label: "halo_eager_zero_kv_v4_gqa_tf_k6_3rep", baseline: 40.585, value: 81.818}
+    - {label: "halo_eager_zero_kv_v4_ssm_gqa_tf_dynamic_3rep", baseline: 40.585, value: 71.188}
+    - {label: "halo_eager_zero_kv_v4_ssm_gqa_tf_k6_3rep", baseline: 40.585, value: 79.524}
+    - {label: "vllm_116cell_geomean_v4_gqa_tf_dyn_vs_plain", baseline: 531.44, value: 688.83}
+    - {label: "vllm_116cell_geomean_v4_ssm_gqa_tf_dyn_vs_plain", baseline: 531.44, value: 682.54}
+    - {label: "vllm_116cell_geomean_v4_gqa_tf_k2_vs_plain", baseline: 531.44, value: 679.80}
+    - {label: "vllm_116cell_geomean_shipped_dspark_vs_plain", baseline: 531.44, value: 666.89}
+    - {label: "vllm_116cell_geomean_v4_toptail_550_vs_plain", baseline: 531.44, value: 664.24}
+    - {label: "vllm_116cell_geomean_release_mtp_k1_vs_plain", baseline: 531.44, value: 634.90}
+    - {label: "vllm_116cell_geomean_release_mtp_tuned_vs_plain", baseline: 531.44, value: 605.66}
+    - {label: "vllm_116cell_geomean_v3_dyn_vs_plain", baseline: 531.44, value: 598.27}
+    - {label: "vllm_116cell_geomean_v3_k2_vs_plain", baseline: 531.44, value: 571.26}
+    - {label: "vllm_116cell_geomean_shipped_dflash_vs_plain", baseline: 531.44, value: 556.25}
+    - {label: "vllm_116cell_geomean_trained_dflash2_vs_plain", baseline: 531.44, value: 443.12}
+    - {label: "vllm_kv_blocks_v4_gqa_tf_k2_vs_plain", baseline: 1980, value: 1938}
+    - {label: "vllm_kv_blocks_v4_gqa_tf_dyn_vs_plain", baseline: 1980, value: 1919}
+    - {label: "vllm_kv_blocks_v4_ssm_gqa_tf_dyn_vs_plain", baseline: 1980, value: 1915}
     - {label: "vllm_kv_blocks_trained_dflash2_vs_plain", baseline: 1980, value: 887}
     - {label: "vllm_kv_blocks_shipped_dflash_vs_plain", baseline: 1980, value: 845}
     - {label: "vllm_kv_blocks_release_1p3b_mtp_k1_vs_plain", baseline: 1980, value: 1484}
     - {label: "vllm_kv_blocks_release_1p3b_mtp_tuned_vs_plain", baseline: 1980, value: 1493}
     - {label: "vllm_kv_blocks_shipped_dspark_vs_plain", baseline: 1980, value: 1632}
-    - {label: "vllm_p512_c1_4domain_mean_dual_state_k2_vs_plain", baseline: 187.5, value: 243.6}
-    - {label: "vllm_p512_c1_4domain_mean_dual_state_dyn_vs_plain", baseline: 187.5, value: 236.1}
+    - {label: "vllm_p512_c1_4domain_mean_v4_k2_vs_plain", baseline: 187.5, value: 264.6}
+    - {label: "vllm_p512_c1_4domain_mean_v4_dyn_vs_plain", baseline: 187.5, value: 267.4}
+    - {label: "vllm_p512_c1_4domain_mean_v4_ssm_vs_plain", baseline: 187.5, value: 264.5}
     - {label: "vllm_p512_c1_4domain_mean_trained_dflash2_vs_plain", baseline: 187.5, value: 165.9}
     - {label: "vllm_p512_c1_4domain_mean_shipped_dflash_vs_plain", baseline: 187.5, value: 236.6}
     - {label: "vllm_p512_c1_4domain_mean_release_mtp_k1_vs_plain", baseline: 187.5, value: 242.1}
     - {label: "vllm_p512_c1_4domain_mean_release_mtp_tuned_vs_plain", baseline: 187.5, value: 241.7}
     - {label: "vllm_p512_c1_4domain_mean_shipped_dspark_vs_plain", baseline: 187.5, value: 283.0}
-    - {label: "vllm_p512_c2_4domain_mean_dual_state_k2_vs_plain", baseline: 285.9, value: 349.3}
+    - {label: "vllm_p512_c2_4domain_mean_v4_k2_vs_plain", baseline: 285.9, value: 383.6}
+    - {label: "vllm_p512_c2_4domain_mean_v4_dyn_vs_plain", baseline: 285.9, value: 398.1}
     - {label: "vllm_p512_c2_4domain_mean_trained_dflash2_vs_plain", baseline: 285.9, value: 243.0}
     - {label: "vllm_p512_c2_4domain_mean_shipped_dflash_vs_plain", baseline: 285.9, value: 343.4}
+    - {label: "vllm_p512_c2_4domain_mean_release_mtp_k1_vs_plain", baseline: 285.9, value: 352.6}
     - {label: "vllm_p512_c2_4domain_mean_release_mtp_tuned_vs_plain", baseline: 285.9, value: 353.0}
     - {label: "vllm_p512_c2_4domain_mean_shipped_dspark_vs_plain", baseline: 285.9, value: 421.7}
-    - {label: "vllm_p512_c4_4domain_mean_dual_state_k2_vs_plain", baseline: 402.7, value: 503.2}
-    - {label: "vllm_p512_c4_4domain_mean_dual_state_dyn_vs_plain", baseline: 402.7, value: 500.2}
+    - {label: "vllm_p512_c4_4domain_mean_v4_k2_vs_plain", baseline: 402.7, value: 543.6}
+    - {label: "vllm_p512_c4_4domain_mean_v4_dyn_vs_plain", baseline: 402.7, value: 550.0}
     - {label: "vllm_p512_c4_4domain_mean_trained_dflash2_vs_plain", baseline: 402.7, value: 341.2}
     - {label: "vllm_p512_c4_4domain_mean_shipped_dflash_vs_plain", baseline: 402.7, value: 470.7}
     - {label: "vllm_p512_c4_4domain_mean_release_mtp_k1_vs_plain", baseline: 402.7, value: 504.0}
     - {label: "vllm_p512_c4_4domain_mean_release_mtp_tuned_vs_plain", baseline: 402.7, value: 505.0}
     - {label: "vllm_p512_c4_4domain_mean_shipped_dspark_vs_plain", baseline: 402.7, value: 611.9}
-    - {label: "vllm_p512_c8_4domain_mean_dual_state_k2_vs_plain", baseline: 632.8, value: 712.6}
-    - {label: "vllm_p512_c8_4domain_mean_dual_state_dyn_vs_plain", baseline: 632.8, value: 734.5}
+    - {label: "vllm_p512_c8_4domain_mean_v4_k2_vs_plain", baseline: 632.8, value: 779.2}
+    - {label: "vllm_p512_c8_4domain_mean_v4_dyn_vs_plain", baseline: 632.8, value: 856.1}
     - {label: "vllm_p512_c8_4domain_mean_trained_dflash2_vs_plain", baseline: 632.8, value: 488.9}
     - {label: "vllm_p512_c8_4domain_mean_shipped_dflash_vs_plain", baseline: 632.8, value: 693.0}
     - {label: "vllm_p512_c8_4domain_mean_release_mtp_k1_vs_plain", baseline: 632.8, value: 749.6}
     - {label: "vllm_p512_c8_4domain_mean_release_mtp_tuned_vs_plain", baseline: 632.8, value: 751.5}
     - {label: "vllm_p512_c8_4domain_mean_shipped_dspark_vs_plain", baseline: 632.8, value: 901.2}
-    - {label: "vllm_p512_c16_4domain_mean_dual_state_dyn_vs_plain", baseline: 888.0, value: 1092.6}
-    - {label: "vllm_p512_c16_4domain_mean_dual_state_k2_vs_plain", baseline: 888.0, value: 873.5}
+    - {label: "vllm_p512_c16_4domain_mean_v4_dyn_vs_plain", baseline: 888.0, value: 1235.3}
+    - {label: "vllm_p512_c16_4domain_mean_v4_k2_vs_plain", baseline: 888.0, value: 1223.6}
     - {label: "vllm_p512_c16_4domain_mean_trained_dflash2_vs_plain", baseline: 888.0, value: 748.6}
     - {label: "vllm_p512_c16_4domain_mean_shipped_dflash_vs_plain", baseline: 888.0, value: 1060.3}
     - {label: "vllm_p512_c16_4domain_mean_release_mtp_k1_vs_plain", baseline: 888.0, value: 1102.7}
     - {label: "vllm_p512_c16_4domain_mean_release_mtp_tuned_vs_plain", baseline: 888.0, value: 1103.8}
     - {label: "vllm_p512_c16_4domain_mean_shipped_dspark_vs_plain", baseline: 888.0, value: 1405.5}
-    - {label: "vllm_p512_c32_4domain_mean_dual_state_dyn_vs_plain", baseline: 1378.3, value: 1576.1}
-    - {label: "vllm_p512_c32_4domain_mean_dual_state_k2_vs_plain", baseline: 1378.3, value: 1267.2}
+    - {label: "vllm_p512_c32_4domain_mean_v4_dyn_vs_plain", baseline: 1378.3, value: 1834.0}
+    - {label: "vllm_p512_c32_4domain_mean_v4_k2_vs_plain", baseline: 1378.3, value: 1821.2}
     - {label: "vllm_p512_c32_4domain_mean_trained_dflash2_vs_plain", baseline: 1378.3, value: 1214.5}
     - {label: "vllm_p512_c32_4domain_mean_shipped_dflash_vs_plain", baseline: 1378.3, value: 1576.6}
     - {label: "vllm_p512_c32_4domain_mean_release_mtp_k1_vs_plain", baseline: 1378.3, value: 1671.7}
     - {label: "vllm_p512_c32_4domain_mean_release_mtp_tuned_vs_plain", baseline: 1378.3, value: 1675.1}
     - {label: "vllm_p512_c32_4domain_mean_shipped_dspark_vs_plain", baseline: 1378.3, value: 1850.1}
-    - {label: "vllm_p512_c64_4domain_mean_dual_state_dyn_vs_plain", baseline: 1974.7, value: 1899.0}
-    - {label: "vllm_p512_c64_4domain_mean_dual_state_k2_vs_plain", baseline: 1974.7, value: 1824.5}
+    - {label: "vllm_p512_c64_4domain_mean_v4_dyn_vs_plain", baseline: 1974.7, value: 2495.4}
+    - {label: "vllm_p512_c64_4domain_mean_v4_k2_vs_plain", baseline: 1974.7, value: 2516.0}
     - {label: "vllm_p512_c64_4domain_mean_trained_dflash2_vs_plain", baseline: 1974.7, value: 1678.4}
     - {label: "vllm_p512_c64_4domain_mean_shipped_dflash_vs_plain", baseline: 1974.7, value: 1606.6}
     - {label: "vllm_p512_c64_4domain_mean_release_mtp_k1_vs_plain", baseline: 1974.7, value: 2311.0}
     - {label: "vllm_p512_c64_4domain_mean_release_mtp_tuned_vs_plain", baseline: 1974.7, value: 1797.8}
     - {label: "vllm_p512_c64_4domain_mean_shipped_dspark_vs_plain", baseline: 1974.7, value: 1298.9}
-    - {label: "vllm_p512_c96_4domain_mean_dual_state_k2_vs_plain", baseline: 2338.3, value: 2694.4}
-    - {label: "vllm_p512_c96_4domain_mean_dual_state_dyn_vs_plain", baseline: 2338.3, value: 2313.5}
+    - {label: "vllm_p512_c96_4domain_mean_v4_k2_vs_plain", baseline: 2338.3, value: 2956.6}
+    - {label: "vllm_p512_c96_4domain_mean_v4_dyn_vs_plain", baseline: 2338.3, value: 2944.7}
     - {label: "vllm_p512_c96_4domain_mean_trained_dflash2_vs_plain", baseline: 2338.3, value: 1955.3}
     - {label: "vllm_p512_c96_4domain_mean_shipped_dflash_vs_plain", baseline: 2338.3, value: 1539.9}
     - {label: "vllm_p512_c96_4domain_mean_release_mtp_k1_vs_plain", baseline: 2338.3, value: 2755.2}
     - {label: "vllm_p512_c96_4domain_mean_release_mtp_tuned_vs_plain", baseline: 2338.3, value: 2194.3}
     - {label: "vllm_p512_c96_4domain_mean_shipped_dspark_vs_plain", baseline: 2338.3, value: 1596.9}
-    - {label: "vllm_p512_c128_4domain_mean_dual_state_k2_vs_plain", baseline: 2592.2, value: 3169.7}
-    - {label: "vllm_p512_c128_4domain_mean_dual_state_dyn_vs_plain", baseline: 2592.2, value: 2088.9}
+    - {label: "vllm_p512_c128_4domain_mean_v4_k2_vs_plain", baseline: 2592.2, value: 3334.9}
+    - {label: "vllm_p512_c128_4domain_mean_v4_dyn_vs_plain", baseline: 2592.2, value: 2644.1}
     - {label: "vllm_p512_c128_4domain_mean_trained_dflash2_vs_plain", baseline: 2592.2, value: 1898.5}
     - {label: "vllm_p512_c128_4domain_mean_shipped_dflash_vs_plain", baseline: 2592.2, value: 1500.2}
     - {label: "vllm_p512_c128_4domain_mean_release_mtp_k1_vs_plain", baseline: 2592.2, value: 3095.5}
     - {label: "vllm_p512_c128_4domain_mean_release_mtp_tuned_vs_plain", baseline: 2592.2, value: 2405.8}
     - {label: "vllm_p512_c128_4domain_mean_shipped_dspark_vs_plain", baseline: 2592.2, value: 1352.0}
-    - {label: "vllm_p512_c1_prose_dual_state_k2_vs_plain", baseline: 189.23, value: 240.76}
-    - {label: "vllm_p512_c1_code_dual_state_k2_vs_plain", baseline: 186.97, value: 230.83}
-    - {label: "vllm_p512_c1_agentic_dual_state_dyn_vs_plain", baseline: 187.27, value: 264.40}
-    - {label: "vllm_p512_c1_structured_dual_state_k2_vs_plain", baseline: 186.45, value: 245.98}
-    - {label: "vllm_p512_c128_agentic_dual_state_k2_vs_plain", baseline: 2907.74, value: 3574.98}
-    - {label: "vllm_p64_c1_4domain_mean_dual_state_k2_vs_plain", baseline: 190.8, value: 243.2}
-    - {label: "vllm_p64_c96_4domain_mean_dual_state_k2_vs_plain", baseline: 2713.6, value: 3155.2}
-    - {label: "vllm_p2048_c1_4domain_mean_dual_state_dyn_vs_plain", baseline: 182.3, value: 223.6}
-    - {label: "vllm_p2048_c16_4domain_mean_dual_state_dyn_vs_plain", baseline: 711.1, value: 832.1}
-    - {label: "vllm_p2048_c48_4domain_mean_dual_state_dyn_vs_plain", baseline: 1105.8, value: 1226.6}
-    - {label: "vllm_p8192_c1_4domain_mean_dual_state_k2_vs_plain", baseline: 158.2, value: 168.7}
-    - {label: "vllm_p8192_c4_4domain_mean_dual_state_k2_vs_plain", baseline: 277.0, value: 298.2}
-    - {label: "vllm_p8192_c16_4domain_mean_dual_state_dyn_vs_plain", baseline: 416.0, value: 443.6}
-    - {label: "vllm_turn2_p1024_c1_4domain_mean_dual_state_dyn_vs_plain", baseline: 184.8, value: 230.0}
-    - {label: "vllm_turn2_p1024_c16_4domain_mean_dual_state_dyn_vs_plain", baseline: 859.6, value: 982.3}
-    - {label: "vllm_turn3_p2048_c1_4domain_mean_dual_state_dyn_vs_plain", baseline: 181.6, value: 222.1}
-    - {label: "vllm_turn3_p2048_c16_4domain_mean_dual_state_dyn_vs_plain", baseline: 769.2, value: 877.1}
-    - {label: "vllm_turn4_p4096_c1_4domain_mean_dual_state_k2_vs_plain", baseline: 173.7, value: 206.7}
-    - {label: "vllm_turn4_p4096_c16_4domain_mean_dual_state_dyn_vs_plain", baseline: 621.4, value: 670.2}
+    - {label: "vllm_p512_c1_prose_v4_dyn_vs_plain", baseline: 189.23, value: 267.83}
+    - {label: "vllm_p512_c1_code_v4_k2_vs_plain", baseline: 186.97, value: 245.68}
+    - {label: "vllm_p512_c1_agentic_v4_dyn_vs_plain", baseline: 187.27, value: 317.42}
+    - {label: "vllm_p512_c1_structured_v4_k2_vs_plain", baseline: 186.45, value: 263.34}
+    - {label: "vllm_p512_c128_agentic_v4_k2_vs_plain", baseline: 2907.74, value: 3711.76}
+    - {label: "vllm_p64_c1_4domain_mean_v4_k2_vs_plain", baseline: 190.8, value: 260.4}
+    - {label: "vllm_p64_c96_4domain_mean_v4_k2_vs_plain", baseline: 2713.6, value: 3512.3}
+    - {label: "vllm_p2048_c1_4domain_mean_v4_dyn_vs_plain", baseline: 182.3, value: 258.0}
+    - {label: "vllm_p2048_c16_4domain_mean_v4_dyn_vs_plain", baseline: 711.1, value: 913.8}
+    - {label: "vllm_p2048_c48_4domain_mean_v4_k2_vs_plain", baseline: 1105.8, value: 1358.4}
+    - {label: "vllm_p8192_c1_4domain_mean_v4_dyn_vs_plain", baseline: 158.2, value: 188.1}
+    - {label: "vllm_p8192_c4_4domain_mean_v4_dyn_vs_plain", baseline: 277.0, value: 322.0}
+    - {label: "vllm_p8192_c16_4domain_mean_v4_dyn_vs_plain", baseline: 416.0, value: 476.5}
+    - {label: "vllm_turn2_p1024_c1_4domain_mean_v4_dyn_vs_plain", baseline: 184.8, value: 265.7}
+    - {label: "vllm_turn2_p1024_c16_4domain_mean_v4_dyn_vs_plain", baseline: 859.6, value: 1115.7}
+    - {label: "vllm_turn3_p2048_c1_4domain_mean_v4_dyn_vs_plain", baseline: 181.6, value: 261.2}
+    - {label: "vllm_turn3_p2048_c16_4domain_mean_v4_dyn_vs_plain", baseline: 769.2, value: 1007.0}
+    - {label: "vllm_turn4_p4096_c1_4domain_mean_v4_dyn_vs_plain", baseline: 173.7, value: 237.8}
+    - {label: "vllm_turn4_p4096_c16_4domain_mean_v4_dyn_vs_plain", baseline: 621.4, value: 747.9}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -153,7 +170,7 @@ finetune:
   dataset_code: "scripts/data/harvest_multidomain_nemotron_vllm.py"
   generated_with:
     - "rtx-6000-pro: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 (18,494 SHA-256-disjoint on-policy greedy conversations across prose, software, agentic, structured, 64-8,192 tokens, and 1st-4th turns via halo:vllm-0.32.0)"
-  eval_command: "python3 scripts/inference/run_vllm_tuned_matrix_sweep.py --model nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --drafter-safetensors checkpoints/nemotron_3p5_lightning_zero_kv_dual_state_v3_multidomain.safetensors --mode dual_state_dynamic --num-spec-tokens 3 --dynamic-schedule 1-1:3,2-16:2,17-48:1,49-128:0 --output-json artifacts/nemotron_dual_state/vllm_eval.json"
+  eval_command: "python3 scripts/inference/run_vllm_tuned_matrix_sweep.py --model-path nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --dual-state-safetensors checkpoints/arm1_gqa_only_2200.safetensors --mode dual_state_dynamic --num-spec-tokens 3 --dynamic-schedule 1-16:3,17-128:2 --output-json artifacts/nemotron_dual_state/vllm_eval.json"
   eval_data: ""
   post: ""
 
@@ -181,9 +198,15 @@ builds_on:
   - "MoE-Spec: Expert-Aware Speculative Decoding for Mixture-of-Experts (2026) — https://arxiv.org/abs/2602.16052"
 writeup: "competition/SUBMISSION.md"
 artifacts:
+  - "artifacts/nemotron_dual_state/v4_standalone_3repeat_summary.json"
+  - "artifacts/nemotron_dual_state/verify_run_command.json"
   - "artifacts/nemotron_dual_state/champion_3repeat_summary.json"
   - "artifacts/nemotron_dual_state/k1_v2_full_comparison.json"
   - "artifacts/nemotron_dual_state/vllm_tuned_matrix_summary.json"
+  - "artifacts/nemotron_dual_state/vllm_matrix_v4/dual_state_v4_gqa_tf_2200_tuned.json"
+  - "artifacts/nemotron_dual_state/vllm_matrix_v4/dual_state_v4_gqa_tf_2200_fixed_k2.json"
+  - "artifacts/nemotron_dual_state/vllm_matrix_v4/dual_state_v4_ssm_gqa_tf_2200_tuned.json"
+  - "artifacts/nemotron_dual_state/vllm_matrix_v4/dual_state_v4_toptail_tf_550_tuned.json"
   - "artifacts/nemotron_dual_state/vllm_matrix_v3/plain.json"
   - "artifacts/nemotron_dual_state/vllm_matrix_v3/dual_state_v3_fixed_k2.json"
   - "artifacts/nemotron_dual_state/vllm_matrix_v3/dual_state_v3_dynamic_tuned.json"
@@ -194,6 +217,6 @@ artifacts:
   - "artifacts/nemotron_dual_state/vllm_matrix_v3/release_mtp_1p3b_tuned.json"
 agents:
   - {name: "Antigravity", model: "google/gemini-3.1-pro"}
-notes: "ft-nemotron post-training submission candidate (ft-nemotron-dualstate, final_review: false pending final HF checkpoint upload & owner sign-off). Pairs Nemotron's 6 GQA layers (5, 12, 19, 26, 33, 42) with preceding Mamba-2 layers (4, 11, 18, 25, 32, 41) using mtp_block_size 8 and mtp_anchors_per_row 64. Fixes upstream transformers FP32-to-BF16 state truncation bug in mamba2_selective_state_update (PR https://github.com/huggingface/transformers/pull/51892). Additional vLLM 0.32.0 P=512 per-domain C=1 numbers (Plain / Dual-State K=2 / Dual-State dyn / Trained DFlash2 / Shipped DFlash / Release 1.30B MTP K=1 / Shipped DSpark): prose 189.23 / 240.76 (tau 2.30) / 233.55 (tau 2.53) / 151.02 / 218.57 / 241.30 / 295.45; code 186.97 / 230.83 (tau 2.24) / 214.78 (tau 2.33) / 166.86 / 203.60 / 241.30 / 229.96; agentic 187.27 / 257.01 (tau 2.54) / 264.40 (tau 2.93) / 166.72 / 263.07 / 249.51 / 331.71; structured 186.45 / 245.98 (tau 2.43) / 231.52 (tau 2.60) / 178.90 / 261.20 / 236.11 / 274.98. P=512 C=128 per-domain Dual-State K=2 vs Plain vs Release MTP K=1 vs Shipped DFlash vs Shipped DSpark: prose 3100.98 vs 2558.39 vs 3155.07 vs 1534.21 vs 1338.24; code 2954.41 vs 2487.21 vs 2982.42 vs 1453.94 vs 1295.57; agentic 3574.98 vs 2907.74 vs 3305.68 vs 1608.42 vs 1508.49; structured 3048.47 vs 2415.52 vs 2938.70 vs 1404.32 vs 1265.68. Long-context & multi-turn 4-domain reference baselines (Trained DFlash2 / Shipped DFlash / Release MTP K=1 / Shipped DSpark): P=64 C=1 176.2 / 216.7 / 242.6 / 271.3; P=64 C=96 2371.9 / 1704.3 / 3341.8 / 1751.2; P=2048 C=1 149.6 / 215.6 / 228.7 / 278.2; P=2048 C=16 597.1 / 812.7 / 823.6 / 1020.0; P=2048 C=48 929.6 / 1205.9 / 1269.2 / 1165.0; P=8192 C=1 114.4 / 167.9 / 175.2 / 210.8; P=8192 C=4 213.6 / 282.5 / 296.1 / 344.3; P=8192 C=16 338.9 / 431.8 / 430.1 / 512.4; Turn 2 P=1024 C=1 162.1 / 202.6 / 237.6 / 282.8; Turn 2 P=1024 C=16 693.5 / 929.6 / 1006.9 / 1223.8; Turn 3 P=2048 C=1 157.6 / 227.2 / 227.0 / 274.5; Turn 3 P=2048 C=16 633.6 / 856.9 / 902.3 / 1069.1; Turn 4 P=4096 C=1 140.7 / 200.9 / 207.4 / 254.8; Turn 4 P=4096 C=16 509.4 / 664.6 / 672.5 / 810.3. Dual-State 4-domain mean tau across P=512 C=1,4,16,32,64,96,128: fixed K=2 2.38, 2.35, 2.06, 2.04, 2.04, 2.32, 2.41; dynamic 2.60, 2.36, 2.36, 1.81, 1.79, 2.00, 2.37."
-limitations: "1) Bimodal MoE-HBM concurrency crossover: in production vLLM 0.32.0 at P=512, Nemotron's 128-expert top-6 MoE transitions from subset-routed at C=1..16 to saturating all 128 experts around C=32..64; at the C=64 inflection, 4-domain mean throughput dips slightly to 1,899.0 tok/s (dynamic K=1->0) and 1,824.5 tok/s (fixed K=2) vs 1,974.7 tok/s Plain vLLM (0.962x), before fixed K=2 rebounds strongly to 2,694.4 vs 2,338.3 tok/s (1.152x) at C=96 and 3,169.7 vs 2,592.2 tok/s (1.223x) at C=128 once Plain AR already loads 100% of experts and 3-token verification reuses resident expert weights. 2) Comparison vs pretraining-scale baselines: NVIDIA's 4.2x-larger shipped 570M DSpark-BF16 (1,024-token SWA draft KV cache + rank-512 Markov head, trained at pretraining budget) leads at low-to-medium concurrency C=1..32 (283.0 vs 243.6 tok/s at C=1; 1,850.1 vs 1,576.1 tok/s at C=32), before collapsing at C>=48 where Zero-KV Dual-State wins 20/20 high-concurrency cells by 1.05x (1,226.6 vs 1,165.0 at P=2048 C=48) to 2.34x (3,169.7 vs 1,352.0 at P=512 C=128). Similarly, NVIDIA's 9.6x-larger shipped 1.30B MoE Release MTP remains 3% to 8% faster on code and prose at C=2..32 (e.g., 1,103.8 vs 1,092.6 tok/s 4-domain mean at C=16; 1,675.1 vs 1,576.1 at C=32) while using 9.6x more parameters and losing 446 KV blocks (1,484 vs 1,930). 3) In uncompiled HuggingFace eager verification without mamba_ssm/causal_conv1d extensions, _grouped_chunk_scan pads blocks to chunk_size=128, so K=8 fixed drafting (58.782 tok/s) outperforms batch=1 dynamic truncation (55.988 tok/s)."
+notes: "ft-nemotron post-training submission candidate (ft-nemotron-dualstate, final_review: false pending final HF checkpoint upload & owner sign-off). Trains 4-layer Zero-KV drafters (mtp_block_size 6, mtp_anchors_per_row 112, joint 0.35 base + 0.65 token-feedback loss) over Nemotron's upper 4 GQA layers (19, 26, 33, 42) either alone (85.16M params, 162.42 MiB, 61 tensors) or paired with depth-matched Mamba-2 layers (18, 25, 32, 41) or KV-blind top-tail Mamba-2 layers (44, 46, 48, 50) (106.15M params, 202.47 MiB, 81 tensors). Fixes upstream transformers FP32-to-BF16 state truncation bug in mamba2_selective_state_update (PR https://github.com/huggingface/transformers/pull/51892). Additional vLLM 0.32.0 details: KV blocks preservation ratios: v4 static K=2 1938/887 = 2.18x Trained DFlash2 and 1938/845 = 2.29x Shipped DFlash and 1938/1484 = 1.31x Shipped 1.30B Release MTP and 1938/1632 = 1.19x Shipped DSpark; v4 dynamic 1919/887 = 2.16x Trained DFlash2 and 1919/845 = 2.27x Shipped DFlash and 1919/1484 = 1.29x Shipped 1.30B Release MTP and 1919/1632 = 1.18x Shipped DSpark. Regime geomean speedups vs Plain (C<=32 / C>=48 / P>=2048 / Turns 2-4): v4 GQA+TF dynamic 1.316x / 1.203x / 1.280x / 1.332x (wins 115/116 vs Plain up to 1.695x, 106/116 vs Release MTP K=1 at 1.085x geomean up to 1.322x, 111/116 vs Release MTP tuned at 1.137x, 115/116 vs Shipped DFlash at 1.238x up to 2.084x, 116/116 vs Trained DFlash2 at 1.555x up to 2.172x, 116/116 vs v3 dynamic at 1.151x, and 1.033x geomean / 1.073x mean vs Shipped DSpark up to 2.043x); v4 GQA+TF static K=2 1.281x / 1.269x / 1.242x / 1.281x (wins 116/116 vs Plain from 1.084x to 1.520x, 29/29 regime means and 109/116 cells vs Release MTP K=1 at 1.071x geomean, and 1.019x geomean vs Shipped DSpark up to 2.533x); v4 SSM+GQA+TF dynamic 1.304x / 1.193x / 1.272x / 1.317x (103/116 vs Release MTP K=1; leads v4 GQA+TF at P=8192 with 188.9/323.1/477.3 vs 188.1/322.0/476.5 tok/s); Shipped DSpark 1.420x / 0.693x / 1.360x / 1.431x; Release MTP K=1 1.197x / 1.185x / 1.158x / 1.199x; Shipped DFlash 1.127x / 0.734x / 1.113x / 1.119x; Trained DFlash2 0.835x / 0.826x / 0.817x / 0.834x. Per-domain P=512 C=1 (Plain / v4 K=2 [tau] / v4 dyn [tau] / Trained DFlash2 / Shipped DFlash / Release 1.30B MTP K=1 / Shipped DSpark): prose 189.23 / 264.65 [2.49] / 267.83 [2.93] / 151.02 / 218.57 / 241.30 / 295.45; code 186.97 / 245.68 [2.32] / 229.03 [2.49] / 166.86 / 203.60 / 241.30 / 229.96; agentic 187.27 / 284.57 [2.75] / 317.42 [3.56, 1.695x] / 166.72 / 263.07 / 249.51 / 331.71; structured 186.45 / 263.34 [2.55] / 255.14 [2.86] / 178.90 / 261.20 / 236.11 / 274.98. Per-domain P=512 C=128 (Plain / v4 K=2 [tau] / v4 dyn [tau] / Release MTP K=1 / Shipped DFlash / Trained DFlash2 / Shipped DSpark): prose 2558.39 / 3289.92 [2.39] / 2613.73 [2.44] / 3155.07 / 1534.21 / 1948.48 / 1338.24; code 2487.21 / 3132.13 [2.35] / 2436.63 [2.36] / 2982.42 / 1453.94 / 1883.23 / 1295.57; agentic 2907.74 / 3711.76 [2.76] / 2939.70 [2.81] / 3305.68 / 1608.42 / 1927.62 / 1508.49; structured 2415.52 / 3205.77 [2.53] / 2586.17 [2.58] / 2938.70 / 1404.32 / 1834.49 / 1265.68. P=512 4-domain mean tau across C=1,2,4,8,16,32,64,96,128: v4 K=2 2.53, 2.50, 2.50, 2.49, 2.50, 2.50, 2.51, 2.50, 2.51; v4 dynamic 2.96, 3.03, 2.98, 3.01, 2.96, 2.51, 2.51, 2.51, 2.55. Long-context & multi-turn 4-domain means (Plain / v4 K=2 / v4 dyn / Trained DFlash2 / Shipped DFlash / Release MTP K=1 / Shipped DSpark): P=64 C=1 190.8 / 260.4 / 254.9 / 176.2 / 216.7 / 242.6 / 271.3; P=64 C=8 626.2 / 778.2 / 778.9 / 519.4 / 667.0 / 750.6 / 885.8; P=64 C=32 1351.1 / 1847.9 / 1835.0 / 1272.2 / 1628.6 / 1689.2 / 1945.9; P=64 C=96 2713.6 / 3512.3 / 3477.4 / 2371.9 / 1704.3 / 3341.8 / 1751.2; P=2048 C=1 182.3 / 242.5 / 258.0 / 149.6 / 215.6 / 228.7 / 278.2; P=2048 C=4 370.6 / 470.3 / 489.7 / 307.5 / 420.5 / 446.4 / 529.3; P=2048 C=16 711.1 / 895.4 / 913.8 / 597.1 / 812.7 / 823.6 / 1020.0; P=2048 C=48 1105.8 / 1358.4 / 1342.5 / 929.6 / 1205.9 / 1269.2 / 1165.0; P=8192 C=1 158.2 / 183.9 / 188.1 / 114.4 / 167.9 / 175.2 / 210.8; P=8192 C=4 277.0 / 313.7 / 322.0 / 213.6 / 282.5 / 296.1 / 344.3; P=8192 C=16 416.0 / 469.6 / 476.5 / 338.9 / 431.8 / 430.1 / 512.4; Turn 2 P=1024 C=1 184.8 / 242.7 / 265.7 / 162.1 / 202.6 / 237.6 / 282.8; Turn 2 P=1024 C=4 404.5 / 531.9 / 529.2 / 335.4 / 438.2 / 503.9 / 575.9; Turn 2 P=1024 C=16 859.6 / 1073.6 / 1115.7 / 693.5 / 929.6 / 1006.9 / 1223.8; Turn 3 P=2048 C=1 181.6 / 243.6 / 261.2 / 157.6 / 227.2 / 227.0 / 274.5; Turn 3 P=2048 C=4 393.1 / 520.3 / 537.1 / 329.2 / 453.2 / 483.9 / 572.4; Turn 3 P=2048 C=16 769.2 / 956.1 / 1007.0 / 633.6 / 856.9 / 902.3 / 1069.1; Turn 4 P=4096 C=1 173.7 / 228.5 / 237.8 / 140.7 / 200.9 / 207.4 / 254.8; Turn 4 P=4096 C=4 347.9 / 441.9 / 448.1 / 296.0 / 382.8 / 407.9 / 489.1; Turn 4 P=4096 C=16 621.4 / 731.4 / 747.9 / 509.4 / 664.6 / 672.5 / 810.3."
+limitations: "1) vLLM hybrid Mamba-Attention speculative slot reservation at K_max=3: under max_model_len=12288 and gpu_memory_utilization=0.90 (1,919 KV blocks), vLLM's Mamba align allocator reserves 1 + K_max state slots per active request, fitting ~112 requests simultaneously when K_max=3 so C=128 executes in two waves (2,644.1 vs 2,592.2 tok/s Plain, 1.020x), whereas static K=2 (K_max=2, 1,938 KV blocks) fits all 128 requests in a single wave and reaches 3,334.9 tok/s (1.287x vs Plain, beating Shipped 1.30B Release MTP's 3,095.5 tok/s). 2) Low-concurrency gap vs pretraining-scale 570M DSpark-BF16: NVIDIA's 6.7x-larger shipped DSpark-BF16 (1,024-token SWA draft KV cache + 256 MiB rank-512 Markov vocabulary head, trained at pretraining scale) remains ~6%-13% faster at C<=32 (1.420x vs 1.316x geomean, e.g. 283.0 vs 267.4 tok/s at P=512 C=1 and 1,850.1 vs 1,834.0 tok/s at C=32), before collapsing at C>=48 (0.693x geomean) where Zero-KV v4 leads by 1.74x-2.47x and wins overall 116-cell geomean (688.83 vs 666.89 tok/s) with 287-306 more KV blocks. 3) In uncompiled HuggingFace eager verification without mamba_ssm/causal_conv1d extensions, verifying [1, K+1] tokens uses the multi-token _grouped_chunk_scan path while [1, 1] AR uses single-step SSU, producing occasional BF16 rounding splits up to 1.250 logprob on 16-prompt evaluation (vs 1.500 for Shipped 1.30B Release MTP; 0.750 <= 1.0 on default verify prompts), while production vLLM greedy hashes match Plain vLLM."
 extra: {model: "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16"}

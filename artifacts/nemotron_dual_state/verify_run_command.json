@@ -1,0 +1,64 @@
+{
+  "model": "/mnt/hf_ro/hub/models--nvidia--NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16/snapshots/a9904d24bcc1d289a1950fa9d2b978c47cf903b9",
+  "head_checkpoint": "/work/checkpoints_v4/arm1_gqa_only_2200.safetensors",
+  "num_prompts": 4,
+  "exact_greedy_match_rate": 0.0,
+  "max_first_split_logprob_gap": 0.7500000596046448,
+  "max_self_prefill_logprob_gap": 1.0,
+  "within_halo_bf16_1logprob_bar": true,
+  "overall_ar_tok_per_s": 40.60946098465286,
+  "overall_spec_tok_per_s": 61.579176630849624,
+  "overall_wall_speedup": 1.516375128793796,
+  "mean_accepted_tokens_per_step": 2.539684553491314,
+  "mean_chosen_block_size": 1.8082411227806952,
+  "records": [
+    {
+      "prompt_index": 0,
+      "generated_tokens": 128,
+      "exact_greedy_match": false,
+      "first_split_logprob_gap": 0.25,
+      "max_self_prefill_logprob_gap": 1.0,
+      "ar_tok_per_s": 39.65827565675245,
+      "spec_tok_per_s": 61.943448247722124,
+      "speedup": 1.5619299432948308,
+      "mean_accepted_tokens_per_step": 2.4901960784313726,
+      "mean_chosen_block_size": 1.6666666666666667
+    },
+    {
+      "prompt_index": 1,
+      "generated_tokens": 128,
+      "exact_greedy_match": false,
+      "first_split_logprob_gap": 0.7500000596046448,
+      "max_self_prefill_logprob_gap": 0.5,
+      "ar_tok_per_s": 40.804925404902264,
+      "spec_tok_per_s": 51.434600455045015,
+      "speedup": 1.2604998035081743,
+      "mean_accepted_tokens_per_step": 2.0483870967741935,
+      "mean_chosen_block_size": 1.435483870967742
+    },
+    {
+      "prompt_index": 2,
+      "generated_tokens": 128,
+      "exact_greedy_match": false,
+      "first_split_logprob_gap": 0.25,
+      "max_self_prefill_logprob_gap": 0.25,
+      "ar_tok_per_s": 41.16132192303636,
+      "spec_tok_per_s": 64.07965658790354,
+      "speedup": 1.5567929695678868,
+      "mean_accepted_tokens_per_step": 2.6666666666666665,
+      "mean_chosen_block_size": 1.875
+    },
+    {
+      "prompt_index": 3,
+      "generated_tokens": 128,
+      "exact_greedy_match": false,
+      "first_split_logprob_gap": 0.5,
+      "max_self_prefill_logprob_gap": 0.5,
+      "ar_tok_per_s": 40.84583788246209,
+      "spec_tok_per_s": 72.64525623083392,
+      "speedup": 1.7785228556181851,
+      "mean_accepted_tokens_per_step": 2.953488372093023,
+      "mean_chosen_block_size": 2.255813953488372
+    }
+  ]
+}

@@ -14,84 +14,153 @@
       "agentic",
       "structured"
     ],
-    "total_arms": 8,
+    "total_arms": 12,
     "cells_per_arm": 116,
-    "total_measured_cells": 928
+    "total_measured_cells": 1392
   },
-  "training_corpus_v3": {
+  "training_v4": {
     "total_disjoint_conversations": 18494,
-    "single_turn_balanced_4domain": 11998,
-    "multiturn_1to4_and_longctx_2k_6k": 2400,
-    "v2_onpolicy_seed": 4096,
-    "dual_state_v3_fsdp2_steps": 1100,
-    "dual_state_v3_params": 135776256,
-    "dual_state_v3_checkpoint_mib": 259.02,
-    "dual_state_v3_extra_kv_or_ssm_cache_bytes": 0,
-    "dual_state_v3_eval_mtp_acceptance_greedy_progression": [
-      0.2381,
-      0.2909,
-      0.3307,
-      0.3557,
-      0.3637
+    "fsdp2_steps": 2200,
+    "scored_eval_positions": 245700,
+    "arm1_gqa_tf_params": 85161472,
+    "arm1_gqa_tf_checkpoint_mib": 162.42,
+    "arm1_gqa_tf_tensors": 61,
+    "arm1_eval_mtp_acceptance_greedy_progression": [
+      0.3336,
+      0.515,
+      0.5416,
+      0.5587,
+      0.5819,
+      0.5884
     ],
-    "dual_state_v3_eval_mtp_acceptance_tv_progression": [
-      0.1794,
-      0.2248,
-      0.2681,
-      0.2964,
-      0.3073
+    "arm1_eval_mtp_acceptance_tv_progression": [
+      0.2657,
+      0.4429,
+      0.4684,
+      0.4893,
+      0.5151,
+      0.5224
     ],
-    "controlled_dflash2_ddp_steps": 850,
-    "controlled_dflash2_params_approx": 570000000
+    "arm2_ssm_gqa_tf_params": 106153984,
+    "arm2_ssm_gqa_tf_checkpoint_mib": 202.47,
+    "arm2_ssm_gqa_tf_tensors": 81,
+    "arm2_eval_mtp_acceptance_greedy_progression": [
+      0.3336,
+      0.5183,
+      0.5447,
+      0.5607,
+      0.5845,
+      0.591
+    ],
+    "arm2_eval_mtp_acceptance_tv_progression": [
+      0.2657,
+      0.4464,
+      0.4713,
+      0.4918,
+      0.5182,
+      0.5257
+    ],
+    "arm3_toptail_550_eval_mtp_acceptance_greedy": 0.5429,
+    "arm3_toptail_550_eval_mtp_acceptance_tv": 0.4699,
+    "extra_kv_or_ssm_cache_bytes": 0,
+    "extra_vocab_table_params": 0
   },
   "kv_cache_capacity": {
     "plain": {
       "kv_cache_num_blocks": 1980,
       "fraction_of_plain": 1.0,
       "num_spec_tokens": 3,
-      "dynamic_schedule": ""
+      "dynamic_schedule": "",
+      "geomean_tok_per_s_116_cells": 531.44,
+      "geomean_speedup_vs_plain_116_cells": 1.0
     },
     "release_mtp_1p3b_fixed_k1": {
       "kv_cache_num_blocks": 1484,
       "fraction_of_plain": 0.7495,
       "num_spec_tokens": 1,
-      "dynamic_schedule": ""
+      "dynamic_schedule": "",
+      "geomean_tok_per_s_116_cells": 634.9,
+      "geomean_speedup_vs_plain_116_cells": 1.1947
     },
     "release_mtp_1p3b_tuned": {
       "kv_cache_num_blocks": 1493,
       "fraction_of_plain": 0.754,
       "num_spec_tokens": 1,
-      "dynamic_schedule": "1-32:1,33-128:0"
+      "dynamic_schedule": "1-32:1,33-128:0",
+      "geomean_tok_per_s_116_cells": 605.66,
+      "geomean_speedup_vs_plain_116_cells": 1.1397
     },
     "trained_dflash2_v3_tuned": {
       "kv_cache_num_blocks": 887,
       "fraction_of_plain": 0.448,
       "num_spec_tokens": 2,
-      "dynamic_schedule": "1-16:2,17-32:1,33-128:0"
+      "dynamic_schedule": "1-16:2,17-32:1,33-128:0",
+      "geomean_tok_per_s_116_cells": 443.12,
+      "geomean_speedup_vs_plain_116_cells": 0.8338
     },
     "shipped_nvidia_dflash_tuned": {
       "kv_cache_num_blocks": 845,
       "fraction_of_plain": 0.4268,
       "num_spec_tokens": 4,
-      "dynamic_schedule": "1-16:4,17-48:2,49-128:0"
+      "dynamic_schedule": "1-16:4,17-48:2,49-128:0",
+      "geomean_tok_per_s_116_cells": 556.25,
+      "geomean_speedup_vs_plain_116_cells": 1.0467
     },
     "shipped_nvidia_dspark_tuned": {
       "kv_cache_num_blocks": 1632,
       "fraction_of_plain": 0.8242,
       "num_spec_tokens": 4,
-      "dynamic_schedule": "1-16:4,17-48:2,49-128:0"
+      "dynamic_schedule": "1-16:4,17-48:2,49-128:0",
+      "geomean_tok_per_s_116_cells": 666.89,
+      "geomean_speedup_vs_plain_116_cells": 1.2549
     },
     "dual_state_v3_fixed_k2": {
       "kv_cache_num_blocks": 1930,
       "fraction_of_plain": 0.9747,
       "num_spec_tokens": 2,
-      "dynamic_schedule": ""
+      "dynamic_schedule": "",
+      "geomean_tok_per_s_116_cells": 571.26,
+      "geomean_speedup_vs_plain_116_cells": 1.0749
     },
     "dual_state_v3_dynamic_tuned": {
       "kv_cache_num_blocks": 1907,
       "fraction_of_plain": 0.9631,
       "num_spec_tokens": 3,
-      "dynamic_schedule": "1-1:3,2-16:2,17-48:1,49-128:0"
+      "dynamic_schedule": "1-1:3,2-16:2,17-48:1,49-128:0",
+      "geomean_tok_per_s_116_cells": 598.27,
+      "geomean_speedup_vs_plain_116_cells": 1.1258
+    },
+    "dual_state_v4_gqa_tf_2200_fixed_k2": {
+      "kv_cache_num_blocks": 1938,
+      "fraction_of_plain": 0.9788,
+      "num_spec_tokens": 2,
+      "dynamic_schedule": "",
+      "geomean_tok_per_s_116_cells": 679.8,
+      "geomean_speedup_vs_plain_116_cells": 1.2792
+    },
+    "dual_state_v4_gqa_tf_2200_tuned": {
+      "kv_cache_num_blocks": 1919,
+      "fraction_of_plain": 0.9692,
+      "num_spec_tokens": 3,
+      "dynamic_schedule": "1-16:3,17-128:2",
+      "geomean_tok_per_s_116_cells": 688.83,
+      "geomean_speedup_vs_plain_116_cells": 1.2962
+    },
+    "dual_state_v4_ssm_gqa_tf_2200_tuned": {
+      "kv_cache_num_blocks": 1915,
+      "fraction_of_plain": 0.9672,
+      "num_spec_tokens": 3,
+      "dynamic_schedule": "1-16:3,17-128:2",
+      "geomean_tok_per_s_116_cells": 682.54,
+      "geomean_speedup_vs_plain_116_cells": 1.2843
+    },
+    "dual_state_v4_toptail_tf_550_tuned": {
+      "kv_cache_num_blocks": 1914,
+      "fraction_of_plain": 0.9667,
+      "num_spec_tokens": 3,
+      "dynamic_schedule": "1-16:3,17-128:2",
+      "geomean_tok_per_s_116_cells": 664.24,
+      "geomean_speedup_vs_plain_116_cells": 1.2499
     }
   },
   "four_domain_means_29_regimes": [
@@ -108,10 +177,15 @@
         "shipped_nvidia_dflash_tuned": 216.74,
         "shipped_nvidia_dspark_tuned": 271.28,
         "dual_state_v3_fixed_k2": 243.2,
-        "dual_state_v3_dynamic_tuned": 230.39
+        "dual_state_v3_dynamic_tuned": 230.39,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 260.44,
+        "dual_state_v4_gqa_tf_2200_tuned": 254.87,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 255.25,
+        "dual_state_v4_toptail_tf_550_tuned": 243.85
       },
-      "dual_state_fixed_k2_tau_mean": 2.28,
-      "dual_state_dynamic_tau_mean": 2.465
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.407,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.711,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.746
     },
     {
       "turn_number": 1,
@@ -126,10 +200,15 @@
         "shipped_nvidia_dflash_tuned": 666.97,
         "shipped_nvidia_dspark_tuned": 885.79,
         "dual_state_v3_fixed_k2": 707.57,
-        "dual_state_v3_dynamic_tuned": 720.71
+        "dual_state_v3_dynamic_tuned": 720.71,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 778.25,
+        "dual_state_v4_gqa_tf_2200_tuned": 778.87,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 766.0,
+        "dual_state_v4_toptail_tf_550_tuned": 755.43
       },
-      "dual_state_fixed_k2_tau_mean": 2.231,
-      "dual_state_dynamic_tau_mean": 2.254
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.393,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.736,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.727
     },
     {
       "turn_number": 1,
@@ -144,10 +223,15 @@
         "shipped_nvidia_dflash_tuned": 1628.61,
         "shipped_nvidia_dspark_tuned": 1945.89,
         "dual_state_v3_fixed_k2": 1091.07,
-        "dual_state_v3_dynamic_tuned": 1577.12
+        "dual_state_v3_dynamic_tuned": 1577.12,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 1847.88,
+        "dual_state_v4_gqa_tf_2200_tuned": 1835.05,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 1818.8,
+        "dual_state_v4_toptail_tf_550_tuned": 1765.1
       },
-      "dual_state_fixed_k2_tau_mean": 1.716,
-      "dual_state_dynamic_tau_mean": 1.767
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.388,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.386,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.391
     },
     {
       "turn_number": 1,
@@ -162,10 +246,15 @@
         "shipped_nvidia_dflash_tuned": 1704.33,
         "shipped_nvidia_dspark_tuned": 1751.25,
         "dual_state_v3_fixed_k2": 3155.22,
-        "dual_state_v3_dynamic_tuned": 2650.81
+        "dual_state_v3_dynamic_tuned": 2650.81,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 3512.27,
+        "dual_state_v4_gqa_tf_2200_tuned": 3477.4,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 3442.9,
+        "dual_state_v4_toptail_tf_550_tuned": 3332.05
       },
-      "dual_state_fixed_k2_tau_mean": 2.213,
-      "dual_state_dynamic_tau_mean": 0.0
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.389,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.382,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.386
     },
     {
       "turn_number": 1,
@@ -180,10 +269,15 @@
         "shipped_nvidia_dflash_tuned": 236.61,
         "shipped_nvidia_dspark_tuned": 283.02,
         "dual_state_v3_fixed_k2": 243.64,
-        "dual_state_v3_dynamic_tuned": 236.06
+        "dual_state_v3_dynamic_tuned": 236.06,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 264.56,
+        "dual_state_v4_gqa_tf_2200_tuned": 267.36,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 264.53,
+        "dual_state_v4_toptail_tf_550_tuned": 258.14
       },
-      "dual_state_fixed_k2_tau_mean": 2.378,
-      "dual_state_dynamic_tau_mean": 2.598
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.529,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.957,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.952
     },
     {
       "turn_number": 1,
@@ -198,10 +292,15 @@
         "shipped_nvidia_dflash_tuned": 343.4,
         "shipped_nvidia_dspark_tuned": 421.7,
         "dual_state_v3_fixed_k2": 349.3,
-        "dual_state_v3_dynamic_tuned": 346.29
+        "dual_state_v3_dynamic_tuned": 346.29,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 383.63,
+        "dual_state_v4_gqa_tf_2200_tuned": 398.1,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 388.44,
+        "dual_state_v4_toptail_tf_550_tuned": 379.02
       },
-      "dual_state_fixed_k2_tau_mean": 2.331,
-      "dual_state_dynamic_tau_mean": 2.342
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.501,
+      "v4_gqa_tf_2200_tuned_tau_mean": 3.03,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.986
     },
     {
       "turn_number": 1,
@@ -216,10 +315,15 @@
         "shipped_nvidia_dflash_tuned": 470.7,
         "shipped_nvidia_dspark_tuned": 611.88,
         "dual_state_v3_fixed_k2": 503.16,
-        "dual_state_v3_dynamic_tuned": 500.25
+        "dual_state_v3_dynamic_tuned": 500.25,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 543.65,
+        "dual_state_v4_gqa_tf_2200_tuned": 550.04,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 539.25,
+        "dual_state_v4_toptail_tf_550_tuned": 533.13
       },
-      "dual_state_fixed_k2_tau_mean": 2.346,
-      "dual_state_dynamic_tau_mean": 2.362
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.498,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.982,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.969
     },
     {
       "turn_number": 1,
@@ -234,10 +338,15 @@
         "shipped_nvidia_dflash_tuned": 692.99,
         "shipped_nvidia_dspark_tuned": 901.25,
         "dual_state_v3_fixed_k2": 712.56,
-        "dual_state_v3_dynamic_tuned": 734.46
+        "dual_state_v3_dynamic_tuned": 734.46,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 779.22,
+        "dual_state_v4_gqa_tf_2200_tuned": 856.09,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 853.49,
+        "dual_state_v4_toptail_tf_550_tuned": 818.13
       },
-      "dual_state_fixed_k2_tau_mean": 2.346,
-      "dual_state_dynamic_tau_mean": 2.37
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.486,
+      "v4_gqa_tf_2200_tuned_tau_mean": 3.014,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.996
     },
     {
       "turn_number": 1,
@@ -252,10 +361,15 @@
         "shipped_nvidia_dflash_tuned": 1060.34,
         "shipped_nvidia_dspark_tuned": 1405.54,
         "dual_state_v3_fixed_k2": 873.51,
-        "dual_state_v3_dynamic_tuned": 1092.61
+        "dual_state_v3_dynamic_tuned": 1092.61,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 1223.62,
+        "dual_state_v4_gqa_tf_2200_tuned": 1235.34,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 1223.99,
+        "dual_state_v4_toptail_tf_550_tuned": 1179.64
       },
-      "dual_state_fixed_k2_tau_mean": 2.06,
-      "dual_state_dynamic_tau_mean": 2.357
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.505,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.963,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.955
     },
     {
       "turn_number": 1,
@@ -270,10 +384,15 @@
         "shipped_nvidia_dflash_tuned": 1576.64,
         "shipped_nvidia_dspark_tuned": 1850.08,
         "dual_state_v3_fixed_k2": 1267.17,
-        "dual_state_v3_dynamic_tuned": 1576.07
+        "dual_state_v3_dynamic_tuned": 1576.07,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 1821.25,
+        "dual_state_v4_gqa_tf_2200_tuned": 1834.03,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 1816.77,
+        "dual_state_v4_toptail_tf_550_tuned": 1742.65
       },
-      "dual_state_fixed_k2_tau_mean": 2.045,
-      "dual_state_dynamic_tau_mean": 1.814
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.504,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.51,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.507
     },
     {
       "turn_number": 1,
@@ -288,10 +407,15 @@
         "shipped_nvidia_dflash_tuned": 1606.56,
         "shipped_nvidia_dspark_tuned": 1298.91,
         "dual_state_v3_fixed_k2": 1824.49,
-        "dual_state_v3_dynamic_tuned": 1899.05
+        "dual_state_v3_dynamic_tuned": 1899.05,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 2515.96,
+        "dual_state_v4_gqa_tf_2200_tuned": 2495.43,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 2467.74,
+        "dual_state_v4_toptail_tf_550_tuned": 2431.21
       },
-      "dual_state_fixed_k2_tau_mean": 2.045,
-      "dual_state_dynamic_tau_mean": 1.786
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.506,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.511,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.505
     },
     {
       "turn_number": 1,
@@ -306,10 +430,15 @@
         "shipped_nvidia_dflash_tuned": 1539.91,
         "shipped_nvidia_dspark_tuned": 1596.92,
         "dual_state_v3_fixed_k2": 2694.41,
-        "dual_state_v3_dynamic_tuned": 2313.51
+        "dual_state_v3_dynamic_tuned": 2313.51,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 2956.55,
+        "dual_state_v4_gqa_tf_2200_tuned": 2944.67,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 2909.39,
+        "dual_state_v4_toptail_tf_550_tuned": 2857.73
       },
-      "dual_state_fixed_k2_tau_mean": 2.322,
-      "dual_state_dynamic_tau_mean": 2.0
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.503,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.509,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.505
     },
     {
       "turn_number": 1,
@@ -324,10 +453,15 @@
         "shipped_nvidia_dflash_tuned": 1500.22,
         "shipped_nvidia_dspark_tuned": 1351.99,
         "dual_state_v3_fixed_k2": 3169.71,
-        "dual_state_v3_dynamic_tuned": 2088.94
+        "dual_state_v3_dynamic_tuned": 2088.94,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 3334.89,
+        "dual_state_v4_gqa_tf_2200_tuned": 2644.06,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 2635.01,
+        "dual_state_v4_toptail_tf_550_tuned": 2584.19
       },
-      "dual_state_fixed_k2_tau_mean": 2.414,
-      "dual_state_dynamic_tau_mean": 2.369
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.507,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.549,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.553
     },
     {
       "turn_number": 1,
@@ -342,10 +476,15 @@
         "shipped_nvidia_dflash_tuned": 215.6,
         "shipped_nvidia_dspark_tuned": 278.22,
         "dual_state_v3_fixed_k2": 218.75,
-        "dual_state_v3_dynamic_tuned": 223.62
+        "dual_state_v3_dynamic_tuned": 223.62,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 242.47,
+        "dual_state_v4_gqa_tf_2200_tuned": 258.0,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 253.36,
+        "dual_state_v4_toptail_tf_550_tuned": 242.72
       },
-      "dual_state_fixed_k2_tau_mean": 2.289,
-      "dual_state_dynamic_tau_mean": 2.647
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.504,
+      "v4_gqa_tf_2200_tuned_tau_mean": 3.055,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 3.019
     },
     {
       "turn_number": 1,
@@ -360,10 +499,15 @@
         "shipped_nvidia_dflash_tuned": 420.46,
         "shipped_nvidia_dspark_tuned": 529.27,
         "dual_state_v3_fixed_k2": 440.03,
-        "dual_state_v3_dynamic_tuned": 439.94
+        "dual_state_v3_dynamic_tuned": 439.94,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 470.3,
+        "dual_state_v4_gqa_tf_2200_tuned": 489.67,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 485.19,
+        "dual_state_v4_toptail_tf_550_tuned": 473.65
       },
-      "dual_state_fixed_k2_tau_mean": 2.315,
-      "dual_state_dynamic_tau_mean": 2.35
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.468,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.994,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.993
     },
     {
       "turn_number": 1,
@@ -378,10 +522,15 @@
         "shipped_nvidia_dflash_tuned": 812.7,
         "shipped_nvidia_dspark_tuned": 1019.99,
         "dual_state_v3_fixed_k2": 656.67,
-        "dual_state_v3_dynamic_tuned": 832.14
+        "dual_state_v3_dynamic_tuned": 832.14,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 895.36,
+        "dual_state_v4_gqa_tf_2200_tuned": 913.76,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 909.66,
+        "dual_state_v4_toptail_tf_550_tuned": 881.8
       },
-      "dual_state_fixed_k2_tau_mean": 1.984,
-      "dual_state_dynamic_tau_mean": 2.354
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.509,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.93,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.932
     },
     {
       "turn_number": 1,
@@ -396,10 +545,15 @@
         "shipped_nvidia_dflash_tuned": 1205.92,
         "shipped_nvidia_dspark_tuned": 1164.98,
         "dual_state_v3_fixed_k2": 1032.33,
-        "dual_state_v3_dynamic_tuned": 1226.56
+        "dual_state_v3_dynamic_tuned": 1226.56,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 1358.36,
+        "dual_state_v4_gqa_tf_2200_tuned": 1342.53,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 1337.68,
+        "dual_state_v4_toptail_tf_550_tuned": 1302.49
       },
-      "dual_state_fixed_k2_tau_mean": 1.986,
-      "dual_state_dynamic_tau_mean": 1.803
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.497,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.495,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.496
     },
     {
       "turn_number": 1,
@@ -414,10 +568,15 @@
         "shipped_nvidia_dflash_tuned": 167.86,
         "shipped_nvidia_dspark_tuned": 210.76,
         "dual_state_v3_fixed_k2": 168.74,
-        "dual_state_v3_dynamic_tuned": 167.45
+        "dual_state_v3_dynamic_tuned": 167.45,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 183.95,
+        "dual_state_v4_gqa_tf_2200_tuned": 188.09,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 188.89,
+        "dual_state_v4_toptail_tf_550_tuned": 184.99
       },
-      "dual_state_fixed_k2_tau_mean": 2.315,
-      "dual_state_dynamic_tau_mean": 2.564
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.484,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.879,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.929
     },
     {
       "turn_number": 1,
@@ -432,10 +591,15 @@
         "shipped_nvidia_dflash_tuned": 282.51,
         "shipped_nvidia_dspark_tuned": 344.32,
         "dual_state_v3_fixed_k2": 298.2,
-        "dual_state_v3_dynamic_tuned": 289.79
+        "dual_state_v3_dynamic_tuned": 289.79,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 313.72,
+        "dual_state_v4_gqa_tf_2200_tuned": 321.97,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 323.14,
+        "dual_state_v4_toptail_tf_550_tuned": 315.74
       },
-      "dual_state_fixed_k2_tau_mean": 2.325,
-      "dual_state_dynamic_tau_mean": 2.265
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.467,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.914,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.926
     },
     {
       "turn_number": 1,
@@ -450,10 +614,15 @@
         "shipped_nvidia_dflash_tuned": 431.76,
         "shipped_nvidia_dspark_tuned": 512.36,
         "dual_state_v3_fixed_k2": 391.0,
-        "dual_state_v3_dynamic_tuned": 443.65
+        "dual_state_v3_dynamic_tuned": 443.65,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 469.56,
+        "dual_state_v4_gqa_tf_2200_tuned": 476.49,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 477.33,
+        "dual_state_v4_toptail_tf_550_tuned": 463.71
       },
-      "dual_state_fixed_k2_tau_mean": 1.973,
-      "dual_state_dynamic_tau_mean": 2.316
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.497,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.917,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.925
     },
     {
       "turn_number": 2,
@@ -468,10 +637,15 @@
         "shipped_nvidia_dflash_tuned": 202.55,
         "shipped_nvidia_dspark_tuned": 282.81,
         "dual_state_v3_fixed_k2": 216.85,
-        "dual_state_v3_dynamic_tuned": 230.03
+        "dual_state_v3_dynamic_tuned": 230.03,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 242.68,
+        "dual_state_v4_gqa_tf_2200_tuned": 265.74,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 261.21,
+        "dual_state_v4_toptail_tf_550_tuned": 255.8
       },
-      "dual_state_fixed_k2_tau_mean": 2.159,
-      "dual_state_dynamic_tau_mean": 2.619
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.378,
+      "v4_gqa_tf_2200_tuned_tau_mean": 3.049,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 3.027
     },
     {
       "turn_number": 2,
@@ -486,10 +660,15 @@
         "shipped_nvidia_dflash_tuned": 438.16,
         "shipped_nvidia_dspark_tuned": 575.85,
         "dual_state_v3_fixed_k2": 473.84,
-        "dual_state_v3_dynamic_tuned": 471.4
+        "dual_state_v3_dynamic_tuned": 471.4,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 531.92,
+        "dual_state_v4_gqa_tf_2200_tuned": 529.21,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 521.64,
+        "dual_state_v4_toptail_tf_550_tuned": 513.15
       },
-      "dual_state_fixed_k2_tau_mean": 2.256,
-      "dual_state_dynamic_tau_mean": 2.293
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.445,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.896,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.896
     },
     {
       "turn_number": 2,
@@ -504,10 +683,15 @@
         "shipped_nvidia_dflash_tuned": 929.59,
         "shipped_nvidia_dspark_tuned": 1223.81,
         "dual_state_v3_fixed_k2": 737.38,
-        "dual_state_v3_dynamic_tuned": 982.27
+        "dual_state_v3_dynamic_tuned": 982.27,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 1073.63,
+        "dual_state_v4_gqa_tf_2200_tuned": 1115.65,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 1109.37,
+        "dual_state_v4_toptail_tf_550_tuned": 1061.03
       },
-      "dual_state_fixed_k2_tau_mean": 1.867,
-      "dual_state_dynamic_tau_mean": 2.305
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.489,
+      "v4_gqa_tf_2200_tuned_tau_mean": 2.932,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 2.943
     },
     {
       "turn_number": 3,
@@ -522,10 +706,15 @@
         "shipped_nvidia_dflash_tuned": 227.19,
         "shipped_nvidia_dspark_tuned": 274.52,
         "dual_state_v3_fixed_k2": 220.16,
-        "dual_state_v3_dynamic_tuned": 222.07
+        "dual_state_v3_dynamic_tuned": 222.07,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 243.64,
+        "dual_state_v4_gqa_tf_2200_tuned": 261.24,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 256.35,
+        "dual_state_v4_toptail_tf_550_tuned": 250.95
       },
-      "dual_state_fixed_k2_tau_mean": 2.308,
-      "dual_state_dynamic_tau_mean": 2.625
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.517,
+      "v4_gqa_tf_2200_tuned_tau_mean": 3.114,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 3.071
     },
     {
       "turn_number": 3,
@@ -540,10 +729,15 @@
         "shipped_nvidia_dflash_tuned": 453.23,
         "shipped_nvidia_dspark_tuned": 572.35,
         "dual_state_v3_fixed_k2": 474.8,
-        "dual_state_v3_dynamic_tuned": 467.49
+        "dual_state_v3_dynamic_tuned": 467.49,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 520.29,
+        "dual_state_v4_gqa_tf_2200_tuned": 537.09,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 534.81,
+        "dual_state_v4_toptail_tf_550_tuned": 519.23
       },
-      "dual_state_fixed_k2_tau_mean": 2.374,
-      "dual_state_dynamic_tau_mean": 2.361
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.561,
+      "v4_gqa_tf_2200_tuned_tau_mean": 3.082,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 3.054
     },
     {
       "turn_number": 3,
@@ -558,10 +752,15 @@
         "shipped_nvidia_dflash_tuned": 856.9,
         "shipped_nvidia_dspark_tuned": 1069.07,
         "dual_state_v3_fixed_k2": 672.51,
-        "dual_state_v3_dynamic_tuned": 877.13
+        "dual_state_v3_dynamic_tuned": 877.13,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 956.12,
+        "dual_state_v4_gqa_tf_2200_tuned": 1007.03,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 997.79,
+        "dual_state_v4_toptail_tf_550_tuned": 968.53
       },
-      "dual_state_fixed_k2_tau_mean": 1.876,
-      "dual_state_dynamic_tau_mean": 2.371
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.552,
+      "v4_gqa_tf_2200_tuned_tau_mean": 3.086,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 3.068
     },
     {
       "turn_number": 4,
@@ -576,10 +775,15 @@
         "shipped_nvidia_dflash_tuned": 200.91,
         "shipped_nvidia_dspark_tuned": 254.8,
         "dual_state_v3_fixed_k2": 206.66,
-        "dual_state_v3_dynamic_tuned": 199.62
+        "dual_state_v3_dynamic_tuned": 199.62,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 228.46,
+        "dual_state_v4_gqa_tf_2200_tuned": 237.84,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 233.29,
+        "dual_state_v4_toptail_tf_550_tuned": 225.9
       },
-      "dual_state_fixed_k2_tau_mean": 2.384,
-      "dual_state_dynamic_tau_mean": 2.576
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.596,
+      "v4_gqa_tf_2200_tuned_tau_mean": 3.103,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 3.07
     },
     {
       "turn_number": 4,
@@ -594,10 +798,15 @@
         "shipped_nvidia_dflash_tuned": 382.82,
         "shipped_nvidia_dspark_tuned": 489.05,
         "dual_state_v3_fixed_k2": 398.79,
-        "dual_state_v3_dynamic_tuned": 387.77
+        "dual_state_v3_dynamic_tuned": 387.77,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 441.91,
+        "dual_state_v4_gqa_tf_2200_tuned": 448.05,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 445.14,
+        "dual_state_v4_toptail_tf_550_tuned": 431.87
       },
-      "dual_state_fixed_k2_tau_mean": 2.353,
-      "dual_state_dynamic_tau_mean": 2.298
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.545,
+      "v4_gqa_tf_2200_tuned_tau_mean": 3.039,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 3.016
     },
     {
       "turn_number": 4,
@@ -612,610 +821,94 @@
         "shipped_nvidia_dflash_tuned": 664.61,
         "shipped_nvidia_dspark_tuned": 810.26,
         "dual_state_v3_fixed_k2": 543.76,
-        "dual_state_v3_dynamic_tuned": 670.17
+        "dual_state_v3_dynamic_tuned": 670.17,
+        "dual_state_v4_gqa_tf_2200_fixed_k2": 731.35,
+        "dual_state_v4_gqa_tf_2200_tuned": 747.85,
+        "dual_state_v4_ssm_gqa_tf_2200_tuned": 744.55,
+        "dual_state_v4_toptail_tf_550_tuned": 726.56
       },
-      "dual_state_fixed_k2_tau_mean": 1.88,
-      "dual_state_dynamic_tau_mean": 2.349
+      "v4_gqa_tf_2200_fixed_k2_tau_mean": 2.556,
+      "v4_gqa_tf_2200_tuned_tau_mean": 3.077,
+      "v4_ssm_gqa_tf_2200_tuned_tau_mean": 3.051
     }
   ],
-  "per_domain_turn1_p512": {
-    "prose": [
-      {
-        "concurrency": 1,
-        "tok_per_s": {
-          "plain": 189.23,
-          "release_mtp_1p3b_fixed_k1": 241.3,
-          "release_mtp_1p3b_tuned": 240.51,
-          "trained_dflash2_v3_tuned": 151.02,
-          "shipped_nvidia_dflash_tuned": 218.57,
-          "shipped_nvidia_dspark_tuned": 295.45,
-          "dual_state_v3_fixed_k2": 240.76,
-          "dual_state_v3_dynamic_tuned": 233.55
-        },
-        "dual_state_fixed_k2_tau": 2.297,
-        "dual_state_dynamic_tau": 2.534
-      },
-      {
-        "concurrency": 2,
-        "tok_per_s": {
-          "plain": 290.9,
-          "release_mtp_1p3b_fixed_k1": 353.99,
-          "release_mtp_1p3b_tuned": 355.77,
-          "trained_dflash2_v3_tuned": 234.83,
-          "shipped_nvidia_dflash_tuned": 335.58,
-          "shipped_nvidia_dspark_tuned": 411.42,
-          "dual_state_v3_fixed_k2": 340.85,
-          "dual_state_v3_dynamic_tuned": 330.37
-        },
-        "dual_state_fixed_k2_tau": 2.264,
-        "dual_state_dynamic_tau": 2.225
-      },
-      {
-        "concurrency": 4,
-        "tok_per_s": {
-          "plain": 405.16,
-          "release_mtp_1p3b_fixed_k1": 507.55,
-          "release_mtp_1p3b_tuned": 510.5,
-          "trained_dflash2_v3_tuned": 324.76,
-          "shipped_nvidia_dflash_tuned": 437.99,
-          "shipped_nvidia_dspark_tuned": 578.82,
-          "dual_state_v3_fixed_k2": 490.54,
-          "dual_state_v3_dynamic_tuned": 480.81
-        },
-        "dual_state_fixed_k2_tau": 2.258,
-        "dual_state_dynamic_tau": 2.216
-      },
-      {
-        "concurrency": 8,
-        "tok_per_s": {
-          "plain": 630.72,
-          "release_mtp_1p3b_fixed_k1": 785.44,
-          "release_mtp_1p3b_tuned": 790.74,
-          "trained_dflash2_v3_tuned": 472.53,
-          "shipped_nvidia_dflash_tuned": 672.42,
-          "shipped_nvidia_dspark_tuned": 895.19,
-          "dual_state_v3_fixed_k2": 706.62,
-          "dual_state_v3_dynamic_tuned": 700.78
-        },
-        "dual_state_fixed_k2_tau": 2.292,
-        "dual_state_dynamic_tau": 2.215
-      },
-      {
-        "concurrency": 16,
-        "tok_per_s": {
-          "plain": 861.43,
-          "release_mtp_1p3b_fixed_k1": 1099.57,
-          "release_mtp_1p3b_tuned": 1107.81,
-          "trained_dflash2_v3_tuned": 729.13,
-          "shipped_nvidia_dflash_tuned": 988.12,
-          "shipped_nvidia_dspark_tuned": 1333.47,
-          "dual_state_v3_fixed_k2": 1083.24,
-          "dual_state_v3_dynamic_tuned": 1076.11
-        },
-        "dual_state_fixed_k2_tau": 2.27,
-        "dual_state_dynamic_tau": 2.253
-      },
-      {
-        "concurrency": 32,
-        "tok_per_s": {
-          "plain": 1342.13,
-          "release_mtp_1p3b_fixed_k1": 1654.5,
-          "release_mtp_1p3b_tuned": 1670.82,
-          "trained_dflash2_v3_tuned": 1214.88,
-          "shipped_nvidia_dflash_tuned": 1530.85,
-          "shipped_nvidia_dspark_tuned": 1866.95,
-          "dual_state_v3_fixed_k2": 1598.96,
-          "dual_state_v3_dynamic_tuned": 1527.91
-        },
-        "dual_state_fixed_k2_tau": 2.233,
-        "dual_state_dynamic_tau": 1.781
-      },
-      {
-        "concurrency": 64,
-        "tok_per_s": {
-          "plain": 1947.38,
-          "release_mtp_1p3b_fixed_k1": 2334.86,
-          "release_mtp_1p3b_tuned": 1841.87,
-          "trained_dflash2_v3_tuned": 1708.1,
-          "shipped_nvidia_dflash_tuned": 1696.87,
-          "shipped_nvidia_dspark_tuned": 1305.8,
-          "dual_state_v3_fixed_k2": 2289.12,
-          "dual_state_v3_dynamic_tuned": 1930.9
-        },
-        "dual_state_fixed_k2_tau": 2.25,
-        "dual_state_dynamic_tau": 1.765
-      },
-      {
-        "concurrency": 96,
-        "tok_per_s": {
-          "plain": 2345.6,
-          "release_mtp_1p3b_fixed_k1": 2827.81,
-          "release_mtp_1p3b_tuned": 2221.13,
-          "trained_dflash2_v3_tuned": 2012.64,
-          "shipped_nvidia_dflash_tuned": 1560.91,
-          "shipped_nvidia_dspark_tuned": 1603.97,
-          "dual_state_v3_fixed_k2": 2638.19,
-          "dual_state_v3_dynamic_tuned": 2334.27
-        },
-        "dual_state_fixed_k2_tau": 2.208,
-        "dual_state_dynamic_tau": 2.0
-      },
-      {
-        "concurrency": 128,
-        "tok_per_s": {
-          "plain": 2558.39,
-          "release_mtp_1p3b_fixed_k1": 3155.07,
-          "release_mtp_1p3b_tuned": 2457.94,
-          "trained_dflash2_v3_tuned": 1948.48,
-          "shipped_nvidia_dflash_tuned": 1534.21,
-          "shipped_nvidia_dspark_tuned": 1338.24,
-          "dual_state_v3_fixed_k2": 3100.98,
-          "dual_state_v3_dynamic_tuned": 2125.09
-        },
-        "dual_state_fixed_k2_tau": 2.292,
-        "dual_state_dynamic_tau": 2.269
-      }
-    ],
-    "code": [
-      {
-        "concurrency": 1,
-        "tok_per_s": {
-          "plain": 186.97,
-          "release_mtp_1p3b_fixed_k1": 241.3,
-          "release_mtp_1p3b_tuned": 241.55,
-          "trained_dflash2_v3_tuned": 166.86,
-          "shipped_nvidia_dflash_tuned": 203.6,
-          "shipped_nvidia_dspark_tuned": 229.96,
-          "dual_state_v3_fixed_k2": 230.83,
-          "dual_state_v3_dynamic_tuned": 214.78
-        },
-        "dual_state_fixed_k2_tau": 2.237,
-        "dual_state_dynamic_tau": 2.327
-      },
-      {
-        "concurrency": 2,
-        "tok_per_s": {
-          "plain": 284.31,
-          "release_mtp_1p3b_fixed_k1": 349.99,
-          "release_mtp_1p3b_tuned": 350.44,
-          "trained_dflash2_v3_tuned": 232.92,
-          "shipped_nvidia_dflash_tuned": 303.6,
-          "shipped_nvidia_dspark_tuned": 394.06,
-          "dual_state_v3_fixed_k2": 315.34,
-          "dual_state_v3_dynamic_tuned": 320.48
-        },
-        "dual_state_fixed_k2_tau": 2.085,
-        "dual_state_dynamic_tau": 2.164
-      },
-      {
-        "concurrency": 4,
-        "tok_per_s": {
-          "plain": 399.74,
-          "release_mtp_1p3b_fixed_k1": 499.94,
-          "release_mtp_1p3b_tuned": 500.21,
-          "trained_dflash2_v3_tuned": 338.31,
-          "shipped_nvidia_dflash_tuned": 443.31,
-          "shipped_nvidia_dspark_tuned": 550.61,
-          "dual_state_v3_fixed_k2": 459.01,
-          "dual_state_v3_dynamic_tuned": 457.88
-        },
-        "dual_state_fixed_k2_tau": 2.14,
-        "dual_state_dynamic_tau": 2.155
-      },
-      {
-        "concurrency": 8,
-        "tok_per_s": {
-          "plain": 600.84,
-          "release_mtp_1p3b_fixed_k1": 713.44,
-          "release_mtp_1p3b_tuned": 715.38,
-          "trained_dflash2_v3_tuned": 493.8,
-          "shipped_nvidia_dflash_tuned": 622.61,
-          "shipped_nvidia_dspark_tuned": 782.43,
-          "dual_state_v3_fixed_k2": 679.98,
-          "dual_state_v3_dynamic_tuned": 676.05
-        },
-        "dual_state_fixed_k2_tau": 2.174,
-        "dual_state_dynamic_tau": 2.219
-      },
-      {
-        "concurrency": 16,
-        "tok_per_s": {
-          "plain": 857.45,
-          "release_mtp_1p3b_fixed_k1": 1058.27,
-          "release_mtp_1p3b_tuned": 1059.04,
-          "trained_dflash2_v3_tuned": 718.28,
-          "shipped_nvidia_dflash_tuned": 952.7,
-          "shipped_nvidia_dspark_tuned": 1195.81,
-          "dual_state_v3_fixed_k2": 756.56,
-          "dual_state_v3_dynamic_tuned": 1008.78
-        },
-        "dual_state_fixed_k2_tau": 1.89,
-        "dual_state_dynamic_tau": 2.194
-      },
-      {
-        "concurrency": 32,
-        "tok_per_s": {
-          "plain": 1275.74,
-          "release_mtp_1p3b_fixed_k1": 1537.21,
-          "release_mtp_1p3b_tuned": 1538.94,
-          "trained_dflash2_v3_tuned": 1147.72,
-          "shipped_nvidia_dflash_tuned": 1445.44,
-          "shipped_nvidia_dspark_tuned": 1657.33,
-          "dual_state_v3_fixed_k2": 1047.06,
-          "dual_state_v3_dynamic_tuned": 1463.93
-        },
-        "dual_state_fixed_k2_tau": 1.814,
-        "dual_state_dynamic_tau": 1.754
-      },
-      {
-        "concurrency": 64,
-        "tok_per_s": {
-          "plain": 1831.41,
-          "release_mtp_1p3b_fixed_k1": 2193.45,
-          "release_mtp_1p3b_tuned": 1686.38,
-          "trained_dflash2_v3_tuned": 1592.66,
-          "shipped_nvidia_dflash_tuned": 1535.4,
-          "shipped_nvidia_dspark_tuned": 1213.55,
-          "dual_state_v3_fixed_k2": 1409.17,
-          "dual_state_v3_dynamic_tuned": 1780.18
-        },
-        "dual_state_fixed_k2_tau": 1.638,
-        "dual_state_dynamic_tau": 1.618
-      },
-      {
-        "concurrency": 96,
-        "tok_per_s": {
-          "plain": 2244.03,
-          "release_mtp_1p3b_fixed_k1": 2631.28,
-          "release_mtp_1p3b_tuned": 2099.7,
-          "trained_dflash2_v3_tuned": 1931.43,
-          "shipped_nvidia_dflash_tuned": 1477.55,
-          "shipped_nvidia_dspark_tuned": 1499.38,
-          "dual_state_v3_fixed_k2": 2543.13,
-          "dual_state_v3_dynamic_tuned": 2210.73
-        },
-        "dual_state_fixed_k2_tau": 2.155,
-        "dual_state_dynamic_tau": 2.0
-      },
-      {
-        "concurrency": 128,
-        "tok_per_s": {
-          "plain": 2487.21,
-          "release_mtp_1p3b_fixed_k1": 2982.42,
-          "release_mtp_1p3b_tuned": 2333.62,
-          "trained_dflash2_v3_tuned": 1883.23,
-          "shipped_nvidia_dflash_tuned": 1453.94,
-          "shipped_nvidia_dspark_tuned": 1295.57,
-          "dual_state_v3_fixed_k2": 2954.41,
-          "dual_state_v3_dynamic_tuned": 1973.01
-        },
-        "dual_state_fixed_k2_tau": 2.242,
-        "dual_state_dynamic_tau": 2.195
-      }
-    ],
-    "agentic": [
-      {
-        "concurrency": 1,
-        "tok_per_s": {
-          "plain": 187.27,
-          "release_mtp_1p3b_fixed_k1": 249.51,
-          "release_mtp_1p3b_tuned": 249.2,
-          "trained_dflash2_v3_tuned": 166.72,
-          "shipped_nvidia_dflash_tuned": 263.07,
-          "shipped_nvidia_dspark_tuned": 331.71,
-          "dual_state_v3_fixed_k2": 257.01,
-          "dual_state_v3_dynamic_tuned": 264.4
-        },
-        "dual_state_fixed_k2_tau": 2.545,
-        "dual_state_dynamic_tau": 2.931
-      },
-      {
-        "concurrency": 2,
-        "tok_per_s": {
-          "plain": 283.84,
-          "release_mtp_1p3b_fixed_k1": 360.34,
-          "release_mtp_1p3b_tuned": 359.87,
-          "trained_dflash2_v3_tuned": 244.7,
-          "shipped_nvidia_dflash_tuned": 396.91,
-          "shipped_nvidia_dspark_tuned": 498.26,
-          "dual_state_v3_fixed_k2": 388.61,
-          "dual_state_v3_dynamic_tuned": 392.88
-        },
-        "dual_state_fixed_k2_tau": 2.58,
-        "dual_state_dynamic_tau": 2.667
-      },
-      {
-        "concurrency": 4,
-        "tok_per_s": {
-          "plain": 411.12,
-          "release_mtp_1p3b_fixed_k1": 518.58,
-          "release_mtp_1p3b_tuned": 518.95,
-          "trained_dflash2_v3_tuned": 340.98,
-          "shipped_nvidia_dflash_tuned": 542.67,
-          "shipped_nvidia_dspark_tuned": 714.14,
-          "dual_state_v3_fixed_k2": 559.18,
-          "dual_state_v3_dynamic_tuned": 551.14
-        },
-        "dual_state_fixed_k2_tau": 2.572,
-        "dual_state_dynamic_tau": 2.597
-      },
-      {
-        "concurrency": 8,
-        "tok_per_s": {
-          "plain": 670.06,
-          "release_mtp_1p3b_fixed_k1": 809.99,
-          "release_mtp_1p3b_tuned": 811.0,
-          "trained_dflash2_v3_tuned": 493.05,
-          "shipped_nvidia_dflash_tuned": 840.44,
-          "shipped_nvidia_dspark_tuned": 1121.94,
-          "dual_state_v3_fixed_k2": 796.73,
-          "dual_state_v3_dynamic_tuned": 848.77
-        },
-        "dual_state_fixed_k2_tau": 2.587,
-        "dual_state_dynamic_tau": 2.613
-      },
-      {
-        "concurrency": 16,
-        "tok_per_s": {
-          "plain": 1041.28,
-          "release_mtp_1p3b_fixed_k1": 1261.68,
-          "release_mtp_1p3b_tuned": 1260.38,
-          "trained_dflash2_v3_tuned": 819.52,
-          "shipped_nvidia_dflash_tuned": 1278.65,
-          "shipped_nvidia_dspark_tuned": 1767.44,
-          "dual_state_v3_fixed_k2": 893.38,
-          "dual_state_v3_dynamic_tuned": 1285.56
-        },
-        "dual_state_fixed_k2_tau": 2.158,
-        "dual_state_dynamic_tau": 2.611
-      },
-      {
-        "concurrency": 32,
-        "tok_per_s": {
-          "plain": 1650.29,
-          "release_mtp_1p3b_fixed_k1": 2016.4,
-          "release_mtp_1p3b_tuned": 2013.04,
-          "trained_dflash2_v3_tuned": 1360.41,
-          "shipped_nvidia_dflash_tuned": 1853.6,
-          "shipped_nvidia_dspark_tuned": 2168.94,
-          "dual_state_v3_fixed_k2": 1332.81,
-          "dual_state_v3_dynamic_tuned": 1909.4
-        },
-        "dual_state_fixed_k2_tau": 2.207,
-        "dual_state_dynamic_tau": 1.899
-      },
-      {
-        "concurrency": 64,
-        "tok_per_s": {
-          "plain": 2303.15,
-          "release_mtp_1p3b_fixed_k1": 2590.79,
-          "release_mtp_1p3b_tuned": 2087.56,
-          "trained_dflash2_v3_tuned": 1908.6,
-          "shipped_nvidia_dflash_tuned": 1746.2,
-          "shipped_nvidia_dspark_tuned": 1476.15,
-          "dual_state_v3_fixed_k2": 1826.41,
-          "dual_state_v3_dynamic_tuned": 2216.64
-        },
-        "dual_state_fixed_k2_tau": 2.097,
-        "dual_state_dynamic_tau": 1.939
-      },
-      {
-        "concurrency": 96,
-        "tok_per_s": {
-          "plain": 2602.06,
-          "release_mtp_1p3b_fixed_k1": 2991.25,
-          "release_mtp_1p3b_tuned": 2478.19,
-          "trained_dflash2_v3_tuned": 2024.68,
-          "shipped_nvidia_dflash_tuned": 1668.82,
-          "shipped_nvidia_dspark_tuned": 1793.54,
-          "dual_state_v3_fixed_k2": 3001.06,
-          "dual_state_v3_dynamic_tuned": 2625.15
-        },
-        "dual_state_fixed_k2_tau": 2.558,
-        "dual_state_dynamic_tau": 2.0
-      },
-      {
-        "concurrency": 128,
-        "tok_per_s": {
-          "plain": 2907.74,
-          "release_mtp_1p3b_fixed_k1": 3305.68,
-          "release_mtp_1p3b_tuned": 2606.67,
-          "trained_dflash2_v3_tuned": 1927.62,
-          "shipped_nvidia_dflash_tuned": 1608.42,
-          "shipped_nvidia_dspark_tuned": 1508.49,
-          "dual_state_v3_fixed_k2": 3574.98,
-          "dual_state_v3_dynamic_tuned": 2313.57
-        },
-        "dual_state_fixed_k2_tau": 2.682,
-        "dual_state_dynamic_tau": 2.56
-      }
-    ],
-    "structured": [
-      {
-        "concurrency": 1,
-        "tok_per_s": {
-          "plain": 186.45,
-          "release_mtp_1p3b_fixed_k1": 236.11,
-          "release_mtp_1p3b_tuned": 235.63,
-          "trained_dflash2_v3_tuned": 178.9,
-          "shipped_nvidia_dflash_tuned": 261.2,
-          "shipped_nvidia_dspark_tuned": 274.98,
-          "dual_state_v3_fixed_k2": 245.98,
-          "dual_state_v3_dynamic_tuned": 231.52
-        },
-        "dual_state_fixed_k2_tau": 2.434,
-        "dual_state_dynamic_tau": 2.6
-      },
-      {
-        "concurrency": 2,
-        "tok_per_s": {
-          "plain": 284.38,
-          "release_mtp_1p3b_fixed_k1": 345.88,
-          "release_mtp_1p3b_tuned": 345.96,
-          "trained_dflash2_v3_tuned": 259.48,
-          "shipped_nvidia_dflash_tuned": 337.52,
-          "shipped_nvidia_dspark_tuned": 383.06,
-          "dual_state_v3_fixed_k2": 352.41,
-          "dual_state_v3_dynamic_tuned": 341.43
-        },
-        "dual_state_fixed_k2_tau": 2.394,
-        "dual_state_dynamic_tau": 2.314
-      },
-      {
-        "concurrency": 4,
-        "tok_per_s": {
-          "plain": 394.9,
-          "release_mtp_1p3b_fixed_k1": 489.79,
-          "release_mtp_1p3b_tuned": 490.16,
-          "trained_dflash2_v3_tuned": 360.76,
-          "shipped_nvidia_dflash_tuned": 458.84,
-          "shipped_nvidia_dspark_tuned": 603.94,
-          "dual_state_v3_fixed_k2": 503.93,
-          "dual_state_v3_dynamic_tuned": 511.16
-        },
-        "dual_state_fixed_k2_tau": 2.412,
-        "dual_state_dynamic_tau": 2.481
-      },
-      {
-        "concurrency": 8,
-        "tok_per_s": {
-          "plain": 629.65,
-          "release_mtp_1p3b_fixed_k1": 689.69,
-          "release_mtp_1p3b_tuned": 689.08,
-          "trained_dflash2_v3_tuned": 496.12,
-          "shipped_nvidia_dflash_tuned": 636.48,
-          "shipped_nvidia_dspark_tuned": 805.44,
-          "dual_state_v3_fixed_k2": 666.91,
-          "dual_state_v3_dynamic_tuned": 712.23
-        },
-        "dual_state_fixed_k2_tau": 2.331,
-        "dual_state_dynamic_tau": 2.433
-      },
-      {
-        "concurrency": 16,
-        "tok_per_s": {
-          "plain": 792.02,
-          "release_mtp_1p3b_fixed_k1": 991.11,
-          "release_mtp_1p3b_tuned": 988.16,
-          "trained_dflash2_v3_tuned": 727.43,
-          "shipped_nvidia_dflash_tuned": 1021.89,
-          "shipped_nvidia_dspark_tuned": 1325.43,
-          "dual_state_v3_fixed_k2": 760.85,
-          "dual_state_v3_dynamic_tuned": 999.97
-        },
-        "dual_state_fixed_k2_tau": 1.923,
-        "dual_state_dynamic_tau": 2.371
-      },
-      {
-        "concurrency": 32,
-        "tok_per_s": {
-          "plain": 1245.08,
-          "release_mtp_1p3b_fixed_k1": 1478.79,
-          "release_mtp_1p3b_tuned": 1477.5,
-          "trained_dflash2_v3_tuned": 1134.8,
-          "shipped_nvidia_dflash_tuned": 1476.68,
-          "shipped_nvidia_dspark_tuned": 1707.09,
-          "dual_state_v3_fixed_k2": 1089.84,
-          "dual_state_v3_dynamic_tuned": 1403.05
-        },
-        "dual_state_fixed_k2_tau": 1.927,
-        "dual_state_dynamic_tau": 1.821
-      },
-      {
-        "concurrency": 64,
-        "tok_per_s": {
-          "plain": 1816.8,
-          "release_mtp_1p3b_fixed_k1": 2124.75,
-          "release_mtp_1p3b_tuned": 1575.28,
-          "trained_dflash2_v3_tuned": 1504.3,
-          "shipped_nvidia_dflash_tuned": 1447.78,
-          "shipped_nvidia_dspark_tuned": 1200.14,
-          "dual_state_v3_fixed_k2": 1773.26,
-          "dual_state_v3_dynamic_tuned": 1668.49
-        },
-        "dual_state_fixed_k2_tau": 2.196,
-        "dual_state_dynamic_tau": 1.824
-      },
-      {
-        "concurrency": 96,
-        "tok_per_s": {
-          "plain": 2161.48,
-          "release_mtp_1p3b_fixed_k1": 2570.33,
-          "release_mtp_1p3b_tuned": 1978.3,
-          "trained_dflash2_v3_tuned": 1852.52,
-          "shipped_nvidia_dflash_tuned": 1452.36,
-          "shipped_nvidia_dspark_tuned": 1490.78,
-          "dual_state_v3_fixed_k2": 2595.28,
-          "dual_state_v3_dynamic_tuned": 2083.89
-        },
-        "dual_state_fixed_k2_tau": 2.366,
-        "dual_state_dynamic_tau": 2.0
-      },
-      {
-        "concurrency": 128,
-        "tok_per_s": {
-          "plain": 2415.52,
-          "release_mtp_1p3b_fixed_k1": 2938.7,
-          "release_mtp_1p3b_tuned": 2225.17,
-          "trained_dflash2_v3_tuned": 1834.49,
-          "shipped_nvidia_dflash_tuned": 1404.32,
-          "shipped_nvidia_dspark_tuned": 1265.68,
-          "dual_state_v3_fixed_k2": 3048.47,
-          "dual_state_v3_dynamic_tuned": 1944.08
-        },
-        "dual_state_fixed_k2_tau": 2.439,
-        "dual_state_dynamic_tau": 2.453
-      }
-    ]
-  },
   "head_to_head_116_cells": {
-    "dual_state_dynamic_vs_plain": {
-      "wins_out_of_116": 100,
-      "mean_ratio": 1.1318,
-      "min_ratio": 0.7933,
-      "max_ratio": 1.4119
+    "v4_gqa_tf_2200_tuned_vs_plain": {
+      "wins_out_of_116": 115,
+      "geomean_ratio": 1.2962,
+      "mean_ratio": 1.3022,
+      "min_ratio": 0.9797,
+      "max_ratio": 1.695
     },
-    "dual_state_fixed_k2_vs_plain": {
-      "wins_out_of_116": 79,
-      "mean_ratio": 1.0873,
-      "min_ratio": 0.7694,
-      "max_ratio": 1.3732
-    },
-    "dual_state_dynamic_vs_trained_dflash2": {
+    "v4_gqa_tf_2200_fixed_k2_vs_plain": {
       "wins_out_of_116": 116,
-      "mean_ratio": 1.3568,
-      "min_ratio": 1.0477,
-      "max_ratio": 1.7215
+      "geomean_ratio": 1.2792,
+      "mean_ratio": 1.2823,
+      "min_ratio": 1.0837,
+      "max_ratio": 1.5196
     },
-    "dual_state_fixed_k2_vs_trained_dflash2": {
+    "v4_ssm_gqa_tf_2200_tuned_vs_plain": {
+      "wins_out_of_116": 115,
+      "geomean_ratio": 1.2843,
+      "mean_ratio": 1.29,
+      "min_ratio": 0.978,
+      "max_ratio": 1.6817
+    },
+    "v4_gqa_tf_2200_tuned_vs_release_mtp_fixed_k1": {
       "wins_out_of_116": 106,
-      "mean_ratio": 1.3064,
-      "min_ratio": 0.8216,
-      "max_ratio": 1.8546
+      "geomean_ratio": 1.0849,
+      "mean_ratio": 1.088,
+      "min_ratio": 0.817,
+      "max_ratio": 1.322
     },
-    "dual_state_dynamic_vs_shipped_dflash": {
-      "wins_out_of_116": 87,
-      "mean_ratio": 1.0848,
-      "min_ratio": 0.8864,
-      "max_ratio": 1.5731
+    "v4_gqa_tf_2200_fixed_k2_vs_release_mtp_fixed_k1": {
+      "wins_out_of_116": 109,
+      "geomean_ratio": 1.0707,
+      "mean_ratio": 1.0718,
+      "min_ratio": 0.949,
+      "max_ratio": 1.2068
     },
-    "dual_state_dynamic_vs_release_mtp_tuned": {
-      "wins_out_of_116": 48,
-      "mean_ratio": 0.9901,
-      "min_ratio": 0.8455,
-      "max_ratio": 1.2444
+    "v4_gqa_tf_2200_tuned_vs_release_mtp_tuned": {
+      "wins_out_of_116": 111,
+      "geomean_ratio": 1.1373,
+      "mean_ratio": 1.1426,
+      "min_ratio": 0.9449,
+      "max_ratio": 1.4889
     },
-    "dual_state_fixed_k2_vs_release_mtp_fixed_k1": {
-      "wins_out_of_116": 23,
-      "mean_ratio": 0.9078,
-      "min_ratio": 0.6279,
-      "max_ratio": 1.107
+    "v4_gqa_tf_2200_tuned_vs_shipped_dspark": {
+      "wins_out_of_116": 24,
+      "geomean_ratio": 1.0329,
+      "mean_ratio": 1.0732,
+      "min_ratio": 0.8481,
+      "max_ratio": 2.0433
     },
-    "dual_state_dynamic_vs_shipped_dspark": {
-      "wins_out_of_116": 20,
-      "mean_ratio": 0.9206,
-      "min_ratio": 0.7274,
-      "max_ratio": 1.588
+    "v4_gqa_tf_2200_fixed_k2_vs_shipped_dspark": {
+      "wins_out_of_116": 24,
+      "geomean_ratio": 1.0194,
+      "mean_ratio": 1.0728,
+      "min_ratio": 0.7519,
+      "max_ratio": 2.5328
+    },
+    "v4_gqa_tf_2200_tuned_vs_shipped_dflash": {
+      "wins_out_of_116": 115,
+      "geomean_ratio": 1.2383,
+      "mean_ratio": 1.2576,
+      "min_ratio": 0.9768,
+      "max_ratio": 2.0842
+    },
+    "v4_gqa_tf_2200_tuned_vs_trained_dflash2": {
+      "wins_out_of_116": 116,
+      "geomean_ratio": 1.5545,
+      "mean_ratio": 1.5613,
+      "min_ratio": 1.2931,
+      "max_ratio": 2.1718
+    },
+    "v4_gqa_tf_2200_tuned_vs_v3_dynamic": {
+      "wins_out_of_116": 116,
+      "geomean_ratio": 1.1514,
+      "mean_ratio": 1.1536,
+      "min_ratio": 1.0323,
+      "max_ratio": 1.4058
     }
   }
 }
