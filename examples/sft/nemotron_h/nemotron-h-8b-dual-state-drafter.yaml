@@ -24,7 +24,7 @@ mtp_min_acceptance_gain: 0.05
 
 # --- Dataset ---
 dataset:
-- Avifenesh/nemotron-zerokv-onpolicy-multidomain@train_8b
+- Avifenesh/nemotron-tether-onpolicy-multidomain@train_8b
 conversation_field: messages
 test_size: 0.01
 

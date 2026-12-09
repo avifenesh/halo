@@ -29,7 +29,7 @@ mtp_min_acceptance_gain: 0.05
 # NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 via scripts/data/harvest_multidomain_nemotron_vllm.py
 # and scripts/data/harvest_multiturn_longctx_nemotron.py.
 dataset:
-- Avifenesh/nemotron-zerokv-onpolicy-multidomain@train_30b
+- Avifenesh/nemotron-tether-onpolicy-multidomain@train_30b
 conversation_field: messages
 test_size: 0.01
 

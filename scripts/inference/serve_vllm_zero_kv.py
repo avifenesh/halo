@@ -61,7 +61,7 @@ def main() -> None:
     parser.add_argument(
         "--drafter",
         default="",
-        help="HuggingFace Hub ID (e.g. Avifenesh/Nemotron-3.5-Lightning-30B-A3B-ZeroKV-v4) or local .safetensors.",
+        help="HuggingFace Hub ID (e.g. Avifenesh/Nemotron-3.5-Lightning-30B-A3B-Tether) or local .safetensors.",
     )
     parser.add_argument("--num-spec-tokens", type=int, default=0, help="Override K_max (0 = hardware-roofline default).")
     parser.add_argument("--dynamic-schedule", default="auto", help="Dynamic batch schedule ('auto', '' for static, or '1-16:3,...').")

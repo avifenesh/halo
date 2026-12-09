@@ -5,6 +5,7 @@ per-(batch_bucket, block_size) CUDA-graphed parallel block execution."""
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Any
 
@@ -14,12 +15,16 @@ import torch.nn.functional as F
 from safetensors import safe_open
 
 DEFAULT_HF_ZERO_KV_DRAFTERS: dict[str, str] = {
-    "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16": "Avifenesh/Nemotron-3.5-Lightning-30B-A3B-ZeroKV-v4",
-    "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16": "Avifenesh/Nemotron-3.5-Lightning-30B-A3B-ZeroKV-v4",
-    "nvidia/Nemotron-H-8B-Reasoning-128K": "Avifenesh/Nemotron-H-8B-Reasoning-128K-ZeroKV-v4",
-    "Nemotron-H-8B-Reasoning-128K": "Avifenesh/Nemotron-H-8B-Reasoning-128K-ZeroKV-v4",
-    "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16": "Avifenesh/Nemotron-3.5-Super-VL-120B-A12B-ZeroKV-v4",
-    "NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16": "Avifenesh/Nemotron-3.5-Super-VL-120B-A12B-ZeroKV-v4",
+    "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16": "Avifenesh/Nemotron-3.5-Lightning-30B-A3B-Tether",
+    "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16": "Avifenesh/Nemotron-3.5-Lightning-30B-A3B-Tether",
+    "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-NVFP4": "Avifenesh/Nemotron-3.5-Lightning-30B-A3B-Tether",
+    "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-NVFP4": "Avifenesh/Nemotron-3.5-Lightning-30B-A3B-Tether",
+    "nvidia/Nemotron-H-8B-Reasoning-128K": "Avifenesh/Nemotron-H-8B-Reasoning-128K-Tether",
+    "Nemotron-H-8B-Reasoning-128K": "Avifenesh/Nemotron-H-8B-Reasoning-128K-Tether",
+    "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16": "Avifenesh/Nemotron-3.5-Super-VL-120B-A12B-Tether",
+    "NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16": "Avifenesh/Nemotron-3.5-Super-VL-120B-A12B-Tether",
+    "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4": "Avifenesh/Nemotron-3.5-Super-VL-120B-A12B-Tether",
+    "NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4": "Avifenesh/Nemotron-3.5-Super-VL-120B-A12B-Tether",
 }
 
 DEFAULT_ROOFLINE_SCHEDULES: dict[str, tuple[int, str]] = {
@@ -176,6 +181,7 @@ def _get_ssm_read_kernel() -> Any:
         pool_stride_h: tl.int64,
         pool_stride_p: tl.int64,
         pool_stride_n: tl.int64,
+        num_pool_blocks: tl.int64,
         K: tl.constexpr,
         G: tl.constexpr,
         H: tl.constexpr,
@@ -186,10 +192,12 @@ def _get_ssm_read_kernel() -> Any:
         h = tl.program_id(1)
         g = h // (H // G)
         phys = tl.load(phys_ptr + b)
-        s_base = pool_ptr + phys * pool_stride_b + h * pool_stride_h
+        valid = (phys >= 0) & (phys < num_pool_blocks)
+        safe_phys = tl.where(valid, phys, 0)
+        s_base = pool_ptr + safe_phys * pool_stride_b + h * pool_stride_h
         p_offs = tl.arange(0, P)[:, None]
         n_offs = tl.arange(0, N)[None, :]
-        s_tile = tl.load(s_base + p_offs * pool_stride_p + n_offs * pool_stride_n)
+        s_tile = tl.where(valid, tl.load(s_base + p_offs * pool_stride_p + n_offs * pool_stride_n), 0.0)
         for k in tl.static_range(K):
             pr_base = probe_ptr + ((b * K + k) * G + g) * N
             pr = tl.load(pr_base + tl.arange(0, N)).to(tl.float32)
@@ -246,6 +254,7 @@ class _VllmRecurrentStateReader(nn.Module):
             state_pool.stride(1),
             state_pool.stride(2),
             state_pool.stride(3),
+            int(state_pool.shape[0]),
             K=block_size,
             G=self.num_groups,
             H=self.num_heads,
@@ -262,8 +271,117 @@ class _VllmRecurrentStateReader(nn.Module):
         return projected * gate
 
 
+_FP8_PAGED_CROSS_ATTN_KERNEL: Any = None
+
+
+def _get_fp8_paged_cross_attn_kernel() -> Any:
+    global _FP8_PAGED_CROSS_ATTN_KERNEL
+    if _FP8_PAGED_CROSS_ATTN_KERNEL is not None:
+        return _FP8_PAGED_CROSS_ATTN_KERNEL
+    from vllm.triton_utils import tl, triton  # noqa: PLC0415 — optional vLLM-image dependency
+
+    @triton.jit
+    def _fp8_paged_cross_attn_kernel(
+        q_ptr,  # [B * K_SPEC, H_Q, D] bf16/fp16 contiguous
+        k_ptr,  # [num_blocks, PAGE_SIZE, H_KV, D] fp8
+        v_ptr,  # [num_blocks, PAGE_SIZE, H_KV, D] fp8
+        bt_ptr,  # [B, bt_cols] int32
+        seqused_ptr,  # [B] int32
+        k_scale_ptr,  # [1] fp32
+        v_scale_ptr,  # [1] fp32
+        out_ptr,  # [B * K_SPEC, H_Q, D] bf16/fp16 contiguous
+        sm_scale: tl.float32,
+        k_stride_b: tl.int64,
+        k_stride_n: tl.int64,
+        k_stride_h: tl.int64,
+        k_stride_d: tl.int64,
+        v_stride_b: tl.int64,
+        v_stride_n: tl.int64,
+        v_stride_h: tl.int64,
+        v_stride_d: tl.int64,
+        bt_stride_b: tl.int64,
+        num_kv_blocks: tl.int64,
+        bt_cols: tl.int64,
+        KV_BLOCK_SIZE: tl.constexpr,
+        PAGE_SIZE: tl.constexpr,
+        K_SPEC: tl.constexpr,
+        H_Q: tl.constexpr,
+        H_KV: tl.constexpr,
+        D: tl.constexpr,
+        BLOCK_N: tl.constexpr,
+    ):
+        row = tl.program_id(0)
+        hq = tl.program_id(1)
+        b = row // K_SPEC
+        hkv = hq // (H_Q // H_KV)
+        d_offs = tl.arange(0, D)
+        o_base = out_ptr + (row * H_Q + hq) * D
+
+        seq_len = tl.load(seqused_ptr + b)
+        if (seq_len <= 0) | (num_kv_blocks <= 0):
+            tl.store(o_base + d_offs, tl.zeros([D], dtype=out_ptr.dtype.element_ty))
+            return
+
+        ks = tl.load(k_scale_ptr).to(tl.float32)
+        vs = tl.load(v_scale_ptr).to(tl.float32)
+        q_base = q_ptr + (row * H_Q + hq) * D
+        q_vec = tl.load(q_base + d_offs).to(tl.float32) * (sm_scale * ks)
+
+        m_i = -1.0e30
+        l_i = 0.0
+        acc = tl.zeros([D], dtype=tl.float32)
+
+        for start_n in range(0, seq_len, BLOCK_N):
+            offs_n = start_n + tl.arange(0, BLOCK_N)
+            mask_n = offs_n < seq_len
+            offs_safe = tl.minimum(offs_n, seq_len - 1)
+            logical_blk = offs_safe // KV_BLOCK_SIZE
+            sub_blk = (offs_safe % KV_BLOCK_SIZE) // PAGE_SIZE
+            page_off = offs_safe % PAGE_SIZE
+            bt_ok = mask_n & (logical_blk >= 0) & (logical_blk < bt_cols)
+            hybrid_blk = tl.load(bt_ptr + b * bt_stride_b + logical_blk, mask=bt_ok, other=0).to(tl.int64)
+            phys_blk = hybrid_blk * (KV_BLOCK_SIZE // PAGE_SIZE) + sub_blk
+            valid_n = bt_ok & (hybrid_blk >= 0) & (phys_blk >= 0) & (phys_blk < num_kv_blocks)
+            safe_blk = tl.where(valid_n, phys_blk, 0)
+            safe_off = tl.where(valid_n, page_off, 0)
+
+            k_ptrs = (
+                k_ptr
+                + safe_blk[:, None] * k_stride_b
+                + safe_off[:, None] * k_stride_n
+                + hkv * k_stride_h
+                + d_offs[None, :] * k_stride_d
+            )
+            k_tile = tl.where(valid_n[:, None], tl.load(k_ptrs).to(tl.float32), 0.0)
+            qk = tl.sum(k_tile * q_vec[None, :], axis=1)
+            qk = tl.where(valid_n, qk, -1.0e30)
+
+            m_ij = tl.max(qk, axis=0)
+            m_new = tl.maximum(m_i, m_ij)
+            alpha = tl.exp(m_i - m_new)
+            p = tl.where(valid_n, tl.exp(qk - m_new), 0.0)
+            l_i = l_i * alpha + tl.sum(p, axis=0)
+
+            v_ptrs = (
+                v_ptr
+                + safe_blk[:, None] * v_stride_b
+                + safe_off[:, None] * v_stride_n
+                + hkv * v_stride_h
+                + d_offs[None, :] * v_stride_d
+            )
+            v_tile = tl.where(valid_n[:, None], tl.load(v_ptrs).to(tl.float32), 0.0)
+            acc = acc * alpha + tl.sum(p[:, None] * v_tile, axis=0)
+            m_i = m_new
+
+        out_vec = (acc * (vs / tl.maximum(l_i, 1.0e-12))).to(out_ptr.dtype.element_ty)
+        tl.store(o_base + d_offs, out_vec)
+
+    _FP8_PAGED_CROSS_ATTN_KERNEL = _fp8_paged_cross_attn_kernel
+    return _FP8_PAGED_CROSS_ATTN_KERNEL
+
+
 class _VllmPagedTargetKvCrossAttention(nn.Module):
-    """Zero-copy FlashAttention cross-attention reading vLLM's paged LBNHC NoPE-GQA KV cache directly."""
+    """Zero-copy FlashAttention / Triton FP8 cross-attention reading vLLM's paged LBNHC NoPE-GQA KV cache directly."""
 
     def __init__(
         self,
@@ -282,12 +400,14 @@ class _VllmPagedTargetKvCrossAttention(nn.Module):
         self.num_kv_heads = num_kv_heads
         self.num_q_heads = num_q_heads
         self.head_dim = head_dim
+        self.sm_scale = 1.0 / math.sqrt(head_dim)
         self.tp_all_reduce = tp_all_reduce
         self.pre_norm = _RMSNorm(d_draft, eps=eps)
         self.q_proj = nn.Linear(d_draft, self.num_q_heads * head_dim, bias=False)
         self.o_proj = nn.Linear(self.num_q_heads * head_dim, d_draft, bias=False)
         self.gate = nn.Parameter(torch.ones(d_draft))
         self.register_buffer("_tanh_gate", None, persistent=False)
+        self.register_buffer("_unit_scale", torch.ones(1, dtype=torch.float32), persistent=False)
 
     def cache_gates(self, dtype: torch.dtype) -> None:
         self._tanh_gate = torch.tanh(self.gate.detach().float()).to(dtype)
@@ -302,22 +422,64 @@ class _VllmPagedTargetKvCrossAttention(nn.Module):
         seqused_k: torch.Tensor,
         max_seqlen_k: int,
         block_table: torch.Tensor,
+        k_scale: torch.Tensor | None = None,
+        v_scale: torch.Tensor | None = None,
+        kv_block_size: int | None = None,
     ) -> torch.Tensor:
-        from vllm.vllm_flash_attn import flash_attn_varlen_func  # noqa: PLC0415 — optional vLLM-image dependency
-
         batch, block_size, _ = h.shape
         q = self.q_proj(self.pre_norm(h)).view(batch * block_size, self.num_q_heads, self.head_dim)
-        attended = flash_attn_varlen_func(
-            q=q,
-            k=k_cache,
-            v=v_cache,
-            cu_seqlens_q=cu_seqlens_q,
-            max_seqlen_q=block_size,
-            seqused_k=seqused_k,
-            max_seqlen_k=max_seqlen_k,
-            block_table=block_table,
-            causal=False,
-        )
+        page_size = int(k_cache.shape[1])
+        eff_kv_blk_size = int(kv_block_size) if (kv_block_size and kv_block_size >= page_size) else page_size
+        if k_cache.dtype != q.dtype or eff_kv_blk_size != page_size:
+            q_c = q.contiguous()
+            attended = torch.empty_like(q_c)
+            ks = k_scale if k_scale is not None else self._unit_scale
+            vs = v_scale if v_scale is not None else self._unit_scale
+            kernel = _get_fp8_paged_cross_attn_kernel()
+            kernel[(batch * block_size, self.num_q_heads)](
+                q_c,
+                k_cache,
+                v_cache,
+                block_table,
+                seqused_k,
+                ks,
+                vs,
+                attended,
+                self.sm_scale,
+                k_cache.stride(0),
+                k_cache.stride(1),
+                k_cache.stride(2),
+                k_cache.stride(3),
+                v_cache.stride(0),
+                v_cache.stride(1),
+                v_cache.stride(2),
+                v_cache.stride(3),
+                block_table.stride(0),
+                int(k_cache.shape[0]),
+                int(block_table.shape[1]),
+                KV_BLOCK_SIZE=eff_kv_blk_size,
+                PAGE_SIZE=page_size,
+                K_SPEC=block_size,
+                H_Q=self.num_q_heads,
+                H_KV=self.num_kv_heads,
+                D=self.head_dim,
+                BLOCK_N=64,
+                num_warps=4,
+            )
+        else:
+            from vllm.vllm_flash_attn import flash_attn_varlen_func  # noqa: PLC0415 — optional vLLM-image dependency
+
+            attended = flash_attn_varlen_func(
+                q=q,
+                k=k_cache,
+                v=v_cache,
+                cu_seqlens_q=cu_seqlens_q,
+                max_seqlen_q=block_size,
+                seqused_k=seqused_k,
+                max_seqlen_k=max_seqlen_k,
+                block_table=block_table,
+                causal=False,
+            )
         merged = attended.reshape(batch, block_size, self.num_q_heads * self.head_dim)
         projected = self.o_proj(merged)
         if self.tp_all_reduce:
@@ -500,11 +662,12 @@ class _VllmDualStateCore(nn.Module):
         block_size: int,
         ssm_pools: list[torch.Tensor] | None,
         mamba_phys_blocks: torch.Tensor | None,
-        paged_kv_pairs: list[tuple[torch.Tensor, torch.Tensor]] | None,
+        paged_kv_pairs: list[tuple[torch.Tensor, ...]] | None,
         cu_seqlens_q: torch.Tensor | None,
         seqused_k: torch.Tensor | None,
         max_seqlen_k: int,
         block_table: torch.Tensor | None,
+        kv_block_size: int | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         batch, hidden_size = anchor_hidden.shape
         if block_size > 1:
@@ -529,7 +692,10 @@ class _VllmDualStateCore(nn.Module):
                 and seqused_k is not None
                 and block_table is not None
             ):
-                k_c, v_c = paged_kv_pairs[idx]
+                kv_entry = paged_kv_pairs[idx]
+                k_c, v_c = kv_entry[0], kv_entry[1]
+                k_sc = kv_entry[2] if len(kv_entry) > 2 else None
+                v_sc = kv_entry[3] if len(kv_entry) > 3 else None
                 h = h + layer.ctx_attn(
                     h,
                     k_c,
@@ -538,6 +704,9 @@ class _VllmDualStateCore(nn.Module):
                     seqused_k=seqused_k,
                     max_seqlen_k=max_seqlen_k,
                     block_table=block_table,
+                    k_scale=k_sc,
+                    v_scale=v_sc,
+                    kv_block_size=kv_block_size,
                 )
             h = h + layer.blk_attn(h)
             h = h + layer.mlp(h)
@@ -815,17 +984,23 @@ def install_vllm_zero_kv_dual_state_hooks(
             )
             self._cu_q_arange = torch.arange(self.max_num_reqs + 1, device=device, dtype=torch.int32)
             self.embed_tokens: nn.Module | None = None
+            self.lm_head: nn.Module | None = None
             self.lm_head_weight: torch.Tensor | None = None
+            self._lm_head_is_dense: bool = True
             self.vocab_start: int = 0
             self.vocab_end: int = 0
             self._attn_gid: int | None = None
+            self._attn_kv_block_size: int | None = None
             self._mamba_layer_to_gid: dict[int, int] = {}
             self._mamba_block_size: int = 2096
 
-            # Cached static pool views and CUDA graph buffers (lazily initialized on first real step)
+            # Cached static pool views and CUDA graph buffers (lazily initialized & rebound on extensible_kv_cache commit)
             self._caches_bound = False
+            self._bound_kv_sig: tuple[Any, ...] | None = None
+            self._first_a_mod: Any = None
+            self._first_m_mod: Any = None
             self._ssm_pools: list[torch.Tensor] = []
-            self._paged_kv_pairs: list[tuple[torch.Tensor, torch.Tensor]] = []
+            self._paged_kv_pairs: list[tuple[torch.Tensor, ...]] = []
             self._mamba_bt_ptrs: torch.Tensor | None = None
             self._attn_bt_cols: int = 1
             self._mamba_bt_cols: int = 1
@@ -848,6 +1023,7 @@ def install_vllm_zero_kv_dual_state_hooks(
 
             # Zero-sync GPU telemetry accumulators: [total_verify_reqs, total_accepted_plus_bonus]
             self.telemetry_gpu = torch.zeros(2, dtype=torch.int64, device=device)
+            v2_sd._halo_last_speculator = self
 
         def reset_telemetry(self) -> None:
             self.telemetry_gpu.zero_()
@@ -875,10 +1051,29 @@ def install_vllm_zero_kv_dual_state_hooks(
             self._inner_model = inner
             lm_head = getattr(lang_model, "lm_head", None) or getattr(target_model, "lm_head", None)
             if lm_head is not None and hasattr(lm_head, "weight"):
+                self.lm_head = lm_head
                 self.lm_head_weight = lm_head.weight
-                shard_vocab = int(self.lm_head_weight.shape[0])
+                self._lm_head_is_dense = (
+                    self.lm_head_weight.dtype in (torch.bfloat16, torch.float16, torch.float32)
+                    and int(self.lm_head_weight.shape[-1]) == self.hidden_size
+                )
+                shard_vocab = int(getattr(lm_head, "num_embeddings_per_partition", self.lm_head_weight.shape[0]))
                 self.vocab_start = int(getattr(lm_head, "vocab_start_index", self.tp_rank * shard_vocab))
                 self.vocab_end = int(getattr(lm_head, "vocab_end_index", self.vocab_start + shard_vocab))
+
+        def _project_lm_head(self, hidden: torch.Tensor) -> torch.Tensor:
+            orig_shape = hidden.shape[:-1]
+            flat = hidden.reshape(-1, self.hidden_size)
+            if self._lm_head_is_dense:
+                out = F.linear(flat, self.lm_head_weight)
+            else:
+                assert self.lm_head is not None
+                qm = getattr(self.lm_head, "quant_method", None)
+                if qm is not None:
+                    out = qm.apply(self.lm_head, flat, bias=None)
+                else:
+                    out = F.linear(flat, self.lm_head_weight)
+            return out.reshape(*orig_shape, -1)
 
         def _embed(self, token_ids: torch.Tensor) -> torch.Tensor:
             token_ids = token_ids.contiguous()
@@ -886,9 +1081,28 @@ def install_vllm_zero_kv_dual_state_hooks(
                 return self.embed_tokens(token_ids)
             return self._inner_model.embed_input_ids(token_ids)
 
+        def _current_kv_sig(self) -> tuple[Any, ...] | None:
+            a_mod = self._first_a_mod
+            m_mod = self._first_m_mod
+            ext_kv = getattr(self.runner, "extensible_kv_cache", None)
+            committed_blks = getattr(ext_kv, "num_committed_blocks", None)
+            cfg_blks = getattr(getattr(self.runner, "kv_cache_config", None), "num_blocks", None)
+            sig: list[Any] = [committed_blks, cfg_blks]
+            if a_mod is not None and isinstance(getattr(a_mod, "kv_cache", None), torch.Tensor):
+                sig.extend([a_mod.kv_cache.data_ptr(), tuple(a_mod.kv_cache.shape)])
+            if m_mod is not None and len(getattr(m_mod, "kv_cache", ())) >= 2:
+                sig.extend([m_mod.kv_cache[1].data_ptr(), tuple(m_mod.kv_cache[1].shape)])
+            return tuple(sig)
+
         def _ensure_caches_bound(self) -> None:
-            if self._caches_bound or self.runner is None:
+            if self.runner is None:
                 return
+            if self._caches_bound:
+                cur_sig = self._current_kv_sig()
+                if cur_sig == self._bound_kv_sig:
+                    return
+                self._caches_bound = False
+                self._graphs.clear()
             kv_cfg = self.runner.kv_cache_config
             for gid, grp in enumerate(kv_cfg.kv_cache_groups):
                 spec_cls = type(grp.kv_cache_spec).__name__
@@ -914,6 +1128,8 @@ def install_vllm_zero_kv_dual_state_hooks(
                     )
                     m_gid = self._mamba_layer_to_gid.get(m_idx)
                     assert m_mod is not None and m_gid is not None and len(m_mod.kv_cache) >= 2
+                    if self._first_m_mod is None:
+                        self._first_m_mod = m_mod
                     self._ssm_pools.append(m_mod.kv_cache[1])
                     m_bt_gpu = self.runner.block_tables.block_tables[m_gid].gpu
                     self._mamba_bt_cols = m_bt_gpu.shape[1]
@@ -924,7 +1140,16 @@ def install_vllm_zero_kv_dual_state_hooks(
                         or fc.get(f"language_model.model.layers.{a_idx}.mixer.attn")
                     )
                     assert a_mod is not None and isinstance(a_mod.kv_cache, torch.Tensor)
+                    if self._first_a_mod is None:
+                        self._first_a_mod = a_mod
                     kv = a_mod.kv_cache
+                    if kv.dtype == torch.uint8:
+                        kv_dt_name = str(
+                            getattr(a_mod, "kv_cache_dtype", None)
+                            or getattr(getattr(self.runner, "cache_config", None), "cache_dtype", "fp8")
+                        ).lower()
+                        fp8_dt = torch.float8_e5m2 if "e5m2" in kv_dt_name else torch.float8_e4m3fn
+                        kv = kv.view(fp8_dt)
                     if kv.ndim == 5 and kv.shape[0] == 2:
                         k_c, v_c = kv[0], kv[1]
                     elif kv.ndim == 5 and kv.shape[1] == 2:
@@ -932,10 +1157,17 @@ def install_vllm_zero_kv_dual_state_hooks(
                     else:
                         head_size = kv.shape[-1] // 2
                         k_c, v_c = kv.transpose(1, 2).split(head_size, dim=-1)
-                    self._paged_kv_pairs.append((k_c, v_c))
+                    k_sc = getattr(a_mod, "_k_scale", None)
+                    v_sc = getattr(a_mod, "_v_scale", None)
+                    self._paged_kv_pairs.append((k_c, v_c, k_sc, v_sc))
 
             if self.use_kv and self._attn_gid is not None:
-                attn_bt_gpu = self.runner.block_tables.block_tables[self._attn_gid].gpu
+                bt_obj = self.runner.block_tables
+                if hasattr(bt_obj, "block_sizes") and self._attn_gid < len(bt_obj.block_sizes):
+                    self._attn_kv_block_size = int(bt_obj.block_sizes[self._attn_gid])
+                else:
+                    self._attn_kv_block_size = int(kv_cfg.kv_cache_groups[self._attn_gid].kv_cache_spec.block_size)
+                attn_bt_gpu = bt_obj.block_tables[self._attn_gid].gpu
                 self._attn_bt_cols = attn_bt_gpu.shape[1]
                 self._static_attn_bt = torch.zeros(
                     (self.max_num_reqs, self._attn_bt_cols), dtype=torch.int32, device=self.device
@@ -948,6 +1180,7 @@ def install_vllm_zero_kv_dual_state_hooks(
             else:
                 self._mamba_bt_ptrs = torch.zeros(len(self.paired_layers), dtype=torch.int64, device=self.device)
 
+            self._bound_kv_sig = self._current_kv_sig()
             self._caches_bound = True
             v2_sd._halo_last_speculator = self
 
@@ -971,9 +1204,10 @@ def install_vllm_zero_kv_dual_state_hooks(
                 seqused_k=self._static_seqused_k[:b_pad] if self.use_kv else None,
                 max_seqlen_k=self.max_model_len,
                 block_table=self._static_attn_bt[:b_pad] if self.use_kv else None,
+                kv_block_size=self._attn_kv_block_size,
             )
             base_hidden = self.core.output_norm(pre_norm_base)
-            logits = F.linear(base_hidden.reshape(b_pad, k_spec, -1), self.lm_head_weight)
+            logits = self._project_lm_head(base_hidden.reshape(b_pad, k_spec, -1))
             fb = self.core.token_feedback
 
             if self.tp_size == 1:
@@ -984,14 +1218,18 @@ def install_vllm_zero_kv_dual_state_hooks(
                 torch.argmax(logits[:, 0, :], dim=-1, out=self._static_pred[:b_pad, 0])
                 k_cand = min(_FEEDBACK_SHORTLIST_K, int(logits.shape[-1]))
                 _, top_ids = torch.topk(logits[:, 1:, :], k=k_cand, dim=-1)
-                cand_w = F.embedding(top_ids, self.lm_head_weight)
+                cand_w = F.embedding(top_ids, self.lm_head_weight) if self._lm_head_is_dense else None
                 u_normed = fb.u_norm(u_slots[:, 1:, :])
                 state = torch.zeros((b_pad, fb.d_draft), dtype=u_slots.dtype, device=u_slots.device)
                 for slot_offset in range(k_spec - 1):
                     prev_emb = self.core.enorm(self._embed(self._static_pred[:b_pad, slot_offset]))
                     delta, state = fb.step(u_normed[:, slot_offset, :], prev_emb, state)
                     cond_h = self.core.output_norm(pre_norm_base[:, slot_offset + 1, :] + delta)
-                    scores = torch.bmm(cand_w[:, slot_offset, :, :], cond_h.unsqueeze(-1)).squeeze(-1)
+                    if cand_w is not None:
+                        scores = torch.bmm(cand_w[:, slot_offset, :, :], cond_h.unsqueeze(-1)).squeeze(-1)
+                    else:
+                        full_scores = self._project_lm_head(cond_h)
+                        scores = full_scores.gather(1, top_ids[:, slot_offset, :])
                     best_idx = torch.argmax(scores, dim=-1, keepdim=True)
                     next_tok = top_ids[:, slot_offset, :].gather(1, best_idx).squeeze(1)
                     self._static_pred[:b_pad, slot_offset + 1].copy_(next_tok)
@@ -1028,7 +1266,11 @@ def install_vllm_zero_kv_dual_state_hooks(
 
             in_shard = (top_ids >= self.vocab_start) & (top_ids < self.vocab_end)
             safe_local_ids = (top_ids - self.vocab_start).clamp(0, shard_vocab - 1)
-            cand_w = F.embedding(safe_local_ids, self.lm_head_weight) * in_shard.unsqueeze(-1).to(self.dtype)
+            cand_w = (
+                F.embedding(safe_local_ids, self.lm_head_weight) * in_shard.unsqueeze(-1).to(self.dtype)
+                if self._lm_head_is_dense
+                else None
+            )
 
             u_normed = fb.u_norm(u_slots[:, 1:, :])
             state = torch.zeros((b_pad, fb.d_draft), dtype=u_slots.dtype, device=u_slots.device)
@@ -1036,14 +1278,20 @@ def install_vllm_zero_kv_dual_state_hooks(
                 prev_emb = self.core.enorm(self._embed(self._static_pred[:b_pad, slot_offset]))
                 delta, state = fb.step(u_normed[:, slot_offset, :], prev_emb, state)
                 cond_h = self.core.output_norm(pre_norm_base[:, slot_offset + 1, :] + delta)
-                local_scores = torch.bmm(cand_w[:, slot_offset, :, :], cond_h.unsqueeze(-1)).squeeze(-1)
+                if cand_w is not None:
+                    local_scores = torch.bmm(cand_w[:, slot_offset, :, :], cond_h.unsqueeze(-1)).squeeze(-1)
+                else:
+                    shard_scores = self._project_lm_head(cond_h)
+                    local_scores = shard_scores.gather(1, safe_local_ids[:, slot_offset, :]) * in_shard[
+                        :, slot_offset, :
+                    ].to(shard_scores.dtype)
                 scores = tensor_model_parallel_all_reduce(local_scores)
                 best_idx = torch.argmax(scores, dim=-1, keepdim=True)
                 next_tok = top_ids[:, slot_offset, :].gather(1, best_idx).squeeze(1)
                 self._static_pred[:b_pad, slot_offset + 1].copy_(next_tok)
 
         def _run_or_capture(self, b_pad: int, k_spec: int) -> None:
-            if not self.enable_cudagraph or self.tp_size > 1:
+            if not self.enable_cudagraph or self.tp_size > 1 or not self._lm_head_is_dense:
                 self._forward_bucket(b_pad, k_spec)
                 return
             key = (b_pad, k_spec)
@@ -1091,9 +1339,19 @@ def install_vllm_zero_kv_dual_state_hooks(
         ) -> torch.Tensor:
             num_reqs = input_batch.num_reqs
             k_spec = self.num_speculative_steps if num_speculative_tokens is None else num_speculative_tokens
-            if dummy_run or is_profile or num_reqs == 0 or k_spec <= 0:
+            ext_kv = getattr(self.runner, "extensible_kv_cache", None) if self.runner is not None else None
+            in_ext_sizing = (
+                ext_kv is not None
+                and getattr(ext_kv, "num_committed_blocks", 0)
+                != getattr(getattr(self.runner, "kv_cache_config", None), "num_blocks", 0)
+            )
+            if dummy_run or is_profile or in_ext_sizing or num_reqs == 0 or k_spec <= 0:
+                if (dummy_run or is_profile or in_ext_sizing) and self.lm_head is not None and not self._lm_head_is_dense:
+                    self._project_lm_head(self._static_anchor_hidden[:1])
                 if k_spec == 0 and num_reqs > 0:
                     self.drafts[:num_reqs].fill_(-1)
+                elif in_ext_sizing and num_reqs > 0:
+                    self.drafts[:num_reqs].fill_(0)
                 return self.drafts[:num_reqs]
 
             assert self.runner is not None and self.lm_head_weight is not None
