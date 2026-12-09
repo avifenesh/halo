@@ -227,51 +227,76 @@ def run_extract(args: argparse.Namespace) -> None:
     shard_rows: list[dict[str, torch.Tensor]] = []
     shard_idx = int(args.start_shard_index)
     t0 = time.perf_counter()
+    super_n = max(1, int(args.extract_superbatch))
+    toks_done = 0
 
     with torch.inference_mode():
-        for idx, batch in enumerate(batches):
-            fwd_kwargs: dict[str, Any] = {}
-            for k, val in batch.items():
-                if k == "labels":
-                    continue
-                fwd_kwargs[k] = val.to(device, non_blocking=True) if isinstance(val, torch.Tensor) else val
+        for grp_start in range(0, total_rows, super_n):
+            grp = batches[grp_start : grp_start + super_n]
+            lengths = [int(b["input_ids"].shape[1]) for b in grp]
+            if len(grp) == 1:
+                fwd_kwargs: dict[str, Any] = {
+                    k: (val.to(device, non_blocking=True) if isinstance(val, torch.Tensor) else val)
+                    for k, val in grp[0].items()
+                    if k != "labels"
+                }
+            else:
+                cat_ids = torch.cat([b["input_ids"] for b in grp], dim=1).to(device, non_blocking=True)
+                cat_pos = torch.cat([b["position_ids"] for b in grp], dim=1).to(device, non_blocking=True)
+                seq_parts = []
+                seq_offset = 0
+                for b in grp:
+                    s = b["seq_idx"]
+                    seq_parts.append(s + seq_offset)
+                    seq_offset += int(s.max().item()) + 1
+                cat_seq = torch.cat(seq_parts, dim=1).to(device=device, dtype=grp[0]["seq_idx"].dtype, non_blocking=True)
+                fwd_kwargs = {"input_ids": cat_ids, "position_ids": cat_pos, "seq_idx": cat_seq}
 
             out = backbone(**fwd_kwargs, use_cache=False)
-            hidden = out.last_hidden_state[0].detach().to(torch.bfloat16)
+            hidden_all = out.last_hidden_state[0].detach().to(torch.bfloat16)
 
             if rank == 0:
-                pos_ids = batch["position_ids"][0]
-                doc_starts = (pos_ids == 0).clone()
-                doc_starts[0] = True
-                doc_ids = doc_starts.to(torch.int16).cumsum(dim=0)
-                k_stack = torch.stack([k_buf[i] for i in range(len(attn_indices))], dim=0).cpu()
-                v_stack = torch.stack([v_buf[i] for i in range(len(attn_indices))], dim=0).cpu()
-                shard_rows.append(
-                    {
-                        "input_ids": batch["input_ids"][0].to(torch.int32).cpu(),
-                        "labels": batch["labels"][0].to(torch.int32).cpu(),
-                        "doc_ids": doc_ids.cpu(),
-                        "hidden": hidden.cpu(),
-                        "k_cache": k_stack,
-                        "v_cache": v_stack,
-                    }
-                )
+                k_all = torch.stack([k_buf[i] for i in range(len(attn_indices))], dim=0)
+                v_all = torch.stack([v_buf[i] for i in range(len(attn_indices))], dim=0)
+                offset = 0
+                for sub_i, b in enumerate(grp):
+                    sub_len = lengths[sub_i]
+                    row_idx = grp_start + sub_i
+                    pos_ids = b["position_ids"][0]
+                    doc_starts = (pos_ids == 0).clone()
+                    doc_starts[0] = True
+                    doc_ids = doc_starts.to(torch.int16).cumsum(dim=0)
+                    shard_rows.append(
+                        {
+                            "input_ids": b["input_ids"][0].to(torch.int32).cpu(),
+                            "labels": b["labels"][0].to(torch.int32).cpu(),
+                            "doc_ids": doc_ids.cpu(),
+                            "hidden": hidden_all[offset : offset + sub_len].cpu(),
+                            "k_cache": k_all[:, :, offset : offset + sub_len, :].cpu(),
+                            "v_cache": v_all[:, :, offset : offset + sub_len, :].cpu(),
+                        }
+                    )
+                    offset += sub_len
+                    toks_done += sub_len
+
+                    if len(shard_rows) >= args.rows_per_shard or row_idx == total_rows - 1:
+                        out_file = cache_dir / f"cache_shard_{shard_idx:04d}.pt"
+                        n_written = len(shard_rows)
+                        torch.save(shard_rows, out_file)
+                        (cache_dir / f"cache_shard_{shard_idx:04d}.meta.json").write_text(
+                            json.dumps({"file": out_file.name, "num_rows": n_written}), encoding="utf-8"
+                        )
+                        elapsed = time.perf_counter() - t0
+                        print(
+                            f"[Extract] Wrote {out_file.name} ({row_idx + 1}/{total_rows} rows, "
+                            f"{toks_done / max(elapsed, 1e-3):.0f} tok/s, elapsed={elapsed:.1f}s)",
+                            flush=True,
+                        )
+                        shard_rows.clear()
+                        shard_idx += 1
                 k_buf.clear()
                 v_buf.clear()
                 pos_emb_buf.clear()
-
-                if len(shard_rows) >= args.rows_per_shard or idx == total_rows - 1:
-                    out_file = cache_dir / f"cache_shard_{shard_idx:04d}.pt"
-                    torch.save(shard_rows, out_file)
-                    elapsed = time.perf_counter() - t0
-                    toks_done = sum(int(b["input_ids"].numel()) for b in batches[: idx + 1])
-                    print(
-                        f"[Extract] Wrote {out_file.name} ({idx + 1}/{total_rows} rows, "
-                        f"{toks_done / max(elapsed, 1e-3):.0f} tok/s, elapsed={elapsed:.1f}s)",
-                        flush=True,
-                    )
-                    shard_rows.clear()
-                    shard_idx += 1
 
     for h in hooks:
         h.remove()
@@ -617,26 +642,47 @@ def run_train(args: argparse.Namespace) -> None:
     ddp_head = DDP(core_head, device_ids=[local_rank], broadcast_buffers=False)
 
     shard_files = sorted(glob.glob(str(cache_dir / "cache_shard_*.pt")))
-    assert len(shard_files) >= 2, f"Expected >=2 cache shards in {cache_dir}, found {len(shard_files)}"
-    val_rows: list[dict[str, torch.Tensor]] = torch.load(shard_files[-1], map_location="cpu", weights_only=True)
-    train_shards = shard_files[:-1]
+    assert len(shard_files) >= 3, f"Expected >=3 cache shards in {cache_dir}, found {len(shard_files)}"
+    # Reserve last 2 shards (or last 1 if small) for held-out validation; stream full-sized train shards from OS RAM cache
+    val_shard_count = 2 if len(shard_files) >= 10 else 1
+    val_rows: list[dict[str, torch.Tensor]] = []
+    for vf in shard_files[-val_shard_count:]:
+        val_rows.extend(torch.load(vf, map_location="cpu", weights_only=True))
+    candidate_train_shards = shard_files[:-val_shard_count]
 
-    # Pre-count rows across train shards (fast metadata load into page cache)
-    all_train_rows: list[dict[str, torch.Tensor]] = []
-    t_load0 = time.perf_counter()
-    for sf in train_shards:
-        all_train_rows.extend(torch.load(sf, map_location="cpu", weights_only=True))
-    load_s = time.perf_counter() - t_load0
-    # Trim to exact multiple of world_size * grad_accum
-    step_span = world * args.grad_accum
-    usable_n = (len(all_train_rows) // step_span) * step_span
-    all_train_rows = all_train_rows[:usable_n]
-    steps_per_epoch = usable_n // step_span
+    # Rank 0 inspects lightweight .meta.json files (fallback to torch.load) so only uniform full shards enter DDP
+    if rank == 0:
+        full_shards: list[str] = []
+        target_len = int(args.rows_per_shard)
+        assert target_len % args.grad_accum == 0, "--rows-per-shard must be divisible by --grad-accum"
+        for sf in candidate_train_shards:
+            meta_p = Path(sf[:-3] + ".meta.json")
+            if meta_p.is_file():
+                n_r = int(json.loads(meta_p.read_text(encoding="utf-8"))["num_rows"])
+            else:
+                rows_tmp = torch.load(sf, map_location="cpu", weights_only=True)
+                n_r = len(rows_tmp)
+                del rows_tmp
+            if n_r == target_len:
+                full_shards.append(sf)
+    else:
+        full_shards = []
+    obj_list: list[Any] = [full_shards]
+    dist.broadcast_object_list(obj_list, src=0)
+    full_shards = obj_list[0]
+
+    usable_shard_n = (len(full_shards) // world) * world
+    assert usable_shard_n >= world, f"Need >={world} full train shards of size {args.rows_per_shard}, got {len(full_shards)}"
+    full_shards = full_shards[:usable_shard_n]
+    shards_per_rank = usable_shard_n // world
+    steps_per_shard = args.rows_per_shard // args.grad_accum
+    steps_per_epoch = shards_per_rank * steps_per_shard
+    usable_n = usable_shard_n * args.rows_per_shard
     total_steps = steps_per_epoch * args.epochs
     if rank == 0:
         print(
-            f"[Train] Loaded {usable_n} packed train rows + {len(val_rows)} val rows into host RAM in {load_s:.1f}s "
-            f"({steps_per_epoch} steps/epoch x {args.epochs} epochs = {total_steps} DDP steps)",
+            f"[Train] Indexed {usable_shard_n} full shards ({usable_n} packed train rows) + {len(val_rows)} val rows "
+            f"({steps_per_epoch} steps/epoch x {args.epochs} epochs = {total_steps} DDP steps; page-cache streaming)",
             flush=True,
         )
 
@@ -669,53 +715,64 @@ def run_train(args: argparse.Namespace) -> None:
 
     for epoch in range(1, args.epochs + 1):
         ep_rng = random.Random(1000 + epoch)
-        order = list(range(usable_n))
-        ep_rng.shuffle(order)
-        rank_indices = order[rank::world]
+        ep_shards = list(full_shards)
+        ep_rng.shuffle(ep_shards)
+        rank_shards = ep_shards[rank::world]
 
         ep_t0 = time.perf_counter()
         running_loss = 0.0
-        for s_i in range(steps_per_epoch):
-            cur_lr = _lr_at(global_step)
-            for pg in optimizer.param_groups:
-                pg["lr"] = cur_lr
-            optimizer.zero_grad(set_to_none=True)
+        running_cnt = 0
+        s_i = 0
+        for sh_idx, sf_path in enumerate(rank_shards):
+            local_rows: list[dict[str, torch.Tensor]] = torch.load(sf_path, map_location="cpu", weights_only=True)
+            row_rng = random.Random(10000 * epoch + rank * 97 + sh_idx)
+            row_rng.shuffle(local_rows)
 
-            step_loss_val = 0.0
-            for ga_i in range(args.grad_accum):
-                row = all_train_rows[rank_indices[s_i * args.grad_accum + ga_i]]
-                sync_ctx = ddp_head.no_sync() if ga_i < args.grad_accum - 1 else torch.enable_grad()
-                with sync_ctx:
-                    loss, _ = _compute_row_loss(
-                        ddp_head,
-                        core_head,
-                        row,
-                        embed_weight,
-                        lm_head_weight,
-                        block_size=args.block_size,
-                        anchors_per_row=args.anchors_per_row,
-                        chunk_anchors=args.chunk_anchors,
-                        rng=rng,
-                        device=device,
+            for local_step in range(steps_per_shard):
+                cur_lr = _lr_at(global_step)
+                for pg in optimizer.param_groups:
+                    pg["lr"] = cur_lr
+                optimizer.zero_grad(set_to_none=True)
+
+                step_loss_val = 0.0
+                for ga_i in range(args.grad_accum):
+                    row = local_rows[local_step * args.grad_accum + ga_i]
+                    sync_ctx = ddp_head.no_sync() if ga_i < args.grad_accum - 1 else torch.enable_grad()
+                    with sync_ctx:
+                        loss, _ = _compute_row_loss(
+                            ddp_head,
+                            core_head,
+                            row,
+                            embed_weight,
+                            lm_head_weight,
+                            block_size=args.block_size,
+                            anchors_per_row=args.anchors_per_row,
+                            chunk_anchors=args.chunk_anchors,
+                            rng=rng,
+                            device=device,
+                        )
+                        (loss / float(args.grad_accum)).backward()
+                    step_loss_val += float(loss.detach().item()) / float(args.grad_accum)
+
+                grad_norm = float(torch.nn.utils.clip_grad_norm_(ddp_head.parameters(), 1.0).item())
+                optimizer.step()
+                global_step += 1
+                running_loss += step_loss_val
+                running_cnt += 1
+
+                if rank == 0 and (global_step % 25 == 0 or s_i == steps_per_epoch - 1):
+                    avg_l = running_loss / max(1, running_cnt)
+                    running_loss = 0.0
+                    running_cnt = 0
+                    el = time.perf_counter() - ep_t0
+                    print(
+                        f"[Epoch {epoch}/{args.epochs} | Step {global_step}/{total_steps}] "
+                        f"kl_loss={step_loss_val:.4f} (avg={avg_l:.4f}) | grad_norm={grad_norm:.3f} | "
+                        f"lr={cur_lr:.2e} | ep_elapsed={el:.1f}s",
+                        flush=True,
                     )
-                    (loss / float(args.grad_accum)).backward()
-                step_loss_val += float(loss.detach().item()) / float(args.grad_accum)
-
-            grad_norm = float(torch.nn.utils.clip_grad_norm_(ddp_head.parameters(), 1.0).item())
-            optimizer.step()
-            global_step += 1
-            running_loss += step_loss_val
-
-            if rank == 0 and (global_step % 25 == 0 or s_i == steps_per_epoch - 1):
-                avg_l = running_loss / max(1, (s_i % 25) + 1)
-                running_loss = 0.0
-                el = time.perf_counter() - ep_t0
-                print(
-                    f"[Epoch {epoch}/{args.epochs} | Step {global_step}/{total_steps}] "
-                    f"kl_loss={step_loss_val:.4f} (avg={avg_l:.4f}) | grad_norm={grad_norm:.3f} | "
-                    f"lr={cur_lr:.2e} | ep_elapsed={el:.1f}s",
-                    flush=True,
-                )
+                s_i += 1
+            del local_rows
 
         metrics = _evaluate_val_rows(
             core_head,
@@ -756,7 +813,8 @@ def main() -> None:
     parser.add_argument("--jsonl", default="", help="Comma-separated JSONL paths for --mode extract")
     parser.add_argument("--assistant-template", default="<|im_start|>assistant\n")
     parser.add_argument("--max-length", type=int, default=4096)
-    parser.add_argument("--rows-per-shard", type=int, default=32)
+    parser.add_argument("--extract-superbatch", type=int, default=4)
+    parser.add_argument("--rows-per-shard", type=int, default=16)
     parser.add_argument("--start-shard-index", type=int, default=0)
     parser.add_argument("--num-draft-layers", type=int, default=4)
     parser.add_argument("--block-size", type=int, default=6)
