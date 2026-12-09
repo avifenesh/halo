@@ -1,0 +1,79 @@
+{
+  "model": "nvidia/Nemotron-H-8B-Reasoning-128K",
+  "model_revision": "2dcbcfd95b103843b6ad8e79690f34480ce5a5ae",
+  "container": "halo:blackwell-1.3.0",
+  "hardware": "1x RTX PRO 6000 Blackwell (96 GB)",
+  "num_repeats": 3,
+  "num_prompts": 16,
+  "max_new_tokens": 128,
+  "block_size": 6,
+  "note": "Uncompiled HuggingFace eager transformers verification (single-step selective_state_update for Plain AR vs pure-PyTorch FP32 chunked scan for K=6 block verify); production throughput is measured in halo:vllm-0.32.0 with fused Triton Mamba2 speculative verify kernels.",
+  "arms": {
+    "plain_ar": {
+      "tokens_per_second_mean": 76.784,
+      "tokens_per_second_stdev": 0.349,
+      "tokens_per_second_runs": [
+        76.682,
+        77.172,
+        76.496
+      ],
+      "speedup_vs_ar_mean": 1.0
+    },
+    "v4_8b_gqa_870_dynamic": {
+      "tokens_per_second_mean": 57.757,
+      "tokens_per_second_stdev": 0.414,
+      "tokens_per_second_runs": [
+        57.859,
+        58.11,
+        57.301
+      ],
+      "speedup_vs_ar_mean": 0.7522,
+      "mean_accepted_tokens_per_step": 1.3938,
+      "max_first_split_logprob_gap": 0.5,
+      "max_self_prefill_logprob_gap": 0.25,
+      "within_halo_bf16_1logprob_bar": true
+    },
+    "v4_8b_gqa_870_fixed_k6": {
+      "tokens_per_second_mean": 58.546,
+      "tokens_per_second_stdev": 0.506,
+      "tokens_per_second_runs": [
+        58.366,
+        59.117,
+        58.154
+      ],
+      "speedup_vs_ar_mean": 0.7625,
+      "mean_accepted_tokens_per_step": 1.4954,
+      "max_first_split_logprob_gap": 0.25,
+      "max_self_prefill_logprob_gap": 0.5,
+      "within_halo_bf16_1logprob_bar": true
+    },
+    "v4_8b_ssm_870_dynamic": {
+      "tokens_per_second_mean": 58.857,
+      "tokens_per_second_stdev": 0.539,
+      "tokens_per_second_runs": [
+        58.985,
+        59.32,
+        58.265
+      ],
+      "speedup_vs_ar_mean": 0.7665,
+      "mean_accepted_tokens_per_step": 1.4499,
+      "max_first_split_logprob_gap": 0.125,
+      "max_self_prefill_logprob_gap": 0.125,
+      "within_halo_bf16_1logprob_bar": true
+    },
+    "v4_8b_ssm_870_fixed_k6": {
+      "tokens_per_second_mean": 59.502,
+      "tokens_per_second_stdev": 0.684,
+      "tokens_per_second_runs": [
+        59.733,
+        60.041,
+        58.732
+      ],
+      "speedup_vs_ar_mean": 0.7749,
+      "mean_accepted_tokens_per_step": 1.5768,
+      "max_first_split_logprob_gap": 0.25,
+      "max_self_prefill_logprob_gap": 0.5,
+      "within_halo_bf16_1logprob_bar": true
+    }
+  }
+}

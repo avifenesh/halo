@@ -111,6 +111,9 @@ def _get_ssm_read_kernel() -> Any:
         phys_ptr,  # [B] int64
         out_ptr,  # [B, K, H * P] bf16
         pool_stride_b: tl.int64,
+        pool_stride_h: tl.int64,
+        pool_stride_p: tl.int64,
+        pool_stride_n: tl.int64,
         K: tl.constexpr,
         G: tl.constexpr,
         H: tl.constexpr,
@@ -121,10 +124,10 @@ def _get_ssm_read_kernel() -> Any:
         h = tl.program_id(1)
         g = h // (H // G)
         phys = tl.load(phys_ptr + b)
-        s_base = pool_ptr + phys * pool_stride_b + h * (P * N)
+        s_base = pool_ptr + phys * pool_stride_b + h * pool_stride_h
         p_offs = tl.arange(0, P)[:, None]
         n_offs = tl.arange(0, N)[None, :]
-        s_tile = tl.load(s_base + p_offs * N + n_offs)
+        s_tile = tl.load(s_base + p_offs * pool_stride_p + n_offs * pool_stride_n)
         for k in tl.static_range(K):
             pr_base = probe_ptr + ((b * K + k) * G + g) * N
             pr = tl.load(pr_base + tl.arange(0, N)).to(tl.float32)
@@ -178,6 +181,9 @@ class _VllmRecurrentStateReader(nn.Module):
             phys_blocks,
             read,
             state_pool.stride(0),
+            state_pool.stride(1),
+            state_pool.stride(2),
+            state_pool.stride(3),
             K=block_size,
             G=self.num_groups,
             H=self.num_heads,
@@ -578,6 +584,7 @@ def install_vllm_zero_kv_dual_state_hooks(
     *,
     safetensors_path: str,
     paired_layers: tuple[tuple[int, int], ...] | None = None,
+    ssm_pairing: str = "kv_blind_tail",
     use_kv: bool = True,
     use_ssm: bool = True,
     enable_cudagraph: bool = True,
@@ -592,6 +599,7 @@ def install_vllm_zero_kv_dual_state_hooks(
     v2_sd._halo_dual_state_opts = {
         "safetensors_path": safetensors_path,
         "paired_layers": paired_layers,
+        "ssm_pairing": ssm_pairing,
         "use_kv": use_kv,
         "use_ssm": use_ssm,
         "enable_cudagraph": enable_cudagraph,
@@ -627,7 +635,9 @@ def install_vllm_zero_kv_dual_state_hooks(
             self.record_telemetry = bool(opts["record_telemetry"])
 
             state: dict[str, torch.Tensor] = {}
+            ckpt_meta: dict[str, str] = {}
             with safe_open(ckpt_path, framework="pt", device="cpu") as reader:
+                ckpt_meta = dict(reader.metadata() or {})
                 keys = reader.keys()
                 for key in keys:
                     if "dual_state." in key:
@@ -661,10 +671,15 @@ def install_vllm_zero_kv_dual_state_hooks(
             )
 
             explicit_pairs = opts.get("paired_layers")
+            ssm_pairing = str(ckpt_meta.get("ssm_pairing") or opts.get("ssm_pairing") or "kv_blind_tail")
             if explicit_pairs is not None:
                 self.paired_layers: tuple[tuple[int, int], ...] = tuple(explicit_pairs)
             else:
-                self.paired_layers = _resolve_vllm_paired_layers(hf_text_cfg, num_layers=num_layers)
+                self.paired_layers = _resolve_vllm_paired_layers(
+                    hf_text_cfg,
+                    num_layers=num_layers,
+                    ssm_pairing=ssm_pairing,
+                )
             if len(self.paired_layers) != num_layers:
                 raise ValueError(f"paired_layers len {len(self.paired_layers)} != checkpoint num_layers {num_layers}")
 

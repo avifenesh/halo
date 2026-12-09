@@ -218,10 +218,19 @@ def main() -> None:
         default="",
         help="Optional comma-separated mamba:attn pairs such as '18:19,25:26,32:33,41:42'; auto-detected if omitted.",
     )
+    parser.add_argument(
+        "--ssm-pairing",
+        default="kv_blind_tail",
+        choices=("kv_blind_tail", "preceding"),
+        help="Mamba-to-GQA layer pairing policy when --dual-state-pairs is omitted.",
+    )
     parser.add_argument("--dflash2-model-dir", default="")
     parser.add_argument("--num-spec-tokens", type=int, default=3)
     parser.add_argument("--dynamic-schedule", default="")
     parser.add_argument("--tensor-parallel-size", type=int, default=1)
+    parser.add_argument("--language-model-only", action="store_true")
+    parser.add_argument("--zero-mm-limits", action="store_true")
+    parser.add_argument("--mamba-ssm-cache-dtype", default="")
     parser.add_argument("--max-model-len", type=int, default=12288)
     parser.add_argument("--max-num-seqs", type=int, default=128)
     parser.add_argument("--gpu-memory-utilization", type=float, default=0.90)
@@ -250,6 +259,7 @@ def main() -> None:
         install_vllm_zero_kv_dual_state_hooks(
             safetensors_path=args.dual_state_safetensors,
             paired_layers=paired_override,
+            ssm_pairing=args.ssm_pairing,
             enable_cudagraph=True,
         )
 
@@ -352,7 +362,7 @@ def main() -> None:
             "_MB.build_for_cudagraph_capture = _dm\n"
             "from scripts.inference.vllm_zero_kv_dual_state_proposer import install_vllm_zero_kv_dual_state_hooks\n"
             f"install_vllm_zero_kv_dual_state_hooks(safetensors_path={args.dual_state_safetensors!r}, "
-            f"paired_layers={pairs_repr}, enable_cudagraph=True)\n",
+            f"paired_layers={pairs_repr}, ssm_pairing={args.ssm_pairing!r}, enable_cudagraph=True)\n",
             encoding="utf-8",
         )
         cur_pp = os.environ.get("PYTHONPATH", "")
@@ -364,6 +374,13 @@ def main() -> None:
         if tp_hook_pythonpath is not None
         else env_pinned("VLLM_ENABLE_V1_MULTIPROCESSING", mp_flag)
     )
+    extra_llm_kwargs: dict[str, Any] = {}
+    if args.language_model_only:
+        extra_llm_kwargs["language_model_only"] = True
+    if args.zero_mm_limits:
+        extra_llm_kwargs["limit_mm_per_prompt"] = {"image": 0, "video": 0, "audio": 0}
+    if args.mamba_ssm_cache_dtype:
+        extra_llm_kwargs["mamba_ssm_cache_dtype"] = args.mamba_ssm_cache_dtype
     with env_pinned("VLLM_ENABLE_V1_MULTIPROCESSING", mp_flag), pp_ctx:
         llm = LLM(
             model=args.model_path,
@@ -377,6 +394,7 @@ def main() -> None:
             enable_prefix_caching=False,
             disable_log_stats=False,
             speculative_config=spec_cfg,
+            **extra_llm_kwargs,
         )
     init_s = time.perf_counter() - t_init0
 

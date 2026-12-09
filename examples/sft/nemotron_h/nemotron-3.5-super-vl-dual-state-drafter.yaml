@@ -7,6 +7,7 @@
 model_name_or_path: nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16
 model_revision: fb0ee0bc6b3f70342afd8d84cb80dbadbaa8a1fe
 text_only_model: true
+moe_balancing: none
 attn_implementation: sdpa
 
 # --- Zero-KV v4 block drafter (~93M params vs 2.9B shipped MoE MTP) ---
@@ -30,17 +31,21 @@ conversation_field: messages
 test_size: 0.01
 
 # --- Parallelism ---
+expert_parallel_size: 1
+expert_tensor_parallel_size: 4
+use_grouped_gemm: true
 fsdp_reshard_after_forward: true
 gradient_checkpointing: false
 
 # --- Attention & sequence ---
+packing: true
 max_length: 4096
 
 # --- Training ---
 per_device_train_batch_size: 1
 per_device_eval_batch_size: 1
-gradient_accumulation_steps: 8
-max_steps: 1200
+gradient_accumulation_steps: 4
+max_steps: 900
 
 # --- Optimizer & LR schedule ---
 learning_rate: 4.0e-04
