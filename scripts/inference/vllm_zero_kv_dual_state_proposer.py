@@ -523,7 +523,8 @@ def install_vllm_zero_kv_dual_state_hooks(
 
             state: dict[str, torch.Tensor] = {}
             with safe_open(ckpt_path, framework="pt", device="cpu") as reader:
-                for key in reader:
+                keys = reader.keys()
+                for key in keys:
                     if "dual_state." in key:
                         state[key.split("dual_state.", 1)[1]] = reader.get_tensor(key)
 
