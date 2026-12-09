@@ -6,9 +6,11 @@
 - Model: `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` at revision `a9904d24bcc1d289a1950fa9d2b978c47cf903b9`
 - Category for optimization tracks: N/A
 - Reference row for optimization tracks: N/A
-- Best-use tracks: `firecrawl`
+- Best-use tracks: `firecrawl`, `nebius`, `baseten`
 - Team lead: `@avifenesh`
 - Branch of the public fork that holds the final code: `ft-nemotron-dualstate`
+- Checkpoints: `https://huggingface.co/Avifenesh/Nemotron-3.5-Lightning-30B-A3B-ZeroKV-v4`, `https://huggingface.co/Avifenesh/Nemotron-H-8B-Reasoning-128K-ZeroKV-v4`, `https://huggingface.co/Avifenesh/Nemotron-3.5-Super-VL-120B-A12B-ZeroKV-v4`
+- Dataset: `https://huggingface.co/datasets/Avifenesh/nemotron-zerokv-onpolicy-multidomain` with `47512` SHA-256-disjoint rows across `train_30b`, `train_8b`, and `train_120b`
 
 ## What changed and why
 
@@ -60,15 +62,17 @@ At `P = 8192`, `v4 SSM+GQA+TF` edges out `v4 GQA+TF` at `188.9 / 323.1 / 477.3` 
 
 Across `16` disjoint prompts x `128` tokens x `3` repeats in `artifacts/nemotron_dual_state/v4_standalone_3repeat_summary.json`, Plain AR reaches `40.585 ± 0.158 tok/s`. Shipped `1.30B` Release MTP reaches `49.400 ± 0.147` at `1.217x`, `tau = 1.852`, and a `1.500` max split logprob gap. `v4 GQA+TF` dynamic reaches `72.266 ± 0.160` at `1.781x` and `tau = 2.968`, and `K = 6` reaches `81.818 ± 0.529 tok/s` at `2.016x`, `tau = 3.912`, and a `1.250` max split gap. On the default `4`-prompt `verify.py` check, `v4` reaches `61.579` vs `40.609 tok/s` at `1.516x` with a `0.750 <= 1.0` gap. `v4 SSM+GQA+TF` reaches `71.188 ± 0.486` dynamic at `1.754x`, `tau = 2.952`, and `0.750` self-prefill gap, and `79.524 ± 0.318` at `K = 6` for `1.960x` and `tau = 3.849`.
 
-### Cross-Scale Generalization on Dense `8B` and Flagship `120B-A12B` Across `2500` Total `vLLM` Cells
+### Cross-Scale Generalization on Dense `8B` and Flagship `120B-A12B` Across `2644` Total `vLLM` Cells
 
 We also verify `Zero-KV v4` across two additional `nemotron_h` scales in `halo:vllm-0.32.0`:
 1. Dense `nvidia/Nemotron-H-8B-Reasoning-128K` at revision `2dcbcfd95b103843b6ad8e79690f34480ce5a5ae` has `52` layers with `24` dense `21504`-wide FFNs, `4` GQA layers `7, 18, 29, 40`, `0` MoE layers, and no shipped `mtp.*` head. Trained from `0.01454` cold greedy acceptance for `870` FSDP2 steps over `14380` on-policy conversations, `92.7M` `v4 GQA+TF` at `176.24` MiB reaches `0.3492` greedy and `0.2381` TV acceptance across `146600` positions, while `130.2M` `v4 SSM+GQA+TF` at `248.32` MiB reaches `0.3829` greedy and `0.2696` TV. Because dense FFNs hit the BF16 Tensor-Core roofline knee near `64` to `96` tokens vs `288` on `128`-expert MoE, applying the dense roofline schedule `1-16:3,17-32:2,33-128:0` across `928` cells in `artifacts/nemotron_h_8b_v4/vllm_8b_matrix_summary.json` lifts `116`-cell geomean from `409.57` Plain to `477.94 tok/s` at `1.1669x`. It reaches `1.399x` at `C = 1`, `1.2024x` across `96` `C <= 32` cells, and `1.0107x` across `20` `C > 32` cells vs `0.8124x` under the MoE schedule, winning `100/116` cells and retaining `4179 / 4273 = 97.8%` KV blocks.
-2. Flagship `nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16` at revision `fb0ee0bc6b3f70342afd8d84cb80dbadbaa8a1fe` has `120.7B` text parameters across `88` layers with `40` `512`-expert `top-22` latent MoE layers, `8` GQA layers, and a `2.9B` shipped MoE MTP tail. Trained from `0.01512` cold greedy acceptance for `600` Pure-`ETP=4` steps in `2757` seconds over `4000` on-policy conversations and `5844300` output tokens, `92.39M` `v4 GQA+TF` at `176.24` MiB is `31.4x` smaller than `2.9B` MTP and reaches `0.3982` greedy and `0.3178` TV acceptance across `85220` positions. Across `180` `TP=4` cells in `artifacts/nemotron_120b_v4/vllm_120b_matrix_summary.json`, `v4` reaches `674.95` vs `590.17 tok/s` Plain at `1.1437x` under `K = 1` with `36/36` wins and `tau = 1.681`, and `670.12` at `K = 2` with `1.2828x` at `C = 1` and `tau = 2.017`, or `tau = 2.069` dynamic vs `1.933` for `2.9B` MTP at `755.96 tok/s`. At matched `K = 1`, `v4` preserves `2180352` KV tokens vs `1810176` for `2.9B` MTP, or `+20.5%` capacity against `3258554` Plain.
+2. Flagship `nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16` at revision `fb0ee0bc6b3f70342afd8d84cb80dbadbaa8a1fe` has `120.7B` text parameters across `88` layers with `40` `512`-expert `top-22` latent MoE layers, `8` GQA layers, and a `2.9B` shipped MoE MTP tail. We warm-started from a `600`-step Pure-`ETP=4` fit that ran for `2757` seconds over `4000` local `TP=4` conversations and `5844300` tokens, climbing from `0.01512` to `0.3982` greedy and `0.3178` TV across `85220` positions. We then scaled via `scripts/training/train_dual_state_cached_ddp.py` across `17780` on-policy conversations, packed into `4096` `4`K train sequences and `24` val sequences, for `12` DDP epochs of `6144` steps and `195000000` tokens in `1240.3` seconds at `103.1` seconds per epoch. At `92.39M` parameters and `176.24` MiB, `v4 GQA+TF` is `31.4x` smaller than `2.9B` MTP and reaches `0.5982` greedy acceptance, `0.5407` TV overlap, and `3.4590` Top-`64` block `tau` across `32040` positions, with per-slot scores `0.7938, 0.7042, 0.6028, 0.5301, 0.4694, 0.4145`. Across `324` `TP=4` cells in `artifacts/nemotron_120b_v4/vllm_120b_matrix_summary.json`, `v4` under `1-16:3,17-32:2,33-128:1` reaches `813.18` vs `590.17 tok/s` Plain for `1.3779x` overall, `1.7659x` at `C = 1`, `1.4836x` at `C <= 32`, `1.1884x` at `C > 32`, `1.3423x` across `Turns 2..4`, and `1.2663x` at `P >= 2048` with `36/36` wins vs Plain and `tau = 2.499`. That is `1.0757x` or `+7.57%` faster than `2.9B` Release MTP at `755.96 tok/s`, winning `26/36` cells. Under static `K = 2`, `v4` reaches `806.51 tok/s` for `1.3666x` vs Plain, `1.6044x` at `C = 1`, `1.2422x` at `C > 32`, `36/36` wins vs Plain, `tau = 2.585`, and `1640740` KV tokens, beating `2.9B` Release MTP by `1.0669x` or `+6.69%` on `34/36` cells for a `94.4%` win rate. Schedule `1-32:2,33-128:1` reaches `796.80 tok/s` for `1.3501x` vs Plain and `1.0540x` vs `2.9B` MTP with `1641910` KV tokens. Under static `K = 1`, `v4` reaches `739.75 tok/s` for `1.2535x` vs Plain with `36/36` wins, `tau = 1.883`, and `0.8835` slot-`0` acceptance vs `0.9334` on `2.9B` MTP, while preserving `2180352` KV tokens vs `1810176` on `2.9B` MTP for `+20.5%` capacity against `3258554` Plain.
 
 ## Platforms used
 
 - Firecrawl: Halo partner credits used for the 2025-2026 speculative decoding and hybrid SSM/MoE prior-art audit across DFlash, DSpine, DFly, D-PACE, Soft-MTP, HybridSpec, ReplaySSM, and MoE-Spec.
+- Nebius Token Factory: Halo partner credits used for `96`-stream parallel `temperature = 0.0` on-policy trace generation on `nvidia/Nemotron-3.5-Super-VL` across `14169` API requests with `5596779` prompt tokens and `7668921` completion tokens for `13265700` total tokens, yielding `12000` SHA-256-disjoint `120B` conversations.
+- Baseten: Halo partner credits used for `18`-stream parallel `temperature = 0.0` on-policy trace generation on `nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B` across `2077` API requests with `760480` prompt tokens and `1135656` completion tokens for `1896136` total tokens, yielding `1780` SHA-256-disjoint `120B` conversations at `6967.8` aggregate completion `tok/s` across `114` combined streams in `1263.6` seconds.
 
 ## How to reproduce
 
@@ -78,16 +82,18 @@ torchrun --nproc_per_node=4 scripts/training/sft.py \
   examples/sft/nemotron_h/nemotron-3.5-lightning-dual-state-drafter.yaml \
   --report_to=none --seed=42
 
-# 2. Standalone Halo verification on 1x RTX 6000 PRO in ~4 min:
+# 2. Standalone Halo verification on 1x RTX 6000 PRO in ~4 min (auto-downloads from HuggingFace):
 python3 scripts/inference/nemotron_dual_state_verify.py \
-  --model nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --block-size 6 --max-new-tokens 128
+  --model nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 \
+  --head-checkpoint Avifenesh/Nemotron-3.5-Lightning-30B-A3B-ZeroKV-v4 \
+  --block-size 6 --max-new-tokens 128
 
-# 3. Production halo:vllm-0.32.0 Model Runner V2 tuned matrix sweep:
+# 3. Production halo:vllm-0.32.0 Model Runner V2 tuned matrix sweep (or OpenAI HTTP server via serve_vllm_zero_kv):
 python3 scripts/inference/run_vllm_tuned_matrix_sweep.py \
   --model-path nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 \
-  --dual-state-safetensors checkpoints/arm1_gqa_only_2200.safetensors \
+  --dual-state-safetensors Avifenesh/Nemotron-3.5-Lightning-30B-A3B-ZeroKV-v4 \
   --mode dual_state_dynamic --num-spec-tokens 3 --dynamic-schedule 1-16:3,17-128:2 \
-  --output-json artifacts/nemotron_dual_state/vllm_eval.json
+  --output-json /tmp/nemotron_v4_vllm_eval.json
 ```
 
 ## What it builds on
@@ -103,10 +109,10 @@ python3 scripts/inference/run_vllm_tuned_matrix_sweep.py \
 
 ## Limits
 
-- `final_review` remains `false` pending HuggingFace Hub upload of the `162.42` MiB `arm1` and `202.47` MiB `arm2` checkpoints and `18494`-row dataset and owner sign-off.
-- vLLM hybrid Mamba `align` slot reservation at `K_max = 3`: with `1919` KV blocks at `max_model_len = 12288` and `gpu_memory_utilization = 0.90`, reserving `1 + K_max` Mamba state slots fits `~112` sequences in wave `1`, so `C = 128` runs in two waves at `2644.1` vs `2592.2 tok/s` Plain, or `1.020x`. Static `K = 2` has `1938` blocks and fits all `128` sequences in one wave at `3334.9 tok/s`, or `1.287x`.
-- Pretraining-scale `570M` `DSpark-BF16` is `6.7x` larger with an SWA-`1024` draft KV cache and `256` MiB Markov table, and leads by `6%` to `13%` at `C <= 32` at `1.420x` vs `1.316x` geomean. At `C >= 48` it collapses to `0.693x`, whereas `Zero-KV v4` leads by `1.74x` to `2.47x` and wins overall `116`-cell geomean at `688.83` vs `666.89 tok/s` with `287` to `306` more KV blocks.
-- On `120B-Super-VL`, our `46`-minute cold-init fit used `5844300` output tokens vs `72000000` on `30B-Lightning`, so pretraining-scale `2.9B` Release MTP still leads overall throughput at `755.96` vs `674.95 tok/s` despite `v4` reaching higher `tau = 2.069` vs `1.933` and `+20.5%` more KV tokens at `K = 1`.
+- `final_review` remains `false` pending owner sign-off before pushing to the public fork.
+- vLLM hybrid Mamba `align` slot reservation at `K_max = 3`: with `1919` KV blocks on `30B` and `1320960` KV tokens on `120B` `TP=4`, reserving `1 + K_max` Mamba state slots fits `~112` sequences in wave `1` on `30B`, so `C = 128` runs in two waves at `2644.1` vs `2592.2 tok/s` Plain, or `1.020x`. Static `K = 2` has `1938` blocks on `30B` and `1640740` KV tokens on `120B`, reaching `3334.9 tok/s` on `30B` for `1.287x` and `806.51 tok/s` geomean on `120B` with `34/36` wins vs `2.9B` MTP.
+- Pretraining-scale `570M` `DSpark-BF16` is `6.7x` larger with an SWA-`1024` draft KV cache and `256` MiB Markov table, and leads by `6%` to `13%` at `C <= 32` on `30B` at `1.420x` vs `1.316x` geomean. At `C >= 48` it collapses to `0.693x`, whereas `Zero-KV v4` leads by `1.74x` to `2.47x` and wins overall `116`-cell geomean at `688.83` vs `666.89 tok/s` with `287` to `306` more KV blocks.
+- At matched single-token drafting `K = 1` on `120B-Super-VL`, pretraining-scale `2.9B` Release MTP has slightly higher single-slot acceptance at `0.9334` vs `0.8835` and `755.96` vs `739.75 tok/s` while consuming `44.4%` of KV capacity at `1810176` vs `2180352` KV tokens on `92.39M` `Zero-KV v4`. Multi-slot `Zero-KV v4` at `K = 2` and `1-16:3,17-32:2,33-128:1` beats `2.9B` Release MTP on overall throughput at `806.51` to `813.18` vs `755.96 tok/s`.
 
 ## Acknowledgment
 

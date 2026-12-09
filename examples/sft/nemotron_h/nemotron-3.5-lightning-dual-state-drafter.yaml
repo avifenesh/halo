@@ -25,12 +25,11 @@ mtp_use_token_feedback: true
 mtp_min_acceptance_gain: 0.05
 
 # --- Dataset ---
-# Default public fallback for standalone smoke/repro; for full v4 on-policy multi-domain + multi-turn
-# post-training (18,494 disjoint prose/software/agentic/structured 1-4 turn conversations up to 6K+ tokens),
-# pass --dataset=<path-or-hf-repo-to-train_v3_merged_all.jsonl> (built via scripts/data/harvest_multidomain_nemotron_vllm.py
-# and scripts/data/harvest_multiturn_longctx_nemotron.py).
+# Public SHA-256-disjoint on-policy multi-domain + multi-turn dataset generated from
+# NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 via scripts/data/harvest_multidomain_nemotron_vllm.py
+# and scripts/data/harvest_multiturn_longctx_nemotron.py.
 dataset:
-- HuggingFaceH4/ultrachat_200k@train_sft
+- Avifenesh/nemotron-zerokv-onpolicy-multidomain@train_30b
 conversation_field: messages
 test_size: 0.01
 

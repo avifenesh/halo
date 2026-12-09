@@ -401,20 +401,24 @@ def _compute_row_loss(
         with torch.no_grad():
             p_probs = torch.softmax(F.linear(teacher_blocks[start:stop], lm_head_weight).float(), dim=-1)
 
-        def _branch(q_hid: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        def _branch(
+            q_hid: torch.Tensor,
+            p_p: torch.Tensor = p_probs,
+            vm: torch.Tensor = v_mask,
+        ) -> tuple[torch.Tensor, torch.Tensor]:
             q_logits = F.linear(q_hid, lm_head_weight).float()
             with torch.no_grad():
                 q_probs = torch.softmax(q_logits.detach(), dim=-1)
-                alpha = torch.minimum(p_probs, q_probs).sum(dim=-1).clamp(min=_DPACE_SURVIVAL_FLOOR, max=1.0)
-                alpha = torch.where(v_mask, alpha, torch.ones_like(alpha))
+                alpha = torch.minimum(p_p, q_probs).sum(dim=-1).clamp(min=_DPACE_SURVIVAL_FLOOR, max=1.0)
+                alpha = torch.where(vm, alpha, torch.ones_like(alpha))
                 surv = (
                     torch.cat((torch.ones_like(alpha[:, :1]), torch.cumprod(alpha[:, :-1], dim=1)), dim=1)
                     if b_sz > 1
                     else torch.ones_like(alpha)
                 )
-                w = surv * v_mask.float()
+                w = surv * vm.float()
             log_q = F.log_softmax(q_logits, dim=-1)
-            kl = F.kl_div(log_q, p_probs, reduction="none").sum(dim=-1)
+            kl = F.kl_div(log_q, p_p, reduction="none").sum(dim=-1)
             return (kl * w).sum(), w.sum()
 
         b_l, b_w = _branch(draft_blocks[start:stop])
@@ -560,7 +564,7 @@ def _evaluate_val_rows(
     core_head.train()
     denom = max(1.0, float(scored_pos.item()))
     anc_d = max(1.0, float(active_anc.item()))
-    slots_list = [round(float(a / max(1.0, b)), 4) for a, b in zip(slot_g_sum.tolist(), slot_cnt.tolist())]
+    slots_list = [round(float(a / max(1.0, b)), 4) for a, b in zip(slot_g_sum.tolist(), slot_cnt.tolist(), strict=True)]
     return {
         "eval_mtp_acceptance_greedy": round(float(greedy_sum.item()) / denom, 4),
         "eval_mtp_acceptance_tv": round(float(tv_sum.item()) / denom, 4),
@@ -630,7 +634,7 @@ def run_train(args: argparse.Namespace) -> None:
     if args.init_safetensors and Path(args.init_safetensors).is_file():
         sd: dict[str, torch.Tensor] = {}
         with safe_open(args.init_safetensors, framework="pt", device="cpu") as reader:
-            for k in reader.keys():
+            for k in reader.keys():  # noqa: SIM118 — safe_open is a Rust reader without __iter__
                 if "dual_state." in k:
                     sd[f"{DUAL_STATE_SUBMODULE}." + k.split("dual_state.", 1)[1]] = reader.get_tensor(k)
         missing, unexpected = core_head.load_state_dict(sd, strict=True)

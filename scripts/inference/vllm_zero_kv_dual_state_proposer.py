@@ -5,12 +5,73 @@ per-(batch_bucket, block_size) CUDA-graphed parallel block execution."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from safetensors import safe_open
+
+DEFAULT_HF_ZERO_KV_DRAFTERS: dict[str, str] = {
+    "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16": "Avifenesh/Nemotron-3.5-Lightning-30B-A3B-ZeroKV-v4",
+    "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16": "Avifenesh/Nemotron-3.5-Lightning-30B-A3B-ZeroKV-v4",
+    "nvidia/Nemotron-H-8B-Reasoning-128K": "Avifenesh/Nemotron-H-8B-Reasoning-128K-ZeroKV-v4",
+    "Nemotron-H-8B-Reasoning-128K": "Avifenesh/Nemotron-H-8B-Reasoning-128K-ZeroKV-v4",
+    "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16": "Avifenesh/Nemotron-3.5-Super-VL-120B-A12B-ZeroKV-v4",
+    "NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16": "Avifenesh/Nemotron-3.5-Super-VL-120B-A12B-ZeroKV-v4",
+}
+
+DEFAULT_ROOFLINE_SCHEDULES: dict[str, tuple[int, str]] = {
+    "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16": (3, "1-16:3,17-128:2"),
+    "Nemotron-H-8B-Reasoning-128K": (3, "1-16:3,17-32:2,33-128:0"),
+    "NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16": (3, "1-16:3,17-32:2,33-128:1"),
+}
+
+
+def resolve_dual_state_safetensors(
+    checkpoint_or_repo: str | None,
+    *,
+    model_name_or_path: str = "",
+    default_filename: str = "model.safetensors",
+) -> str:
+    """Resolve a local `.safetensors` file, local directory, or HuggingFace Hub repo ID (with optional
+    `owner/repo:filename.safetensors` selector) to a local `.safetensors` path."""
+    target = (checkpoint_or_repo or "").strip()
+    if not target and model_name_or_path:
+        base = Path(model_name_or_path.rstrip("/")).name
+        target = DEFAULT_HF_ZERO_KV_DRAFTERS.get(model_name_or_path) or DEFAULT_HF_ZERO_KV_DRAFTERS.get(base, "")
+    if not target:
+        raise ValueError(
+            "No Zero-KV Dual-State drafter checkpoint specified and no default HF Hub mapping matched "
+            f"model={model_name_or_path!r}."
+        )
+
+    local = Path(target)
+    if local.is_file():
+        return str(local)
+    if local.is_dir():
+        cand = local / default_filename
+        if cand.is_file():
+            return str(cand)
+        sf_files = sorted(local.glob("*.safetensors"))
+        if len(sf_files) == 1:
+            return str(sf_files[0])
+        raise FileNotFoundError(f"Directory {local} contains no `{default_filename}` (found {[p.name for p in sf_files]})")
+
+    from huggingface_hub import hf_hub_download  # noqa: PLC0415
+
+    if ":" in target and not target.startswith(("http://", "https://")):
+        repo_id, filename = target.split(":", 1)
+    else:
+        parts = target.split("/")
+        if len(parts) >= 3 and parts[-1].endswith(".safetensors"):
+            repo_id = "/".join(parts[:2])
+            filename = "/".join(parts[2:])
+        else:
+            repo_id = target
+            filename = default_filename
+    return str(hf_hub_download(repo_id=repo_id, filename=filename))
 
 _PAIRED_LAYERS_6: tuple[tuple[int, int], ...] = (
     (4, 5),
@@ -630,10 +691,18 @@ def install_vllm_zero_kv_dual_state_hooks(
             self.pcp_manager = None
             self.runner: Any = None
 
-            opts: dict[str, Any] = v2_sd._halo_dual_state_opts
-            ckpt_path = str(opts["safetensors_path"])
-            self.enable_cudagraph = bool(opts["enable_cudagraph"])
-            self.record_telemetry = bool(opts["record_telemetry"])
+            opts: dict[str, Any] = getattr(v2_sd, "_halo_dual_state_opts", None) or {}
+            raw_ckpt = str(
+                opts.get("safetensors_path")
+                or getattr(vllm_config.speculative_config, "model", "")
+                or ""
+            )
+            ckpt_path = resolve_dual_state_safetensors(
+                raw_ckpt,
+                model_name_or_path=str(vllm_config.model_config.model),
+            )
+            self.enable_cudagraph = bool(opts.get("enable_cudagraph", True))
+            self.record_telemetry = bool(opts.get("record_telemetry", False))
 
             state: dict[str, torch.Tensor] = {}
             ckpt_meta: dict[str, str] = {}
@@ -657,8 +726,8 @@ def install_vllm_zero_kv_dual_state_hooks(
             has_ssm_weights = any(".ssm_reader." in k for k in state)
             has_kv_weights = any(".ctx_attn." in k for k in state)
             has_token_feedback = any(k.startswith("token_feedback.") for k in state)
-            self.use_kv = bool(opts["use_kv"]) and has_kv_weights
-            self.use_ssm = bool(opts["use_ssm"]) and has_ssm_weights
+            self.use_kv = bool(opts.get("use_kv", True)) and has_kv_weights
+            self.use_ssm = bool(opts.get("use_ssm", True)) and has_ssm_weights
 
             slot_emb = state.get("slot_embeddings")
             ckpt_max_block = int(slot_emb.shape[0]) if slot_emb is not None else 16
@@ -1096,8 +1165,11 @@ def install_vllm_zero_kv_dual_state_hooks(
 
     def _patched_init_speculator(vllm_config: Any, device: torch.device, req_states: Any):
         spec = vllm_config.speculative_config
-        if spec is not None and bool(getattr(v2_sd, "_halo_dual_state_opts", None)) and spec.use_ngram():
-            return ZeroKvDualStateV2Speculator(vllm_config, device, req_states)
+        if spec is not None:
+            method = getattr(spec, "method", None)
+            opts = getattr(v2_sd, "_halo_dual_state_opts", None) or {}
+            if method == "zero_kv_dual_state" or (bool(opts.get("safetensors_path")) and spec.use_ngram()):
+                return ZeroKvDualStateV2Speculator(vllm_config, device, req_states)
         return orig_init_spec(vllm_config, device, req_states)
 
     def _patched_v2_init(self, *args: Any, **kwargs: Any) -> None:

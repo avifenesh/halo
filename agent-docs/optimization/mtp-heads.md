@@ -189,7 +189,7 @@ Measured on `4x RTX PRO 6000` in `halo:blackwell-1.3.0` and `halo:vllm-0.32.0` a
 |---|---:|---:|---|---:|---|---|
 | `Nemotron-H-8B-Reasoning-128K` | `92.7M` | `870` FSDP2 | `0.0145` to `0.3492` | `TP=1`, `116` cells, `1-16:3,17-32:2,33-128:0` | `477.94` vs `409.57`, `1.167x` | `4179 / 4273` blocks, `97.8%` |
 | `NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` | `85.2M` | `2200` FSDP2 | `0.3336` to `0.5884` | `TP=1`, `116` cells, `1-16:3,17-128:2` | `688.83` vs `531.44`, `1.296x` | `1919 / 1980` blocks, `96.9%` |
-| `NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16` | `92.4M` | `600` ETP4 | `0.0151` to `0.3982` | `TP=4`, `36` cells, static `K=1` | `674.95` vs `590.17`, `1.144x` | `2180352` tokens vs `1810176` on `2.9B` MTP |
+| `NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16` | `92.4M` | `600` ETP4 + `6144` DDP | `0.0151` to `0.5982` | `TP=4`, `36` cells, `1-16:3,17-32:2,33-128:1` | `813.18` vs `590.17`, `1.378x` (`+7.6%` vs `2.9B` MTP) | `2180352` tokens vs `1810176` on `2.9B` MTP at `K=1` |
 
 ## Refusals
 

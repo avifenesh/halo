@@ -28,6 +28,10 @@ from halo.models.mtp.spec import (
     stored_head_prefix,
 )
 from halo.models.mtp.speculative import speculative_decode_dual_state
+from scripts.inference.vllm_zero_kv_dual_state_proposer import (
+    DEFAULT_HF_ZERO_KV_DRAFTERS,
+    resolve_dual_state_safetensors,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +72,12 @@ def _load_dual_state_head_from_dir(
     state: dict[str, torch.Tensor] = {}
 
     head_path = Path(head_dir)
+    if not head_path.exists():
+        resolved_sf = resolve_dual_state_safetensors(head_dir, model_name_or_path=getattr(model.config, "_name_or_path", ""))
+        head_path = Path(resolved_sf)
+    elif head_path.is_dir() and (head_path / "model.safetensors").is_file() and not (head_path / "config.json").is_file():
+        head_path = head_path / "model.safetensors"
+
     if head_path.is_file() and head_path.suffix == ".safetensors":
         with safe_open(head_path, framework="pt", device="cpu") as reader:
             keys = reader.keys()
@@ -227,7 +237,15 @@ def main() -> None:
 
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=dtype).to(device).eval()
-    head_dir = args.head_checkpoint or args.model
+    if args.head_checkpoint:
+        head_dir = args.head_checkpoint
+    else:
+        base_name = Path(args.model.rstrip("/")).name
+        head_dir = (
+            DEFAULT_HF_ZERO_KV_DRAFTERS.get(args.model)
+            or DEFAULT_HF_ZERO_KV_DRAFTERS.get(base_name)
+            or args.model
+        )
     head = _load_dual_state_head_from_dir(
         model,
         head_dir,

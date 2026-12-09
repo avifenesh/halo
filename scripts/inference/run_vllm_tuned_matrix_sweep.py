@@ -244,10 +244,16 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.mode.startswith("dual_state"):
-        assert args.dual_state_safetensors, "--dual-state-safetensors required for dual_state modes"
         from scripts.inference.vllm_zero_kv_dual_state_proposer import (  # noqa: PLC0415
             install_vllm_zero_kv_dual_state_hooks,
+            resolve_dual_state_safetensors,
         )
+
+        resolved_dual_state_sf = resolve_dual_state_safetensors(
+            args.dual_state_safetensors,
+            model_name_or_path=args.model_path,
+        )
+        args.dual_state_safetensors = resolved_dual_state_sf
 
         paired_override: tuple[tuple[int, int], ...] | None = None
         if args.dual_state_pairs.strip():
@@ -257,7 +263,7 @@ def main() -> None:
                 if item.strip()
             )
         install_vllm_zero_kv_dual_state_hooks(
-            safetensors_path=args.dual_state_safetensors,
+            safetensors_path=resolved_dual_state_sf,
             paired_layers=paired_override,
             ssm_pairing=args.ssm_pairing,
             enable_cudagraph=True,
