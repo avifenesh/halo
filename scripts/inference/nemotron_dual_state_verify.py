@@ -20,7 +20,13 @@ from halo.models.head_transform import resolve_head_transform
 from halo.models.introspection.module_tree import backbone_with_layers
 from halo.models.mtp.dual_state import ZeroKvDualStateHead, build_dual_state_head
 from halo.models.mtp.head import attach_mtp_head_module, mtp_head_path
-from halo.models.mtp.spec import DUAL_STATE_SUBMODULE, MtpObjective, require_mtp_head_spec, stored_head_prefix
+from halo.models.mtp.spec import (
+    DUAL_STATE_SUBMODULE,
+    MtpObjective,
+    MtpSsmPairing,
+    require_mtp_head_spec,
+    stored_head_prefix,
+)
 from halo.models.mtp.speculative import speculative_decode_dual_state
 
 logger = logging.getLogger(__name__)
@@ -55,39 +61,66 @@ def _load_dual_state_head_from_dir(
     use_ssm_state: bool,
     dtype: torch.dtype,
     device: torch.device,
+    ssm_pairing: MtpSsmPairing = "kv_blind_tail",
 ) -> ZeroKvDualStateHead:
-    head_dir = _resolve_head_checkpoint_dir(head_dir)
     spec = require_mtp_head_spec(model.config, drafter_arch="zero_kv_dual_state")
+    path = mtp_head_path(model, spec)
+    state: dict[str, torch.Tensor] = {}
+
+    head_path = Path(head_dir)
+    if head_path.is_file() and head_path.suffix == ".safetensors":
+        with safe_open(head_path, framework="pt", device="cpu") as reader:
+            keys = reader.keys()
+            for key in keys:
+                if f"{DUAL_STATE_SUBMODULE}." in key:
+                    rel_tail = key.split(f"{DUAL_STATE_SUBMODULE}.", 1)[1]
+                    state[f"{DUAL_STATE_SUBMODULE}.{rel_tail}"] = reader.get_tensor(key)
+        if not state:
+            raise ValueError(f"No *{DUAL_STATE_SUBMODULE}.* weights found in {head_path}")
+    else:
+        resolved_dir = _resolve_head_checkpoint_dir(head_dir)
+        weights = resolve_checkpoint_weights(resolved_dir).require_safetensors("checkpoint")
+        weight_map = weights.weight_map
+        prefix = stored_head_prefix(weight_map, model.config, path) or f"{path}."
+        target_prefix = f"{prefix}{DUAL_STATE_SUBMODULE}."
+
+        by_shard: dict[str, list[str]] = {}
+        for key, shard in weight_map.items():
+            if key.startswith(target_prefix):
+                by_shard.setdefault(shard, []).append(key)
+        if not by_shard:
+            raise ValueError(f"No {target_prefix}* weights found in {resolved_dir}")
+
+        root = Path(resolved_dir)
+        for shard, keys in sorted(by_shard.items()):
+            with safe_open(root / shard, framework="pt", device="cpu") as reader:
+                for key in keys:
+                    rel_key = key[len(prefix) :]
+                    state[rel_key] = reader.get_tensor(key)
+
+    layer_indices = {
+        int(k.split(".")[2]) for k in state if k.startswith(f"{DUAL_STATE_SUBMODULE}.layers.")
+    }
+    num_draft_layers = (max(layer_indices) + 1) if layer_indices else 6
+    has_ssm = any(".ssm_reader." in k for k in state)
+    has_kv = any(".ctx_attn." in k for k in state)
+    has_token_feedback = any(k.startswith(f"{DUAL_STATE_SUBMODULE}.token_feedback.") for k in state)
+    pos_emb_key = f"{DUAL_STATE_SUBMODULE}.slot_embeddings"
+    ckpt_max_block = int(state[pos_emb_key].shape[0]) if pos_emb_key in state else block_size
+
     objective = MtpObjective(
         weight=1.0,
         loss_type="soft",
         scope="head_only",
         drafter_arch="zero_kv_dual_state",
-        block_size=block_size,
-        use_target_kv=use_target_kv,
-        use_ssm_state=use_ssm_state,
+        block_size=max(block_size, ckpt_max_block),
+        use_target_kv=use_target_kv and has_kv,
+        use_ssm_state=use_ssm_state and has_ssm,
+        num_draft_layers=num_draft_layers,
+        ssm_pairing=ssm_pairing,
+        use_token_feedback=has_token_feedback,
     )
     head = build_dual_state_head(model, spec, objective, device="cpu")
-    path = mtp_head_path(model, spec)
-    weights = resolve_checkpoint_weights(head_dir).require_safetensors("checkpoint")
-    weight_map = weights.weight_map
-    prefix = stored_head_prefix(weight_map, model.config, path) or f"{path}."
-    target_prefix = f"{prefix}{DUAL_STATE_SUBMODULE}."
-
-    by_shard: dict[str, list[str]] = {}
-    for key, shard in weight_map.items():
-        if key.startswith(target_prefix):
-            by_shard.setdefault(shard, []).append(key)
-    if not by_shard:
-        raise ValueError(f"No {target_prefix}* weights found in {head_dir}")
-
-    state: dict[str, torch.Tensor] = {}
-    root = Path(head_dir)
-    for shard, keys in sorted(by_shard.items()):
-        with safe_open(root / shard, framework="pt", device="cpu") as reader:
-            for key in keys:
-                rel_key = key[len(prefix) :]
-                state[rel_key] = reader.get_tensor(key)
 
     missing, unexpected = head.load_state_dict(state, strict=True)
     if missing or unexpected:
@@ -173,6 +206,12 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--no-dynamic-width", action="store_true")
     parser.add_argument("--no-target-kv", action="store_true")
     parser.add_argument("--no-ssm-state", action="store_true")
+    parser.add_argument(
+        "--ssm-pairing",
+        choices=("kv_blind_tail", "preceding"),
+        default="kv_blind_tail",
+        help="Target Mamba-2 layer pairing policy when use_ssm_state is active.",
+    )
     parser.add_argument("--prompts-jsonl", default=None, help="Optional JSONL with a 'prompt' field per line.")
     parser.add_argument("--output-json", default=None, help="Optional path to write JSON verification summary.")
     return parser.parse_args()
@@ -197,6 +236,7 @@ def main() -> None:
         use_ssm_state=not args.no_ssm_state,
         dtype=dtype,
         device=device,
+        ssm_pairing=args.ssm_pairing,
     )
 
     prompts = list(_DEFAULT_PROMPTS)
