@@ -1313,10 +1313,12 @@ class DualStateForwardTerm:
         slot_valid: torch.Tensor,
         *,
         scoped: bool,
+        cond_draft: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         batch, num_anchors, block_size, width = draft.shape
         total_anchors = batch * num_anchors
         draft_blocks = draft.reshape(total_anchors, block_size, width)
+        cond_blocks = cond_draft.reshape(total_anchors, block_size, width) if cond_draft is not None else None
         teacher_blocks = (teacher_hidden.detach() if scoped else teacher_hidden).reshape(total_anchors, block_size, width)
         target_blocks = targets.reshape(total_anchors, block_size)
         valid_blocks = slot_valid.reshape(total_anchors, block_size)
@@ -1325,22 +1327,18 @@ class DualStateForwardTerm:
         weighted_loss_sum = draft.new_zeros((), dtype=torch.float32)
         weight_sum = draft.new_zeros((), dtype=torch.float32)
 
-        for start in range(0, total_anchors, anchors_per_chunk):
-            stop = min(total_anchors, start + anchors_per_chunk)
-            v_mask = valid_blocks[start:stop]
-            if not bool(v_mask.any()):
-                continue
-            d_chunk = draft_blocks[start:stop]
-            t_chunk = teacher_blocks[start:stop]
-            y_chunk = target_blocks[start:stop]
-
-            q_logits = at_least_fp32(self._project_rows(d_chunk, frozen_head=scoped))
+        def _branch_loss_and_weights(
+            q_logits: torch.Tensor,
+            p_probs_detached: torch.Tensor,
+            p_target_live: torch.Tensor | None,
+            y_chunk: torch.Tensor,
+            v_mask: torch.Tensor,
+        ) -> tuple[torch.Tensor, torch.Tensor]:
             with torch.no_grad():
-                p_probs_detached = torch.softmax(
-                    at_least_fp32(self._project_rows(t_chunk.detach(), frozen_head=True)), dim=-1
-                )
                 q_probs_detached = torch.softmax(q_logits.detach(), dim=-1)
-                alpha = torch.minimum(p_probs_detached, q_probs_detached).sum(dim=-1).clamp(min=_DPACE_SURVIVAL_FLOOR, max=1.0)
+                alpha = torch.minimum(p_probs_detached, q_probs_detached).sum(dim=-1).clamp(
+                    min=_DPACE_SURVIVAL_FLOOR, max=1.0
+                )
                 alpha = torch.where(v_mask, alpha, torch.ones_like(alpha))
                 if block_size > 1:
                     prefix_survival = torch.cat(
@@ -1353,11 +1351,7 @@ class DualStateForwardTerm:
 
             if self._objective.loss_type == "soft":
                 log_q = F.log_softmax(q_logits, dim=-1)
-                p_target = (
-                    p_probs_detached
-                    if scoped
-                    else torch.softmax(at_least_fp32(self._project_rows(t_chunk, frozen_head=False)), dim=-1)
-                )
+                p_target = p_probs_detached if p_target_live is None else p_target_live
                 slot_loss = F.kl_div(log_q, p_target, reduction="none").sum(dim=-1)
             else:
                 vocab = q_logits.size(-1)
@@ -1367,9 +1361,40 @@ class DualStateForwardTerm:
                     ignore_index=LABEL_IGNORE_INDEX,
                     reduction="none",
                 ).reshape_as(weights)
+            return (slot_loss * weights).sum(), weights.sum()
 
-            weighted_loss_sum = weighted_loss_sum + (slot_loss * weights).sum()
-            weight_sum = weight_sum + weights.sum()
+        for start in range(0, total_anchors, anchors_per_chunk):
+            stop = min(total_anchors, start + anchors_per_chunk)
+            v_mask = valid_blocks[start:stop]
+            if not bool(v_mask.any()):
+                continue
+            d_chunk = draft_blocks[start:stop]
+            t_chunk = teacher_blocks[start:stop]
+            y_chunk = target_blocks[start:stop]
+
+            with torch.no_grad():
+                p_probs_detached = torch.softmax(
+                    at_least_fp32(self._project_rows(t_chunk.detach(), frozen_head=True)), dim=-1
+                )
+            p_target_live = (
+                None
+                if (scoped or self._objective.loss_type != "soft")
+                else torch.softmax(at_least_fp32(self._project_rows(t_chunk, frozen_head=False)), dim=-1)
+            )
+
+            q_base = at_least_fp32(self._project_rows(d_chunk, frozen_head=scoped))
+            b_loss, b_w = _branch_loss_and_weights(q_base, p_probs_detached, p_target_live, y_chunk, v_mask)
+            if cond_blocks is not None:
+                c_chunk = cond_blocks[start:stop]
+                q_cond = at_least_fp32(self._project_rows(c_chunk, frozen_head=scoped))
+                c_loss, c_w = _branch_loss_and_weights(q_cond, p_probs_detached, p_target_live, y_chunk, v_mask)
+                weighted_loss_sum = weighted_loss_sum + (
+                    _BASE_LOSS_SHARE * b_loss + (1.0 - _BASE_LOSS_SHARE) * c_loss
+                )
+                weight_sum = weight_sum + (_BASE_LOSS_SHARE * b_w + (1.0 - _BASE_LOSS_SHARE) * c_w)
+            else:
+                weighted_loss_sum = weighted_loss_sum + b_loss
+                weight_sum = weight_sum + b_w
 
         return weighted_loss_sum, weight_sum
 
@@ -1392,17 +1417,14 @@ class DualStateForwardTerm:
 
         base_draft, cond_draft, block_size = self._execute_head_blocks(hidden, scoped=scoped)
         teacher_hidden, targets, slot_valid = self._gather_block_supervision(hidden, block_size)
-        base_loss_sum, weight_sum = self._compute_survival_weighted_loss(
-            base_draft, teacher_hidden, targets, slot_valid, scoped=scoped
+        weighted_loss_sum, weight_sum = self._compute_survival_weighted_loss(
+            base_draft,
+            teacher_hidden,
+            targets,
+            slot_valid,
+            scoped=scoped,
+            cond_draft=cond_draft,
         )
-        if cond_draft is not None:
-            cond_loss_sum, cond_weight_sum = self._compute_survival_weighted_loss(
-                cond_draft, teacher_hidden, targets, slot_valid, scoped=scoped
-            )
-            weighted_loss_sum = _BASE_LOSS_SHARE * base_loss_sum + (1.0 - _BASE_LOSS_SHARE) * cond_loss_sum
-            weight_sum = _BASE_LOSS_SHARE * weight_sum + (1.0 - _BASE_LOSS_SHARE) * cond_weight_sum
-        else:
-            weighted_loss_sum = base_loss_sum
 
         ntp_targets = (self._labels[:, 1:] != LABEL_IGNORE_INDEX).sum().clamp_min(1)
         mean_head_loss = weighted_loss_sum / weight_sum.clamp_min(1.0)

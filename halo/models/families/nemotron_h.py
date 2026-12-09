@@ -76,10 +76,109 @@ def _resolve_row_layout(seq_idx: torch.Tensor) -> _RowLayout:
 _row_layout = TensorMemo(_resolve_row_layout)
 
 
+def _fast_nograd_ssd_body(
+    hidden_states,
+    dt,
+    A,
+    B,
+    C,
+    chunk_size: int,
+    D,
+    dt_bias,
+    initial_states,
+    dt_softplus: bool,
+    dt_limit: tuple[float, float],
+):
+    """Tensor-Core BF16 intra-chunk contractions paired with exact FP32 log-decays and inter-chunk state scan for
+    gradient-free frozen-trunk passes (`mtp_train_scope: head_only`)."""
+    batch, length, heads, head_dim = hidden_states.shape
+    groups, state_size = B.shape[2:]
+    q_heads = heads // groups
+
+    dt_f = dt.float() + dt_bias.float()
+    if dt_softplus:
+        dt_f = F.softplus(dt_f)
+    dt_f = torch.clamp(dt_f, min=dt_limit[0], max=dt_limit[1])
+
+    pad_size = (chunk_size - length % chunk_size) % chunk_size
+    hs_pad = nemotron_modeling.pad_tensor_by_size(hidden_states, pad_size)
+    dt_pad = nemotron_modeling.pad_tensor_by_size(dt_f, pad_size)
+    b_pad = nemotron_modeling.pad_tensor_by_size(B, pad_size)
+    c_pad = nemotron_modeling.pad_tensor_by_size(C, pad_size)
+
+    chunks = hs_pad.shape[1] // chunk_size
+    hs_c = hs_pad.reshape(batch, chunks, chunk_size, heads, head_dim)
+    dt_c = dt_pad.reshape(batch, chunks, chunk_size, heads)
+    x_bf16 = (hs_c.float() * dt_c.unsqueeze(-1)).to(torch.bfloat16)
+    b_c = b_pad.reshape(batch, chunks, chunk_size, groups, state_size).to(torch.bfloat16)
+    c_c = c_pad.reshape(batch, chunks, chunk_size, groups, state_size).to(torch.bfloat16)
+
+    a_c = (dt_c * A.float().view(1, 1, 1, heads)).permute(0, 3, 1, 2)
+    a_cumsum = torch.cumsum(a_c, dim=-1)
+    l_exp = torch.exp(nemotron_modeling.segment_sum(a_c))
+
+    cg = c_c.permute(0, 1, 3, 2, 4).reshape(batch * chunks * groups, chunk_size, state_size)
+    bg = b_c.permute(0, 1, 3, 2, 4).reshape(batch * chunks * groups, chunk_size, state_size)
+    g_mat = torch.bmm(cg, bg.transpose(1, 2)).float().reshape(batch, chunks, groups, 1, chunk_size, chunk_size)
+    l_g = l_exp.reshape(batch, groups, q_heads, chunks, chunk_size, chunk_size).permute(0, 3, 1, 2, 4, 5)
+    m_bf16 = (g_mat * l_g).to(torch.bfloat16).reshape(batch * chunks * heads, chunk_size, chunk_size)
+
+    xh = x_bf16.permute(0, 1, 3, 2, 4).reshape(batch * chunks * heads, chunk_size, head_dim)
+    y_diag = torch.bmm(m_bf16, xh).reshape(batch, chunks, heads, chunk_size, head_dim).permute(0, 1, 3, 2, 4).float()
+
+    decay = torch.exp(a_cumsum[:, :, :, -1:] - a_cumsum).permute(0, 2, 3, 1).unsqueeze(-1)
+    x_dec = (x_bf16.float() * decay).to(torch.bfloat16).reshape(batch, chunks, chunk_size, groups, q_heads * head_dim)
+    x_dec_g = x_dec.permute(0, 1, 3, 2, 4).reshape(batch * chunks * groups, chunk_size, q_heads * head_dim)
+    states = (
+        torch.bmm(bg.transpose(1, 2), x_dec_g)
+        .float()
+        .reshape(batch, chunks, groups, state_size, q_heads, head_dim)
+        .permute(0, 1, 2, 4, 5, 3)
+        .reshape(batch, chunks, heads, head_dim, state_size)
+    )
+
+    prev = (
+        torch.zeros_like(states[:, :1])
+        if initial_states is None
+        else initial_states[:, None].to(dtype=states.dtype, device=states.device)
+    )
+    decay_chunk = nemotron_modeling.segment_sum(F.pad(a_cumsum[:, :, :, -1], (1, 0)))
+    joined = torch.cat([prev, states], dim=1)
+    new_states = torch.einsum("bzch,bzhpn->bchpn", torch.exp(decay_chunk).transpose(1, 3), joined)
+    states_in, final_state = new_states[:, :-1], new_states[:, -1]
+
+    st_g = (
+        states_in.reshape(batch, chunks, groups, q_heads * head_dim, state_size)
+        .to(torch.bfloat16)
+        .reshape(batch * chunks * groups, q_heads * head_dim, state_size)
+    )
+    y_off_raw = (
+        torch.bmm(cg, st_g.transpose(1, 2))
+        .float()
+        .reshape(batch, chunks, groups, chunk_size, q_heads, head_dim)
+        .permute(0, 1, 3, 2, 4, 5)
+        .reshape(batch, chunks, chunk_size, heads, head_dim)
+    )
+    y_off = y_off_raw * torch.exp(a_cumsum).permute(0, 2, 3, 1).unsqueeze(-1)
+
+    res = D.float().view(1, 1, heads, 1) * hs_pad.float()
+    out = (y_diag + y_off).reshape(batch, -1, heads, head_dim) + res
+    return (out[:, :length] if pad_size > 0 else out), final_state
+
+
 def _grouped_chunk_scan(hidden_states, dt, A, B, C, chunk_size, D, dt_bias, initial_states, dt_softplus, dt_limit):
     """Upstream's chunk scan, with the state contractions per group, as a group's heads share B and C and upstream
     copies them per head. Letters as upstream's: batch, chunk, l and s positions in a chunk, head, p head_dim, n state;
     g a group and q a head within it. Returns the output and the state past the last chunk."""
+    if (
+        not torch.is_grad_enabled()
+        and hidden_states.is_cuda
+        and hidden_states.dtype == torch.bfloat16
+        and hidden_states.shape[1] >= chunk_size
+    ):
+        return _fast_nograd_ssd_body(
+            hidden_states, dt, A, B, C, chunk_size, D, dt_bias, initial_states, dt_softplus, dt_limit
+        )
     batch, length, heads, head_dim = hidden_states.shape
     groups, state_size = B.shape[2:]
     heads_per_group = heads // groups
