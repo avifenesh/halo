@@ -560,9 +560,11 @@ class _DualStateCore(nn.Module):
         kv_pairs: list[tuple[torch.Tensor, torch.Tensor] | None] | None = None,
         ctx_attn_mask: torch.Tensor | None = None,
         q_cos_sin: tuple[torch.Tensor, torch.Tensor] | None = None,
-    ) -> torch.Tensor:
-        """``bonus_embedding: [B, M, D]``, ``anchor_hidden: [B, M, D]`` -> ``[B, M, K, D]``."""
-        _, pre_norm_base = self.forward_features(
+        prefix_embeddings: torch.Tensor | None = None,
+        return_conditioned: bool = False,
+    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor | None]:
+        """``bonus_embedding: [B, M, D]``, ``anchor_hidden: [B, M, D]`` -> ``[B, M, K, D]`` (or ``(base, cond)``)."""
+        u_slots, pre_norm_base = self.forward_features(
             bonus_embedding,
             anchor_hidden,
             block_size=block_size,
@@ -571,7 +573,16 @@ class _DualStateCore(nn.Module):
             ctx_attn_mask=ctx_attn_mask,
             q_cos_sin=q_cos_sin,
         )
-        return self.output_norm(pre_norm_base)
+        base_draft = self.output_norm(pre_norm_base)
+        if not return_conditioned:
+            return base_draft
+        cond_draft: torch.Tensor | None = None
+        if prefix_embeddings is not None and self.token_feedback is not None:
+            normed_prefix = self.enorm(prefix_embeddings)
+            delta_hidden = self.token_feedback.forward_teacher_prefix(u_slots, normed_prefix)
+            pre_norm_cond = torch.cat((pre_norm_base[:, :, :1, :], pre_norm_base[:, :, 1:, :] + delta_hidden), dim=2)
+            cond_draft = self.output_norm(pre_norm_cond)
+        return base_draft, cond_draft
 
 
 class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
@@ -650,7 +661,9 @@ class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
         kv_pairs: list[tuple[torch.Tensor, torch.Tensor] | None] | None = None,
         ctx_attn_mask: torch.Tensor | None = None,
         q_cos_sin: tuple[torch.Tensor, torch.Tensor] | None = None,
-    ) -> torch.Tensor:
+        prefix_embeddings: torch.Tensor | None = None,
+        return_conditioned: bool = False,
+    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor | None]:
         squeeze_anchors = bonus_embedding.dim() == 2
         if squeeze_anchors:
             bonus_embedding = bonus_embedding.unsqueeze(1)
@@ -663,7 +676,16 @@ class ZeroKvDualStateHead(MtpHeadChain, nn.Module):
             kv_pairs=kv_pairs,
             ctx_attn_mask=ctx_attn_mask,
             q_cos_sin=q_cos_sin,
+            prefix_embeddings=prefix_embeddings,
+            return_conditioned=return_conditioned,
         )
+        if return_conditioned:
+            assert isinstance(out, tuple)
+            base_d, cond_d = out
+            if squeeze_anchors:
+                return base_d.squeeze(1), (cond_d.squeeze(1) if cond_d is not None else None)
+            return base_d, cond_d
+        assert isinstance(out, torch.Tensor)
         return out.squeeze(1) if squeeze_anchors else out
 
     def _extract_cache_views(
@@ -1173,21 +1195,18 @@ class DualStateForwardTerm:
             else None
         )
         ctx_mask = self._build_context_mask(length, block_size) if self._head.use_target_kv else None
-        u_slots, pre_norm_base = self._head.core.forward_features(
+        out = self._head(
             bonus_emb,
             anchor_hid,
             block_size=block_size,
             rec_states=rec_states,
             kv_pairs=kv_pairs,
             ctx_attn_mask=ctx_mask,
+            prefix_embeddings=prefix_emb,
+            return_conditioned=True,
         )
-        base_draft = self._head.core.output_norm(pre_norm_base)
-        cond_draft: torch.Tensor | None = None
-        if prefix_emb is not None and self._head.core.token_feedback is not None:
-            normed_prefix = self._head.core.enorm(prefix_emb)
-            delta_hidden = self._head.core.token_feedback.forward_teacher_prefix(u_slots, normed_prefix)
-            pre_norm_cond = torch.cat((pre_norm_base[:, :, :1, :], pre_norm_base[:, :, 1:, :] + delta_hidden), dim=2)
-            cond_draft = self._head.core.output_norm(pre_norm_cond)
+        assert isinstance(out, tuple)
+        base_draft, cond_draft = out
 
         self._embeddings = None
         self._k_cache.clear()
