@@ -30,6 +30,55 @@ _PAIRED_LAYERS_4_TOPTAIL: tuple[tuple[int, int], ...] = (
 
 _FEEDBACK_SHORTLIST_K = 64
 _CG_BUCKETS: tuple[int, ...] = (1, 2, 4, 8, 16, 24, 32, 48, 64, 96, 128, 192, 256)
+_REC_KINDS = {"mamba", "linear_attention", "M"}
+_ATTN_KINDS = {"attention", "full_attention", "*"}
+
+
+def _resolve_vllm_paired_layers(
+    hf_text_cfg: Any,
+    *,
+    num_layers: int,
+    ssm_pairing: str = "kv_blind_tail",
+) -> tuple[tuple[int, int], ...]:
+    raw = (
+        getattr(hf_text_cfg, "layer_types", None)
+        or getattr(hf_text_cfg, "layers_block_type", None)
+        or getattr(hf_text_cfg, "hybrid_override_pattern", None)
+    )
+    if isinstance(raw, str):
+        kinds = list(raw.strip())
+    elif raw:
+        kinds = list(raw)
+    else:
+        return _PAIRED_LAYERS_6 if num_layers == 6 else _PAIRED_LAYERS_4_TOPTAIL
+
+    n_hidden = int(getattr(hf_text_cfg, "num_hidden_layers", len(kinds)) or len(kinds))
+    kinds = kinds[:n_hidden]
+    rec_indices = [idx for idx, k in enumerate(kinds) if k in _REC_KINDS]
+    pairs: list[tuple[int, int]] = []
+    last_rec: int | None = None
+    for idx, k in enumerate(kinds):
+        if k in _REC_KINDS:
+            last_rec = idx
+        elif k in _ATTN_KINDS and last_rec is not None:
+            pairs.append((last_rec, idx))
+    if not pairs:
+        return _PAIRED_LAYERS_6 if num_layers == 6 else _PAIRED_LAYERS_4_TOPTAIL
+
+    k_pairs = min(num_layers, len(pairs))
+    last_attn = pairs[-1][1]
+    has_kv_blind_tail = any(r > last_attn for r in rec_indices)
+    if ssm_pairing == "kv_blind_tail" and has_kv_blind_tail and len(rec_indices) >= k_pairs:
+        deep_attns = [p[1] for p in pairs[-k_pairs:]]
+        deep_recs = rec_indices[-k_pairs:]
+        return tuple(zip(deep_recs, deep_attns, strict=True))
+    if has_kv_blind_tail and len(pairs) > k_pairs:
+        return tuple(pairs[-k_pairs:])
+    if len(pairs) <= num_layers:
+        return tuple(pairs)
+    step = (len(pairs) - 1) / max(1, num_layers - 1)
+    chosen = sorted({round(i * step) for i in range(num_layers)})
+    return tuple(pairs[i] for i in chosen)
 
 
 class _RMSNorm(nn.Module):
@@ -88,13 +137,24 @@ def _get_ssm_read_kernel() -> Any:
 
 
 class _VllmRecurrentStateReader(nn.Module):
-    def __init__(self, d_draft: int, num_heads: int, head_dim: int, state_size: int, num_groups: int, eps: float):
+    def __init__(
+        self,
+        d_draft: int,
+        num_heads: int,
+        head_dim: int,
+        state_size: int,
+        num_groups: int,
+        eps: float,
+        *,
+        tp_all_reduce: bool = False,
+    ):
         super().__init__()
         self.num_heads = num_heads
         self.head_dim = head_dim
         self.state_size = state_size
         self.num_groups = num_groups
         self.heads_per_group = num_heads // num_groups
+        self.tp_all_reduce = tp_all_reduce
         self.pre_norm = _RMSNorm(d_draft, eps=eps)
         self.probe_proj = nn.Linear(d_draft, num_groups * state_size, bias=False)
         self.read_norm = _RMSNorm(num_heads * head_dim, eps=eps)
@@ -125,19 +185,36 @@ class _VllmRecurrentStateReader(nn.Module):
             N=self.state_size,
             num_warps=4,
         )
+        projected = self.out_proj(self.read_norm(read))
+        if self.tp_all_reduce:
+            from vllm.distributed import tensor_model_parallel_all_reduce  # noqa: PLC0415
+
+            projected = tensor_model_parallel_all_reduce(projected)
         gate = self._tanh_gate if self._tanh_gate is not None else torch.tanh(self.gate).to(h.dtype)
-        return self.out_proj(self.read_norm(read)) * gate
+        return projected * gate
 
 
 class _VllmPagedTargetKvCrossAttention(nn.Module):
     """Zero-copy FlashAttention cross-attention reading vLLM's paged LBNHC NoPE-GQA KV cache directly."""
 
-    def __init__(self, d_draft: int, num_kv_heads: int, head_dim: int, eps: float):
+    def __init__(
+        self,
+        d_draft: int,
+        num_kv_heads: int,
+        head_dim: int,
+        eps: float,
+        *,
+        num_q_heads: int | None = None,
+        tp_all_reduce: bool = False,
+    ):
         super().__init__()
-        groups = max(1, round(d_draft / max(1, num_kv_heads * head_dim)))
+        if num_q_heads is None:
+            groups = max(1, round(d_draft / max(1, num_kv_heads * head_dim)))
+            num_q_heads = num_kv_heads * groups
         self.num_kv_heads = num_kv_heads
-        self.num_q_heads = num_kv_heads * groups
+        self.num_q_heads = num_q_heads
         self.head_dim = head_dim
+        self.tp_all_reduce = tp_all_reduce
         self.pre_norm = _RMSNorm(d_draft, eps=eps)
         self.q_proj = nn.Linear(d_draft, self.num_q_heads * head_dim, bias=False)
         self.o_proj = nn.Linear(self.num_q_heads * head_dim, d_draft, bias=False)
@@ -174,8 +251,13 @@ class _VllmPagedTargetKvCrossAttention(nn.Module):
             causal=False,
         )
         merged = attended.reshape(batch, block_size, self.num_q_heads * self.head_dim)
+        projected = self.o_proj(merged)
+        if self.tp_all_reduce:
+            from vllm.distributed import tensor_model_parallel_all_reduce  # noqa: PLC0415
+
+            projected = tensor_model_parallel_all_reduce(projected)
         gate = self._tanh_gate if self._tanh_gate is not None else torch.tanh(self.gate).to(h.dtype)
-        return self.o_proj(merged) * gate
+        return projected * gate
 
 
 class _VllmBlockSelfAttention(nn.Module):
@@ -229,11 +311,28 @@ class _VllmDualStateLayer(nn.Module):
         *,
         use_ssm_state: bool,
         use_target_kv: bool,
+        rec_geom: tuple[int, int, int, int] = (64, 64, 128, 8),
+        attn_geom: tuple[int, int, int] = (2, 128, 8),
+        tp_all_reduce: bool = False,
         eps: float,
     ):
         super().__init__()
-        self.ssm_reader = _VllmRecurrentStateReader(d_draft, 64, 64, 128, 8, eps) if use_ssm_state else None
-        self.ctx_attn = _VllmPagedTargetKvCrossAttention(d_draft, 2, 128, eps) if use_target_kv else None
+        r_heads, r_dim, r_state, r_groups = rec_geom
+        kv_heads, head_dim, q_heads = attn_geom
+        self.ssm_reader = (
+            _VllmRecurrentStateReader(
+                d_draft, r_heads, r_dim, r_state, r_groups, eps, tp_all_reduce=tp_all_reduce
+            )
+            if use_ssm_state
+            else None
+        )
+        self.ctx_attn = (
+            _VllmPagedTargetKvCrossAttention(
+                d_draft, kv_heads, head_dim, eps, num_q_heads=q_heads, tp_all_reduce=tp_all_reduce
+            )
+            if use_target_kv
+            else None
+        )
         self.blk_attn = _VllmBlockSelfAttention(d_draft, eps)
         self.mlp = _VllmSwiGluMlp(d_draft, intermediate_size, eps)
 
@@ -284,6 +383,9 @@ class _VllmDualStateCore(nn.Module):
         use_ssm_state: bool = True,
         use_target_kv: bool = True,
         use_token_feedback: bool = True,
+        rec_geom: tuple[int, int, int, int] = (64, 64, 128, 8),
+        attn_geom: tuple[int, int, int] = (2, 128, 8),
+        tp_all_reduce: bool = False,
         eps: float = 1e-5,
     ):
         super().__init__()
@@ -304,6 +406,9 @@ class _VllmDualStateCore(nn.Module):
                     intermediate_size,
                     use_ssm_state=use_ssm_state,
                     use_target_kv=use_target_kv,
+                    rec_geom=rec_geom,
+                    attn_geom=attn_geom,
+                    tp_all_reduce=tp_all_reduce,
                     eps=eps,
                 )
                 for _ in range(num_layers)
@@ -528,6 +633,14 @@ def install_vllm_zero_kv_dual_state_hooks(
                     if "dual_state." in key:
                         state[key.split("dual_state.", 1)[1]] = reader.get_tensor(key)
 
+            from vllm.distributed import (  # noqa: PLC0415
+                get_tensor_model_parallel_rank,
+                get_tensor_model_parallel_world_size,
+            )
+
+            self.tp_size = int(get_tensor_model_parallel_world_size())
+            self.tp_rank = int(get_tensor_model_parallel_rank())
+
             layer_ids = {int(k.split(".")[1]) for k in state if k.startswith("layers.")}
             num_layers = (max(layer_ids) + 1) if layer_ids else 4
             has_ssm_weights = any(".ssm_reader." in k for k in state)
@@ -536,27 +649,74 @@ def install_vllm_zero_kv_dual_state_hooks(
             self.use_kv = bool(opts["use_kv"]) and has_kv_weights
             self.use_ssm = bool(opts["use_ssm"]) and has_ssm_weights
 
+            slot_emb = state.get("slot_embeddings")
+            ckpt_max_block = int(slot_emb.shape[0]) if slot_emb is not None else 16
+            d_draft = int(slot_emb.shape[1]) if slot_emb is not None else 1024
+            hf_text_cfg = vllm_config.model_config.hf_text_config
+            norm_eps = float(
+                getattr(hf_text_cfg, "norm_eps", None)
+                or getattr(hf_text_cfg, "rms_norm_eps", None)
+                or getattr(hf_text_cfg, "layer_norm_epsilon", 1e-5)
+            )
+
             explicit_pairs = opts.get("paired_layers")
             if explicit_pairs is not None:
                 self.paired_layers: tuple[tuple[int, int], ...] = tuple(explicit_pairs)
-            elif num_layers == 6:
-                self.paired_layers = _PAIRED_LAYERS_6
-            elif num_layers == 4:
-                self.paired_layers = _PAIRED_LAYERS_4_TOPTAIL
             else:
-                raise ValueError(f"Specify paired_layers explicitly for num_layers={num_layers}")
+                self.paired_layers = _resolve_vllm_paired_layers(hf_text_cfg, num_layers=num_layers)
             if len(self.paired_layers) != num_layers:
                 raise ValueError(f"paired_layers len {len(self.paired_layers)} != checkpoint num_layers {num_layers}")
 
+            total_kv_heads = int(vllm_config.model_config.get_total_num_kv_heads())
+            head_dim = int(vllm_config.model_config.get_head_size())
+            if has_kv_weights:
+                total_q_dim = int(state["layers.0.ctx_attn.q_proj.weight"].shape[0])
+                total_q_heads = total_q_dim // head_dim
+                if self.tp_size > 1:
+                    groups_per_kv = total_q_heads // total_kv_heads
+                    if total_kv_heads >= self.tp_size:
+                        local_kv_heads = total_kv_heads // self.tp_size
+                        kv_start = self.tp_rank * local_kv_heads
+                        replica_scale = 1.0
+                    else:
+                        local_kv_heads = 1
+                        num_replicas = self.tp_size // total_kv_heads
+                        kv_start = self.tp_rank // num_replicas
+                        replica_scale = 1.0 / float(num_replicas)
+                    local_q_heads = local_kv_heads * groups_per_kv
+                    q_lo = kv_start * groups_per_kv * head_dim
+                    q_hi = (kv_start + local_kv_heads) * groups_per_kv * head_dim
+                    for l_idx in range(num_layers):
+                        qk = f"layers.{l_idx}.ctx_attn.q_proj.weight"
+                        ok = f"layers.{l_idx}.ctx_attn.o_proj.weight"
+                        state[qk] = state[qk][q_lo:q_hi, :].contiguous()
+                        state[ok] = (state[ok][:, q_lo:q_hi] * replica_scale).contiguous()
+                else:
+                    local_kv_heads = total_kv_heads
+                    local_q_heads = total_q_heads
+            else:
+                local_kv_heads = max(1, total_kv_heads // max(1, self.tp_size))
+                local_q_heads = local_kv_heads
+
+            m_heads = int(getattr(hf_text_cfg, "mamba_num_heads", 64) or 64)
+            m_dim = int(getattr(hf_text_cfg, "mamba_head_dim", 64) or 64)
+            m_state = int(getattr(hf_text_cfg, "ssm_state_size", 128) or 128)
+            m_groups = int(getattr(hf_text_cfg, "n_groups", 8) or 8)
+            rec_geom = (m_heads, m_dim, m_state, m_groups)
+            attn_geom = (local_kv_heads, head_dim, local_q_heads)
+
             self.core = _VllmDualStateCore(
                 hidden_size=self.hidden_size,
-                d_draft=1024,
+                d_draft=d_draft,
                 num_layers=num_layers,
-                max_block_size=max(16, self.num_speculative_steps),
+                max_block_size=max(ckpt_max_block, self.num_speculative_steps),
                 use_ssm_state=has_ssm_weights,
                 use_target_kv=has_kv_weights,
                 use_token_feedback=has_token_feedback,
-                eps=1e-5,
+                rec_geom=rec_geom,
+                attn_geom=attn_geom,
+                tp_all_reduce=(self.tp_size > 1),
+                eps=norm_eps,
             )
             missing, unexpected = self.core.load_state_dict(state, strict=True)
             if missing or unexpected:
@@ -570,6 +730,8 @@ def install_vllm_zero_kv_dual_state_hooks(
             self._cu_q_arange = torch.arange(self.max_num_reqs + 1, device=device, dtype=torch.int32)
             self.embed_tokens: nn.Module | None = None
             self.lm_head_weight: torch.Tensor | None = None
+            self.vocab_start: int = 0
+            self.vocab_end: int = 0
             self._attn_gid: int | None = None
             self._mamba_layer_to_gid: dict[int, int] = {}
             self._mamba_block_size: int = 2096
@@ -617,16 +779,20 @@ def install_vllm_zero_kv_dual_state_hooks(
             self.runner = runner
 
         def bind_target_model(self, target_model: nn.Module) -> None:
-            inner = getattr(target_model, "model", target_model)
+            lang_model = getattr(target_model, "language_model", target_model)
+            inner = getattr(lang_model, "model", lang_model)
             self.embed_tokens = (
                 getattr(inner, "embed_tokens", None)
                 or getattr(inner, "embeddings", None)
                 or getattr(inner, "embed_input_ids", None)
             )
             self._inner_model = inner
-            lm_head = getattr(target_model, "lm_head", None)
+            lm_head = getattr(lang_model, "lm_head", None) or getattr(target_model, "lm_head", None)
             if lm_head is not None and hasattr(lm_head, "weight"):
                 self.lm_head_weight = lm_head.weight
+                shard_vocab = int(self.lm_head_weight.shape[0])
+                self.vocab_start = int(getattr(lm_head, "vocab_start_index", self.tp_rank * shard_vocab))
+                self.vocab_end = int(getattr(lm_head, "vocab_end_index", self.vocab_start + shard_vocab))
 
         def _embed(self, token_ids: torch.Tensor) -> torch.Tensor:
             if callable(self.embed_tokens):
@@ -655,7 +821,10 @@ def install_vllm_zero_kv_dual_state_hooks(
 
             for m_idx, a_idx in self.paired_layers:
                 if self.use_ssm:
-                    m_mod = fc.get(f"model.layers.{m_idx}.mixer")
+                    m_mod = (
+                        fc.get(f"model.layers.{m_idx}.mixer")
+                        or fc.get(f"language_model.model.layers.{m_idx}.mixer")
+                    )
                     m_gid = self._mamba_layer_to_gid.get(m_idx)
                     assert m_mod is not None and m_gid is not None and len(m_mod.kv_cache) >= 2
                     self._ssm_pools.append(m_mod.kv_cache[1])
@@ -663,11 +832,11 @@ def install_vllm_zero_kv_dual_state_hooks(
                     self._mamba_bt_cols = m_bt_gpu.shape[1]
                     bt_ptrs.append(m_bt_gpu.data_ptr())
                 if self.use_kv:
-                    a_mod = fc.get(f"model.layers.{a_idx}.mixer.attn")
+                    a_mod = (
+                        fc.get(f"model.layers.{a_idx}.mixer.attn")
+                        or fc.get(f"language_model.model.layers.{a_idx}.mixer.attn")
+                    )
                     assert a_mod is not None and isinstance(a_mod.kv_cache, torch.Tensor)
-                    # FlashInferImpl stores kv_cache as (num_blocks, num_kv_heads=2, block_size, 2 * head_size=256):
-                    # transpose(1, 2).split(128, dim=-1) -> ((num_blocks, block_size, 2, 128), (num_blocks, block_size, 2, 128)).
-                    # FlashAttentionBackend stores kv_cache as (2, num_blocks, block_size, num_kv_heads, head_size).
                     kv = a_mod.kv_cache
                     if kv.ndim == 5 and kv.shape[0] == 2:
                         k_c, v_c = kv[0], kv[1]
@@ -719,21 +888,69 @@ def install_vllm_zero_kv_dual_state_hooks(
             base_hidden = self.core.output_norm(pre_norm_base)
             logits = F.linear(base_hidden.reshape(b_pad, k_spec, -1), self.lm_head_weight)
             fb = self.core.token_feedback
-            if fb is None or k_spec <= 1:
-                torch.argmax(logits, dim=-1, out=self._static_pred[:b_pad, :k_spec])
+
+            if self.tp_size == 1:
+                if fb is None or k_spec <= 1:
+                    torch.argmax(logits, dim=-1, out=self._static_pred[:b_pad, :k_spec])
+                    return
+
+                torch.argmax(logits[:, 0, :], dim=-1, out=self._static_pred[:b_pad, 0])
+                k_cand = min(_FEEDBACK_SHORTLIST_K, int(logits.shape[-1]))
+                _, top_ids = torch.topk(logits[:, 1:, :], k=k_cand, dim=-1)
+                cand_w = F.embedding(top_ids, self.lm_head_weight)
+                u_normed = fb.u_norm(u_slots[:, 1:, :])
+                state = torch.zeros((b_pad, fb.d_draft), dtype=u_slots.dtype, device=u_slots.device)
+                for slot_offset in range(k_spec - 1):
+                    prev_emb = self.core.enorm(self._embed(self._static_pred[:b_pad, slot_offset]))
+                    delta, state = fb.step(u_normed[:, slot_offset, :], prev_emb, state)
+                    cond_h = self.core.output_norm(pre_norm_base[:, slot_offset + 1, :] + delta)
+                    scores = torch.bmm(cand_w[:, slot_offset, :, :], cond_h.unsqueeze(-1)).squeeze(-1)
+                    best_idx = torch.argmax(scores, dim=-1, keepdim=True)
+                    next_tok = top_ids[:, slot_offset, :].gather(1, best_idx).squeeze(1)
+                    self._static_pred[:b_pad, slot_offset + 1].copy_(next_tok)
                 return
 
-            torch.argmax(logits[:, 0, :], dim=-1, out=self._static_pred[:b_pad, 0])
-            k_cand = min(_FEEDBACK_SHORTLIST_K, int(logits.shape[-1]))
-            _, top_ids = torch.topk(logits[:, 1:, :], k=k_cand, dim=-1)
-            cand_w = F.embedding(top_ids, self.lm_head_weight)
+            # Tensor-parallel (TP > 1) exact distributed ParallelLMHead argmax + Top-64 shortlist reranking
+            from vllm.distributed import (  # noqa: PLC0415
+                tensor_model_parallel_all_gather,
+                tensor_model_parallel_all_reduce,
+            )
+
+            shard_vocab = int(logits.shape[-1])
+            if fb is None or k_spec <= 1:
+                max_vals, max_idx = torch.max(logits, dim=-1)
+                global_idx = max_idx + self.vocab_start
+                gathered_vals = tensor_model_parallel_all_gather(max_vals.unsqueeze(-1), dim=-1)
+                gathered_idx = tensor_model_parallel_all_gather(global_idx.unsqueeze(-1), dim=-1)
+                win = torch.argmax(gathered_vals, dim=-1, keepdim=True)
+                self._static_pred[:b_pad, :k_spec].copy_(gathered_idx.gather(-1, win).squeeze(-1))
+                return
+
+            s0_vals, s0_idx = torch.max(logits[:, 0, :], dim=-1)
+            s0_g_vals = tensor_model_parallel_all_gather(s0_vals.unsqueeze(-1), dim=-1)
+            s0_g_idx = tensor_model_parallel_all_gather((s0_idx + self.vocab_start).unsqueeze(-1), dim=-1)
+            s0_win = torch.argmax(s0_g_vals, dim=-1, keepdim=True)
+            self._static_pred[:b_pad, 0].copy_(s0_g_idx.gather(-1, s0_win).squeeze(-1))
+
+            k_cand = min(_FEEDBACK_SHORTLIST_K, shard_vocab)
+            loc_vals, loc_ids = torch.topk(logits[:, 1:, :], k=k_cand, dim=-1)
+            all_vals = tensor_model_parallel_all_gather(loc_vals, dim=-1)
+            all_ids = tensor_model_parallel_all_gather(loc_ids + self.vocab_start, dim=-1)
+            _, top_pos = torch.topk(all_vals, k=k_cand, dim=-1)
+            top_ids = all_ids.gather(-1, top_pos)
+
+            in_shard = (top_ids >= self.vocab_start) & (top_ids < self.vocab_end)
+            safe_local_ids = (top_ids - self.vocab_start).clamp(0, shard_vocab - 1)
+            cand_w = F.embedding(safe_local_ids, self.lm_head_weight) * in_shard.unsqueeze(-1).to(self.dtype)
+
             u_normed = fb.u_norm(u_slots[:, 1:, :])
             state = torch.zeros((b_pad, fb.d_draft), dtype=u_slots.dtype, device=u_slots.device)
             for slot_offset in range(k_spec - 1):
                 prev_emb = self.core.enorm(self._embed(self._static_pred[:b_pad, slot_offset]))
                 delta, state = fb.step(u_normed[:, slot_offset, :], prev_emb, state)
                 cond_h = self.core.output_norm(pre_norm_base[:, slot_offset + 1, :] + delta)
-                scores = torch.bmm(cand_w[:, slot_offset, :, :], cond_h.unsqueeze(-1)).squeeze(-1)
+                local_scores = torch.bmm(cand_w[:, slot_offset, :, :], cond_h.unsqueeze(-1)).squeeze(-1)
+                scores = tensor_model_parallel_all_reduce(local_scores)
                 best_idx = torch.argmax(scores, dim=-1, keepdim=True)
                 next_tok = top_ids[:, slot_offset, :].gather(1, best_idx).squeeze(1)
                 self._static_pred[:b_pad, slot_offset + 1].copy_(next_tok)

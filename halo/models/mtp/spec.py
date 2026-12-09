@@ -295,9 +295,14 @@ def resolve_dual_state_pairs(
     text = text_config(config)
     raw_kinds = getattr(text, "layer_types", None) or getattr(text, "layers_block_type", None)
     if not raw_kinds:
+        pattern = getattr(text, "hybrid_override_pattern", None)
+        if isinstance(pattern, str) and pattern:
+            char_map = {"M": "mamba", "*": "attention", "E": "moe", "-": "mlp"}
+            raw_kinds = [char_map.get(ch, ch) for ch in pattern.strip()]
+    if not raw_kinds:
         raise ValueError(
-            "mtp_drafter_arch 'zero_kv_dual_state' requires a hybrid trunk declaring layer_types or "
-            "layers_block_type with both recurrent (mamba/linear_attention) and full-attention layers."
+            "mtp_drafter_arch 'zero_kv_dual_state' requires a hybrid trunk declaring layer_types, "
+            "layers_block_type, or hybrid_override_pattern with both recurrent and full-attention layers."
         )
     kinds = tuple(raw_kinds[: text.num_hidden_layers])
     rec_indices = [index for index, kind in enumerate(kinds) if kind in _RECURRENT_LAYER_KINDS]

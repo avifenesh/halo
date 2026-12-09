@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -220,6 +221,7 @@ def main() -> None:
     parser.add_argument("--dflash2-model-dir", default="")
     parser.add_argument("--num-spec-tokens", type=int, default=3)
     parser.add_argument("--dynamic-schedule", default="")
+    parser.add_argument("--tensor-parallel-size", type=int, default=1)
     parser.add_argument("--max-model-len", type=int, default=12288)
     parser.add_argument("--max-num-seqs", type=int, default=128)
     parser.add_argument("--gpu-memory-utilization", type=float, default=0.90)
@@ -328,11 +330,46 @@ def main() -> None:
 
     tokenizer = AutoTokenizer.from_pretrained(args.model_path, trust_remote_code=True)
     t_init0 = time.perf_counter()
-    with env_pinned("VLLM_ENABLE_V1_MULTIPROCESSING", "0"):
+    tp_hook_pythonpath: str | None = None
+    if args.tensor_parallel_size > 1 and args.mode.startswith("dual_state"):
+        import tempfile  # noqa: PLC0415
+
+        hook_dir = Path(tempfile.mkdtemp(prefix="halo_vllm_tp_hook_"))
+        pairs_repr = repr(paired_override)
+        (hook_dir / "sitecustomize.py").write_text(
+            "import vllm.config.speculative as _sc\n"
+            "from vllm.v1.attention.backends.mamba_attn import BaseMambaAttentionMetadataBuilder as _MB\n"
+            "import torch as _t\n"
+            "_orig_r = _sc.SpeculativeConfig.__repr__\n"
+            "def _sr(self):\n"
+            "    try: return _orig_r(self)\n"
+            "    except AttributeError: return f'SpeculativeConfig({self.method})'\n"
+            "_sc.SpeculativeConfig.__repr__ = _sr\n"
+            "def _dm(self, m):\n"
+            "    assert m.max_query_len <= 1 + self.num_spec_tokens and m.num_reqs <= self.decode_cudagraph_max_bs\n"
+            "    na = _t.diff(m.query_start_loc) if self.num_spec_tokens > 0 else None\n"
+            "    return self.build(0, m, num_accepted_tokens=na)\n"
+            "_MB.build_for_cudagraph_capture = _dm\n"
+            "from scripts.inference.vllm_zero_kv_dual_state_proposer import install_vllm_zero_kv_dual_state_hooks\n"
+            f"install_vllm_zero_kv_dual_state_hooks(safetensors_path={args.dual_state_safetensors!r}, "
+            f"paired_layers={pairs_repr}, enable_cudagraph=True)\n",
+            encoding="utf-8",
+        )
+        cur_pp = os.environ.get("PYTHONPATH", "")
+        tp_hook_pythonpath = f"{hook_dir}:{cur_pp}" if cur_pp else str(hook_dir)
+
+    mp_flag = "0" if args.tensor_parallel_size == 1 else "1"
+    pp_ctx = (
+        env_pinned("PYTHONPATH", tp_hook_pythonpath)
+        if tp_hook_pythonpath is not None
+        else env_pinned("VLLM_ENABLE_V1_MULTIPROCESSING", mp_flag)
+    )
+    with env_pinned("VLLM_ENABLE_V1_MULTIPROCESSING", mp_flag), pp_ctx:
         llm = LLM(
             model=args.model_path,
             trust_remote_code=True,
             dtype="bfloat16",
+            tensor_parallel_size=args.tensor_parallel_size,
             max_model_len=args.max_model_len,
             max_num_seqs=args.max_num_seqs,
             gpu_memory_utilization=args.gpu_memory_utilization,
