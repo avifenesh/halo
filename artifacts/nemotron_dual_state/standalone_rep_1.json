@@ -1,0 +1,59 @@
+{
+  "plain_ar": {
+    "tokens_per_second": 40.73810208044206,
+    "speedup_vs_ar": 1.0,
+    "total_tokens": 2048,
+    "elapsed_seconds": 50.27234690403566,
+    "exact_greedy_parity": true
+  },
+  "release_mtp_1p3b_moe": {
+    "tokens_per_second": 49.47041504973297,
+    "speedup_vs_ar": 1.2143524740560558,
+    "mean_accepted_tokens_per_step": 1.851952770208901,
+    "slot1_acceptance_rate": 0.851952770208901,
+    "exact_greedy_match_rate": 0.25,
+    "max_first_split_logprob_gap": 1.5000000596046448,
+    "max_self_prefill_logprob_gap": 2.875,
+    "within_halo_bf16_1logprob_bar": false
+  },
+  "v4_gqa_2200_dynamic": {
+    "tokens_per_second": 72.09110784404999,
+    "speedup_vs_ar": 1.7696236241368783,
+    "mean_accepted_tokens_per_step": 2.967976710334789,
+    "mean_chosen_block_size": 2.1921397379912664,
+    "exact_greedy_match_rate": 0.3125,
+    "max_first_split_logprob_gap": 1.25,
+    "max_self_prefill_logprob_gap": 1.625,
+    "within_halo_bf16_1logprob_bar": false
+  },
+  "v4_gqa_2200_fixed_k6": {
+    "tokens_per_second": 81.55163065764934,
+    "speedup_vs_ar": 2.001851497564032,
+    "mean_accepted_tokens_per_step": 3.9120458891013383,
+    "mean_chosen_block_size": 5.839388145315487,
+    "exact_greedy_match_rate": 0.375,
+    "max_first_split_logprob_gap": 1.25,
+    "max_self_prefill_logprob_gap": 2.25,
+    "within_halo_bf16_1logprob_bar": false
+  },
+  "v4_ssm_2200_dynamic": {
+    "tokens_per_second": 70.9204603782466,
+    "speedup_vs_ar": 1.7408876888325826,
+    "mean_accepted_tokens_per_step": 2.952243125904486,
+    "mean_chosen_block_size": 2.1794500723589003,
+    "exact_greedy_match_rate": 0.1875,
+    "max_first_split_logprob_gap": 1.25,
+    "max_self_prefill_logprob_gap": 0.75,
+    "within_halo_bf16_1logprob_bar": false
+  },
+  "v4_ssm_2200_fixed_k6": {
+    "tokens_per_second": 79.33712968230681,
+    "speedup_vs_ar": 1.9474920438278283,
+    "mean_accepted_tokens_per_step": 3.849340866290019,
+    "mean_chosen_block_size": 5.853107344632768,
+    "exact_greedy_match_rate": 0.3125,
+    "max_first_split_logprob_gap": 1.25,
+    "max_self_prefill_logprob_gap": 2.125,
+    "within_halo_bf16_1logprob_bar": false
+  }
+}
