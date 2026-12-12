@@ -309,7 +309,7 @@ finetune:
     - "baseten: nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B (1,780 SHA-256-disjoint on-policy greedy conversations via 18 parallel streams: 2,077 API requests, 760,480 prompt tokens + 1,135,656 completion tokens = 1,896,136 total tokens)"
   eval_command: "bash artifacts/nemotron_dual_state/eval16.sh"
   eval_data: "artifacts/nemotron_dual_state/ultrachat_test_sft_16.jsonl"
-  post: ""
+  post: "https://x.com/avi_fenesh/status/2131683060290564376"
 
 # ------------------------------------------------------------------------------------------------------------
 # 6. Best-use tracks                                                               (anything in partner_tracks)
@@ -322,7 +322,7 @@ partner:
 # ------------------------------------------------------------------------------------------------------------
 # 7. Which submission is judged, and the rest                                                   (every track)
 # ------------------------------------------------------------------------------------------------------------
-final_review: false
+final_review: true
 trajectories: []
 builds_on:
   - "DFlash: Block Diffusion for Flash Speculative Decoding — https://arxiv.org/abs/2602.06036"

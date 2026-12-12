@@ -5,7 +5,7 @@
 - Model: `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`
 - Public fork branch: [ft-nemotron-dualstate](https://github.com/avifenesh/halo/tree/ft-nemotron-dualstate)
 
-[Interactive results and reproduction guide](https://huggingface.co/spaces/Avifenesh/nemotron-tether)
+[Interactive results and reproduction guide](https://huggingface.co/spaces/Avifenesh/nemotron-tether) · [X thread](https://x.com/avi_fenesh/status/2131683060290564376)
 
 ## What changed and why
 
