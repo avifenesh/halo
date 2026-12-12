@@ -28,7 +28,7 @@ K=6 reached 2.016× Plain. Its largest first-split log-probability gap was 1.25,
 
 ## How to reproduce
 
-From the submission root in the pinned Blackwell image, run this once per repeat.
+From the submission root, run this once per repeat on one RTX PRO 6000 in the Halo 1.3.0 Blackwell image.
 
 ```bash
 bash artifacts/nemotron_dual_state/eval16.sh
@@ -36,9 +36,11 @@ bash artifacts/nemotron_dual_state/eval16.sh
 
 The command pins the [target](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16/tree/a9904d24bcc1d289a1950fa9d2b978c47cf903b9) and [drafter](https://huggingface.co/Avifenesh/Nemotron-3.5-Lightning-30B-A3B-Tether/tree/81170f80ea4cfa4ba1673ca0183212a47ddf0fe7). The [manifest](submission.yaml) also includes a Plain-only path for stock Halo. The table uses the paired measurements with the FP32 fix.
 
+In a separate check on an InstaBox RTX PRO 6000 Server Edition, stock Halo ran Plain at 31.08 tok/s. The submitted checkout ran Plain at 30.42 and Tether K=6 at 62.22 tok/s (2.05×), with 7/16 full matches. The submitted command took 4.25 minutes with the downloads cached. The table above uses the original three runs.
+
 ## Limits
 
-In the separate vLLM 0.32.0 sweep, dynamic Tether averaged 688.83 tok/s geometrically over 116 workloads. DSpark reached 666.89 and Plain 531.44. At 512 prompt tokens DSpark led for one client. At 128 clients fixed K=2 beat dynamic because reserving a third slot split the batch.
+In the separate vLLM 0.32.0 sweep, dynamic Tether averaged 688.83 tok/s geometrically over 116 workloads. DSpark reached 666.89 and Plain 531.44. At 512 prompt tokens DSpark led for one client. At 128 clients fixed K=2 reached 3,334.90 tok/s against 2,644.06 for dynamic. The third reserved slot may have forced a second wave.
 
 ## What it builds on
 
