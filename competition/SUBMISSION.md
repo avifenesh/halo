@@ -9,7 +9,7 @@
 
 ## What changed and why
 
-Nemotron 3.5 Lightning 30B runs nine more layers after its last attention layer. I wanted a drafter that could use the result of those layers and still look up individual tokens in the prompt.
+A drafter that keeps its own KV cache takes memory from every request I serve. At high concurrency I wanted that space for more requests. Nemotron 3.5 Lightning 30B already stores the context, and it runs nine more layers after its last attention layer.
 
 I froze Nemotron and trained Tether in Halo. It starts with the final hidden state and the latest token. Each of its four layers learns to query one of Nemotron’s attention caches at layers 19, 26, 33 and 42. Tether drafts in parallel and uses the preceding guess to rerank 64 candidates at each later position. The 85.16M head needs no separate KV cache.
 
