@@ -9,7 +9,9 @@
 
 ## What changed and why
 
-I wanted the drafter to use the context Nemotron already stores. I froze the target and trained an 85.16M-parameter head in Halo. It reads four of the target’s attention caches and guesses a block of tokens in parallel. Each position uses the preceding guess to rerank 64 candidates. That saves a second KV cache and leaves more room for requests.
+Nemotron 3.5 Lightning 30B runs nine more layers after its last attention layer. I wanted a drafter that could use the result of those layers and still look up individual tokens in the prompt.
+
+I froze Nemotron and trained Tether in Halo. It starts with the final hidden state and the latest token. Each of its four layers learns to query one of Nemotron’s attention caches at layers 19, 26, 33 and 42. Tether drafts in parallel and uses the preceding guess to rerank 64 candidates at each later position. The 85.16M head needs no separate KV cache.
 
 ## Result
 

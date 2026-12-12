@@ -12,9 +12,9 @@ track: "ft-nemotron"
 
 partner_tracks: ["firecrawl", "nebius", "baseten"]
 
-title: "Tether reuses Nemotron’s attention cache for speculative decoding"
+title: "Tether drafts from Nemotron’s final hidden state and four attention caches"
 
-description: "I trained an 85.16M-parameter drafter in Halo with Nemotron 3.5 Lightning frozen. It reads four target attention caches and uses the previous guess to rerank 64 candidates. It adds no persistent draft KV or recurrent state. BF16 greedy outputs can differ from Plain."
+description: "I froze Nemotron 3.5 Lightning 30B and trained an 85.16M drafter in Halo. Tether starts from the final hidden state and latest token, then queries the KV caches at layers 19, 26, 33 and 42. It keeps no separate draft cache. BF16 greedy outputs can differ from Plain."
 
 base_commit: "d18283633f241412d888c2d9a3c3858698be38bd"
 
