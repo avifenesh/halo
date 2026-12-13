@@ -1,0 +1,62 @@
+Selected lines from the four Halo SFT logs. The SHA-256 values refer to the original full logs.
+
+Source logs/v2_stage2_arm_c_full_dual_state.log
+4a96ab8de7745922ce493c7a00b01e9dd52bc35b8c69b5f08131533f49780188  logs/v2_stage2_arm_c_full_dual_state.log
+12/08/2026 18:33:59 - INFO - halo.data.sources.loading - Loading dataset from local file: /work/data/k1_4k/train_onpolicy_1024.jsonl
+12/08/2026 18:34:14 - INFO - halo.model_loading.parallel.mtp_head - Zero-KV Dual-State MTP head attached at mtp: 135794560 parameters on this rank, block_size=8, anchors_per_row=64, scope=head_only, loss=soft.
+12/08/2026 18:34:17 - INFO - halo.data.pipeline.rejected_rows - Filtered out 0/4096 examples (0.0%) rejected during processing (checked via input_ids)
+[INFO|trainer.py:1619] 2026-12-08 18:34:19,660 >>   Num examples = 4,014
+[INFO|trainer.py:1626] 2026-12-08 18:34:19,660 >>   Gradient Accumulation steps = 2
+[INFO|trainer.py:1627] 2026-12-08 18:34:19,660 >>   Total optimization steps = 350
+[INFO|trainer.py:2959] 2026-12-08 18:34:19,674 >>   Num examples = 82
+[INFO|trainer.py:2959] 2026-12-08 18:36:06,009 >>   Num examples = 82
+[INFO|trainer.py:2959] 2026-12-08 18:37:44,319 >>   Num examples = 82
+[INFO|trainer.py:2959] 2026-12-08 18:39:22,357 >>   Num examples = 82
+[INFO|trainer.py:2959] 2026-12-08 18:40:12,832 >>   Num examples = 82
+{'train_runtime': '371', 'train_samples_per_second': '30.19', 'train_steps_per_second': '0.944', 'train_loss': '2.859', 'parallelism/dp_size': 4, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 4, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 7164787, 'epoch': '2.781'}
+12/08/2026 18:40:30 - INFO - halo.entrypoints.script - SFT training completed successfully!
+Source logs/v3_stage2_dualstate_train.log
+ee5225b8b733c3c1ea698d0a0a43e98ae54c483b6ac50ab69dc0766879cf5c2f  logs/v3_stage2_dualstate_train.log
+12/08/2026 21:49:44 - INFO - halo.data.sources.loading - Loading dataset from local file: /work/data/multidomain_12k/train_v3_merged_all.jsonl
+12/08/2026 21:49:59 - INFO - halo.model_loading.parallel.mtp_head - Zero-KV Dual-State MTP head attached at mtp: 135794560 parameters on this rank, block_size=8, anchors_per_row=64, scope=head_only, loss=soft.
+12/08/2026 21:50:11 - INFO - halo.data.pipeline.rejected_rows - Filtered out 294/18494 examples (1.6%) rejected during processing (checked via input_ids)
+[INFO|trainer.py:1619] 2026-12-08 21:50:13,788 >>   Num examples = 18,020
+[INFO|trainer.py:1626] 2026-12-08 21:50:13,788 >>   Gradient Accumulation steps = 4
+[INFO|trainer.py:1627] 2026-12-08 21:50:13,788 >>   Total optimization steps = 1,100
+[INFO|trainer.py:2959] 2026-12-08 21:50:13,802 >>   Num examples = 180
+[INFO|trainer.py:2959] 2026-12-08 21:56:45,848 >>   Num examples = 180
+[INFO|trainer.py:2959] 2026-12-08 22:03:07,496 >>   Num examples = 180
+[INFO|trainer.py:2959] 2026-12-08 22:09:44,792 >>   Num examples = 180
+[INFO|trainer.py:2959] 2026-12-08 22:16:06,482 >>   Num examples = 180
+{'train_runtime': '1577', 'train_samples_per_second': '22.32', 'train_steps_per_second': '0.697', 'train_loss': '1.749', 'parallelism/dp_size': 4, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 4, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 23970834, 'epoch': '1.952'}
+12/08/2026 22:16:30 - INFO - halo.entrypoints.script - SFT training completed successfully!
+EXTRACTED_DUAL_STATE_V3: 109 tensors -> /work/checkpoints_v3/nemotron_3p5_lightning_zero_kv_dual_state_v3_multidomain.safetensors
+Source logs/v4_train_arm1_gqa_only.log
+babb7d450720316cc4c11d1a839c24a4102d798b19c13afa9d414a8f99d8459f  logs/v4_train_arm1_gqa_only.log
+12/09/2026 00:55:28 - INFO - halo.data.sources.loading - Loading dataset from local file: /work/data/multidomain_12k/train_v3_merged_all.jsonl
+12/09/2026 00:55:43 - INFO - halo.model_loading.parallel.mtp_head - Zero-KV Dual-State MTP head attached at mtp: 85157376 parameters on this rank, block_size=6, anchors_per_row=112, scope=head_only, loss=soft.
+12/09/2026 00:55:45 - INFO - halo.data.pipeline.rejected_rows - Filtered out 294/18494 examples (1.6%) rejected during processing (checked via input_ids)
+[INFO|trainer.py:1619] 2026-12-09 00:55:47,437 >>   Num examples = 18,020
+[INFO|trainer.py:1626] 2026-12-09 00:55:47,437 >>   Gradient Accumulation steps = 4
+[INFO|trainer.py:1627] 2026-12-09 00:55:47,437 >>   Total optimization steps = 550
+[INFO|trainer.py:2959] 2026-12-09 00:55:47,449 >>   Num examples = 180
+[INFO|trainer.py:2959] 2026-12-09 01:02:17,610 >>   Num examples = 180
+[INFO|trainer.py:2959] 2026-12-09 01:08:37,057 >>   Num examples = 180
+{'train_runtime': '796.1', 'train_samples_per_second': '22.11', 'train_steps_per_second': '0.691', 'train_loss': '1.497', 'parallelism/dp_size': 4, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 4, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 11993206, 'epoch': '0.9765'}
+12/09/2026 01:09:03 - INFO - halo.entrypoints.script - SFT training completed successfully!
+EXTRACTED: 61 tensors -> /work/checkpoints_v4/arm1_gqa_only_550.safetensors
+Source logs/v4_train_arm1_gqa_only_2200.log
+1f11a7118588e36222634266314baead758d94525ba31b009cfffcbb696d5dcb  logs/v4_train_arm1_gqa_only_2200.log
+12/09/2026 01:55:42 - INFO - halo.data.sources.loading - Loading dataset from local file: /work/data/multidomain_12k/train_v3_merged_all.jsonl
+12/09/2026 01:55:56 - INFO - halo.model_loading.parallel.mtp_head - Zero-KV Dual-State MTP head attached at mtp: 85157376 parameters on this rank, block_size=6, anchors_per_row=112, scope=head_only, loss=soft.
+12/09/2026 01:55:58 - INFO - halo.data.pipeline.rejected_rows - Filtered out 294/18494 examples (1.6%) rejected during processing (checked via input_ids)
+[INFO|trainer.py:1619] 2026-12-09 01:56:00,314 >>   Num examples = 18,020
+[INFO|trainer.py:1626] 2026-12-09 01:56:00,314 >>   Gradient Accumulation steps = 4
+[INFO|trainer.py:1627] 2026-12-09 01:56:00,314 >>   Total optimization steps = 1,650
+[INFO|trainer.py:2959] 2026-12-09 01:56:00,326 >>   Num examples = 180
+[INFO|trainer.py:2959] 2026-12-09 02:08:31,881 >>   Num examples = 180
+[INFO|trainer.py:2959] 2026-12-09 02:21:00,734 >>   Num examples = 180
+[INFO|trainer.py:2959] 2026-12-09 02:33:29,724 >>   Num examples = 180
+{'train_runtime': '2277', 'train_samples_per_second': '23.19', 'train_steps_per_second': '0.725', 'train_loss': '1.282', 'parallelism/dp_size': 4, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 4, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 35941887, 'epoch': '2.927'}
+12/09/2026 02:33:57 - INFO - halo.entrypoints.script - SFT training completed successfully!
+EXTRACTED: 61 tensors -> /work/checkpoints_v4/arm1_gqa_only_2200.safetensors

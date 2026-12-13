@@ -1,0 +1,39 @@
+{
+  "plain_ar": {
+    "tokens_per_second": 30.419724381572085,
+    "speedup_vs_ar": 1.0,
+    "total_tokens": 2048,
+    "elapsed_seconds": 67.32473885400009,
+    "exact_greedy_parity": true
+  },
+  "release_mtp_1p3b_moe": {
+    "tokens_per_second": 37.13240151401375,
+    "speedup_vs_ar": 1.2206685717543229,
+    "mean_accepted_tokens_per_step": 1.8495013599274706,
+    "slot1_acceptance_rate": 0.8495013599274706,
+    "exact_greedy_match_rate": 0.25,
+    "max_first_split_logprob_gap": 1.5000000596046448,
+    "max_self_prefill_logprob_gap": 3.0,
+    "within_halo_bf16_1logprob_bar": false
+  },
+  "v4_gqa_2200_dynamic": {
+    "tokens_per_second": 54.6837380219127,
+    "speedup_vs_ar": 1.7976408114676896,
+    "mean_accepted_tokens_per_step": 2.955072463768116,
+    "mean_chosen_block_size": 2.1710144927536232,
+    "exact_greedy_match_rate": 0.25,
+    "max_first_split_logprob_gap": 1.8750001043081284,
+    "max_self_prefill_logprob_gap": 1.375,
+    "within_halo_bf16_1logprob_bar": false
+  },
+  "v4_gqa_2200_fixed_k6": {
+    "tokens_per_second": 62.216809995152985,
+    "speedup_vs_ar": 2.0452785572522547,
+    "mean_accepted_tokens_per_step": 3.917624521072797,
+    "mean_chosen_block_size": 5.825670498084291,
+    "exact_greedy_match_rate": 0.4375,
+    "max_first_split_logprob_gap": 1.25,
+    "max_self_prefill_logprob_gap": 2.125,
+    "within_halo_bf16_1logprob_bar": false
+  }
+}

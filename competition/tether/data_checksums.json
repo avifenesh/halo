@@ -1,0 +1,21 @@
+{
+  "pilot": {
+    "rows": 4096,
+    "sha256": "af6a7b4a77668137fe26f4bbdfc05928cb049d9e1c41e00c6358440af15a9259",
+    "archive_sha256": "aeb7381fb754fbefef96ba0f2e0447ac71e9543b7201a431d105dcb67305776a"
+  },
+  "domains": {
+    "rows": 11998,
+    "sha256": "cbce0d77525514e1132d460d35e7b86ba6203be1b7433fb3c22c1b186a560c77",
+    "archive_sha256": "565216c71c8b0272245268da4e423cd25228bab006f3a320d8976706c170f428"
+  },
+  "turns": {
+    "rows": 2400,
+    "sha256": "88b1e3aba4e3689cb5168784dc802e2e92c8c77f1861946cd75b5cfb639a17a7",
+    "archive_sha256": "00734d2fe63cef6ec6656ed619a95d19ee6c4c671d34de4142a82bb2e764f864"
+  },
+  "merged": {
+    "rows": 18494,
+    "sha256": "4c7c9d665f3c8c19a4cfb6d505e928ef11a019be3cd202c734dfcce3e0577b21"
+  }
+}

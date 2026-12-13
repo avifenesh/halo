@@ -1,0 +1,175 @@
+{
+  "date": "2026-12-13",
+  "purpose": "Final reference check against the sources cited in the Tether writeup",
+  "transport": "Firecrawl MCP",
+  "papers": [
+    {
+      "title": "DFlash: Block Diffusion for Flash Speculative Decoding",
+      "link": "https://arxiv.org/abs/2602.06036",
+      "requests": [
+        {
+          "name": "firecrawl_research_inspect_paper",
+          "arguments": {
+            "paperId": "arxiv:2602.06036"
+          }
+        },
+        {
+          "name": "firecrawl_research_read_paper",
+          "arguments": {
+            "paperId": "arxiv:2602.06036",
+            "question": "How does parallel block drafting condition on the target model, and what cache does the draft keep?",
+            "k": 2
+          }
+        }
+      ],
+      "returned_passages": 2
+    },
+    {
+      "title": "Draft in Parallel, Condition Through Depth: Adjacent Causal Injection for Speculative Decoding",
+      "link": "https://arxiv.org/abs/2609.36173",
+      "requests": [
+        {
+          "name": "firecrawl_research_inspect_paper",
+          "arguments": {
+            "paperId": "arxiv:2609.36173"
+          }
+        },
+        {
+          "name": "firecrawl_research_read_paper",
+          "arguments": {
+            "paperId": "arxiv:2609.36173",
+            "question": "How does the drafter condition the next guess on prior token choices?",
+            "k": 2
+          }
+        }
+      ],
+      "returned_passages": 2
+    },
+    {
+      "title": "AngelSpec: Towards Real-World High Performance Inference with Speculative Decoding",
+      "link": "https://arxiv.org/abs/2607.25852",
+      "requests": [
+        {
+          "name": "firecrawl_research_inspect_paper",
+          "arguments": {
+            "paperId": "arxiv:2607.25852"
+          }
+        },
+        {
+          "name": "firecrawl_research_read_paper",
+          "arguments": {
+            "paperId": "arxiv:2607.25852",
+            "question": "Which serving bottlenecks and draft depth policies affect throughput as concurrency increases?",
+            "k": 2
+          }
+        }
+      ],
+      "returned_passages": 2
+    },
+    {
+      "title": "D-PACE: Dynamic Position-Aware Cross-Entropy for Parallel Speculative Drafting",
+      "link": "https://arxiv.org/abs/2605.18810",
+      "requests": [
+        {
+          "name": "firecrawl_research_inspect_paper",
+          "arguments": {
+            "paperId": "arxiv:2605.18810"
+          }
+        },
+        {
+          "name": "firecrawl_research_read_paper",
+          "arguments": {
+            "paperId": "arxiv:2605.18810",
+            "question": "What training loss is applied by draft position?",
+            "k": 2
+          }
+        }
+      ],
+      "returned_passages": 2
+    },
+    {
+      "title": "Multi-Token Prediction Done Right",
+      "link": "https://arxiv.org/abs/2610.38331",
+      "requests": [
+        {
+          "name": "firecrawl_research_inspect_paper",
+          "arguments": {
+            "paperId": "arxiv:2610.38331"
+          }
+        },
+        {
+          "name": "firecrawl_research_read_paper",
+          "arguments": {
+            "paperId": "arxiv:2610.38331",
+            "question": "How is the MTP objective supervised with soft targets?",
+            "k": 2
+          }
+        }
+      ],
+      "returned_passages": 2
+    },
+    {
+      "title": "HybridSpec: Throughput-Aware Speculative Decoding for Hybrid GDN-MoE Models",
+      "link": "https://arxiv.org/abs/2611.04055",
+      "requests": [
+        {
+          "name": "firecrawl_research_inspect_paper",
+          "arguments": {
+            "paperId": "arxiv:2611.04055"
+          }
+        },
+        {
+          "name": "firecrawl_research_read_paper",
+          "arguments": {
+            "paperId": "arxiv:2611.04055",
+            "question": "How does the drafter choose its speculation budget as batch size grows in a hybrid model?",
+            "k": 2
+          }
+        }
+      ],
+      "returned_passages": 2
+    },
+    {
+      "title": "ReplaySSM: Cache SSM Inputs, Not State",
+      "link": "https://arxiv.org/abs/2610.13778",
+      "requests": [
+        {
+          "name": "firecrawl_research_inspect_paper",
+          "arguments": {
+            "paperId": "arxiv:2610.13778"
+          }
+        },
+        {
+          "name": "firecrawl_research_read_paper",
+          "arguments": {
+            "paperId": "arxiv:2610.13778",
+            "question": "Which activations are cached and which states are recomputed for recurrent models?",
+            "k": 2
+          }
+        }
+      ],
+      "returned_passages": 2
+    },
+    {
+      "title": "MoE-Spec: Expert Budgeting for Efficient Speculative Decoding",
+      "link": "https://arxiv.org/abs/2602.16052",
+      "requests": [
+        {
+          "name": "firecrawl_research_inspect_paper",
+          "arguments": {
+            "paperId": "arxiv:2602.16052"
+          }
+        },
+        {
+          "name": "firecrawl_research_read_paper",
+          "arguments": {
+            "paperId": "arxiv:2602.16052",
+            "question": "How do expert activation costs affect efficiency when verifying speculative tokens?",
+            "k": 2
+          }
+        }
+      ],
+      "returned_passages": 2
+    }
+  ]
+}

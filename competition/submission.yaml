@@ -31,9 +31,9 @@ run:
     from functools import partial
     from pathlib import Path
 
-    # The submitted checkout evaluates the frozen model and all three draft settings together.
-    if Path('halo/models/mtp/dual_state.py').is_file():
-        os.execlp('bash', 'bash', 'artifacts/nemotron_dual_state/eval16.sh')
+    # The post-training run uses four GPUs. finetune.eval_command scores both models on one.
+    if Path('competition/tether/train.py').is_file():
+        os.execlp('python3', 'python3', 'competition/tether/train.py')
 
     # Stock Halo 1.3.0 has no Tether head. Measure Plain on the same held-out inputs.
     import pyarrow.parquet as pq
@@ -123,10 +123,10 @@ run:
     ar_tps = ar_total_tok / ar_total_s
     print(json.dumps({'plain_ar': {'tokens_per_second': ar_tps, 'total_tokens': ar_total_tok, 'elapsed_seconds': ar_total_s}}))
     PY
-  config: ""
-  gpus: 1
+  config: "competition/tether/v4_arm1_gqa_only_2200.yaml"
+  gpus: 4
   hardware: "RTX 6000 PRO"
-  minutes: 4.25
+  minutes: 84
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -138,7 +138,7 @@ result:
   value: 81.818
   repeats: 3
   seed: 42
-  conditions: "Halo 1.3.0, one RTX PRO 6000 Blackwell 96 GB, BF16 target a9904d24bcc1d289a1950fa9d2b978c47cf903b9. Greedy decoding, batch 1, first 16 eligible UltraChat 200k test_sft prompts at 8049631c405ae6576f93f445c6b8166f76f5505a, 128 new tokens maximum, three repeats. Seed 42 applies to training. Mean decode tok/s and sample SD were 40.585 ± 0.158 for Plain, 49.400 ± 0.147 for release MTP, 72.266 ± 0.160 for dynamic Tether and 81.818 ± 0.529 for fixed K=6 (2.016× Plain). All include the FP32 Mamba state contraction fix. The other points include a separate vLLM 0.32.0 sweep on the same GPU type with 256 new tokens maximum, max_model_len 12288, gpu_memory_utilization 0.90, 1–128 clients and four domains. Server summaries use geometric means. The 512-token points use arithmetic means across domains."
+  conditions: "Halo 1.3.0, one RTX PRO 6000 Blackwell 96 GB, BF16 target a9904d24bcc1d289a1950fa9d2b978c47cf903b9. Greedy decoding, batch 1, first 16 eligible UltraChat 200k test_sft prompts at 8049631c405ae6576f93f445c6b8166f76f5505a, 128 new tokens maximum, three repeats. Seed 42 applies to training. Mean decode tok/s and sample SD were 40.585 ± 0.158 for Plain, 49.400 ± 0.147 for release MTP, 72.266 ± 0.160 for dynamic Tether and 81.818 ± 0.529 for fixed K=6 (2.016× Plain). All include the FP32 Mamba state contraction fix. The other points include a separate vLLM 0.32.0 sweep on the same GPU type with 256 new tokens maximum, max_model_len 12288, gpu_memory_utilization 0.90, 1–128 clients and four domains. Server summaries use geometric means. Four-domain points use arithmetic means of the recorded rates. The three repeats apply to the eager evaluation. The separate serving and edge sweeps have one observation per measured cell."
   points:
     - {label: "halo_eager_plain_ar_3rep", baseline: 40.585, value: 40.585}
     - {label: "halo_eager_shipped_release_1p3b_mtp_3rep", baseline: 40.585, value: 49.400}
@@ -215,7 +215,7 @@ result:
     - {label: "vllm_p512_c64_4domain_mean_release_mtp_k1_vs_plain", baseline: 1974.7, value: 2311.0}
     - {label: "vllm_p512_c64_4domain_mean_release_mtp_tuned_vs_plain", baseline: 1974.7, value: 1797.8}
     - {label: "vllm_p512_c64_4domain_mean_shipped_dspark_vs_plain", baseline: 1974.7, value: 1298.9}
-    - {label: "vllm_p512_c96_4domain_mean_tether_k2_vs_plain", baseline: 2338.3, value: 2956.6}
+    - {label: "vllm_p512_c96_4domain_mean_tether_k2_vs_plain", baseline: 2338.2925, value: 2956.5475}
     - {label: "vllm_p512_c96_4domain_mean_tether_dyn_vs_plain", baseline: 2338.3, value: 2944.7}
     - {label: "vllm_p512_c96_4domain_mean_trained_dflash2_vs_plain", baseline: 2338.3, value: 1955.3}
     - {label: "vllm_p512_c96_4domain_mean_shipped_dflash_vs_plain", baseline: 2338.3, value: 1539.9}
@@ -247,7 +247,7 @@ result:
     - {label: "vllm_turn3_p2048_c1_4domain_mean_tether_dyn_vs_plain", baseline: 181.6, value: 261.2}
     - {label: "vllm_turn3_p2048_c16_4domain_mean_tether_dyn_vs_plain", baseline: 769.2, value: 1007.0}
     - {label: "vllm_turn4_p4096_c1_4domain_mean_tether_dyn_vs_plain", baseline: 173.7, value: 237.8}
-    - {label: "vllm_turn4_p4096_c16_4domain_mean_tether_dyn_vs_plain", baseline: 621.4, value: 747.9}
+    - {label: "vllm_turn4_p4096_c16_4domain_mean_tether_dyn_vs_plain", baseline: 621.4175, value: 747.8475}
     - {label: "vllm_8b_116cell_geomean_tether_roofline96_vs_plain", baseline: 409.57, value: 477.94}
     - {label: "vllm_8b_116cell_geomean_tether_roofline64_vs_plain", baseline: 409.57, value: 477.62}
     - {label: "vllm_8b_kv_blocks_tether_roofline96_vs_plain", baseline: 4273, value: 4179}
@@ -297,16 +297,12 @@ optimization:
 # ------------------------------------------------------------------------------------------------------------
 finetune:
   checkpoint: "https://huggingface.co/Avifenesh/Nemotron-3.5-Lightning-30B-A3B-Tether"
-  recipe: "examples/sft/nemotron_h/nemotron-3.5-lightning-dual-state-drafter.yaml"
-  command: "torchrun --nproc_per_node=4 scripts/training/sft.py examples/sft/nemotron_h/nemotron-3.5-lightning-dual-state-drafter.yaml --report_to=none --seed=42"
-  dataset: "https://huggingface.co/datasets/Avifenesh/nemotron-tether-onpolicy-multidomain"
-  dataset_code: "scripts/data/harvest_multidomain_nemotron_vllm.py"
+  recipe: "competition/tether/v4_arm1_gqa_only_2200.yaml"
+  command: "python3 competition/tether/train.py"
+  dataset: "https://huggingface.co/datasets/Avifenesh/nemotron-tether-30b-replay"
+  dataset_code: "scripts/data/prepare_tether_30b.py"
   generated_with:
-    - "rtx-6000-pro: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 (18,494 collected conversations, 15,352 unique rows in train_30b across prose, software, agentic, structured, 64-8,192 tokens, and 1st-4th turns via halo:vllm-0.32.0)"
-    - "rtx-6000-pro: nvidia/Nemotron-H-8B-Reasoning-128K (14,380 SHA-256-disjoint on-policy greedy conversations in train_8b across prose, software, agentic, structured, 1st-4th turns, and 2K-6K context via halo:vllm-0.32.0)"
-    - "rtx-6000-pro: nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16 (4,000 SHA-256-disjoint TP=4 on-policy greedy conversations across prose, software, agentic, structured, 1st-4th turns, and 2K-6K context via halo:vllm-0.32.0)"
-    - "nebius-token-factory: nvidia/Nemotron-3.5-Super-VL (12,000 SHA-256-disjoint on-policy greedy conversations via 96 parallel streams: 14,169 API requests, 5,596,779 prompt tokens + 7,668,921 completion tokens = 13,265,700 total tokens)"
-    - "baseten: nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B (1,780 SHA-256-disjoint on-policy greedy conversations via 18 parallel streams: 2,077 API requests, 760,480 prompt tokens + 1,135,656 completion tokens = 1,896,136 total tokens)"
+    - "rtx-6000-pro: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16"
   eval_command: "bash artifacts/nemotron_dual_state/eval16.sh"
   eval_data: "artifacts/nemotron_dual_state/ultrachat_test_sft_16.jsonl"
   post: "https://x.com/avi_fenesh/status/2131683060290564376"
@@ -315,7 +311,7 @@ finetune:
 # 6. Best-use tracks                                                               (anything in partner_tracks)
 # ------------------------------------------------------------------------------------------------------------
 partner:
-  used: "I used Firecrawl to review eight papers on speculative decoding. For the 120B extension, Nebius Token Factory produced 12,000 conversations in 14,169 calls (13,265,700 tokens) and Baseten produced 1,780 in 2,077 calls (1,896,136 tokens). The interactive writeup on Hugging Face Spaces includes 2,644 server and 738 edge measurements."
+  used: "I checked eight papers with Firecrawl Research Index in 16 calls. For the 120B transfer test, Nebius Token Factory produced 12,000 conversations in 14,169 calls (13,265,700 tokens). Baseten produced 1,780 in 2,077 calls (1,896,136 tokens). The generator is scripts/data/harvest_120b_api_parallel.py. Counts and paper requests are in competition/tether/api_counts.json and paper_checks.json. Hugging Face hosts the writeup, data and weights. InstaBox supplied the RTX 5090 and the separate RTX PRO 6000 replay."
   url: "https://huggingface.co/spaces/Avifenesh/nemotron-tether"
   video: ""
 
@@ -323,7 +319,8 @@ partner:
 # 7. Which submission is judged, and the rest                                                   (every track)
 # ------------------------------------------------------------------------------------------------------------
 final_review: true
-trajectories: []
+trajectories:
+  - "competition/tether/trajectories.tar.gz"
 builds_on:
   - "DFlash: Block Diffusion for Flash Speculative Decoding — https://arxiv.org/abs/2602.06036"
   - "Draft in Parallel, Condition Through Depth: Adjacent Causal Injection for Speculative Decoding — https://arxiv.org/abs/2609.36173"
@@ -333,6 +330,22 @@ builds_on:
   - "HybridSpec: Throughput-Aware Speculative Decoding for Hybrid GDN-MoE Models — https://arxiv.org/abs/2611.04055"
   - "ReplaySSM: Cache SSM Inputs, Not State — https://arxiv.org/abs/2610.13778"
   - "MoE-Spec: Expert Budgeting for Efficient Speculative Decoding — https://arxiv.org/abs/2602.16052"
+  - "Halo 1.3.0, upstream commit d18283633f241412d888c2d9a3c3858698be38bd"
+  - "NVIDIA Nemotron 3.5 Lightning 30B BF16 — https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16/tree/a9904d24bcc1d289a1950fa9d2b978c47cf903b9"
+  - "vLLM 0.32.0 (server) and 0.34.0 (edge) — https://github.com/vllm-project/vllm"
+  - "The Transformers FP32 Mamba state fix — https://github.com/huggingface/transformers/pull/51892"
+  - "NousResearch/Hermes-3-Dataset (prompt source reference) — https://huggingface.co/datasets/NousResearch/Hermes-3-Dataset/tree/b1fddbdcae4e6714889365d1e6ce266a45289cc9"
+  - "nvidia/Llama-Nemotron-Post-Training-Dataset (prompt source reference) — https://huggingface.co/datasets/nvidia/Llama-Nemotron-Post-Training-Dataset/tree/ab2a40d258a6a4d9d4c277d702aeea445081766c"
+  - "ise-uiuc/Magicoder-Evol-Instruct-110K (prompt source reference) — https://huggingface.co/datasets/ise-uiuc/Magicoder-Evol-Instruct-110K/tree/b0079beaa0361d82412520b873715bee59cc7dd4"
+  - "glaiveai/glaive-function-calling-v2 (prompt source reference) — https://huggingface.co/datasets/glaiveai/glaive-function-calling-v2/tree/e7f4b6456019f5d8bcb991ef0dd67d8ff23221ac"
+  - "HuggingFaceH4/ultrachat_200k (prompt source reference) — https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k/tree/8049631c405ae6576f93f445c6b8166f76f5505a"
+  - "Supporting comparison model — https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16/tree/fb0ee0bc6b3f70342afd8d84cb80dbadbaa8a1fe"
+  - "Supporting comparison model — https://huggingface.co/nvidia/Nemotron-H-8B-Reasoning-128K/tree/2dcbcfd95b103843b6ad8e79690f34480ce5a5ae"
+  - "Supporting comparison model — https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-NVFP4/tree/bee7596271d1495f6992ae224aefde4410e816b8"
+  - "Supporting comparison model — https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4/tree/ae1368329b1fc76b71534c5d04b87b35d9cc6e15"
+  - "Supporting comparison model — https://huggingface.co/mlx-community/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-DSpark-bf16/tree/1bf1243cccbd5895ddef08e97cd18c63a49c2d16"
+  - "Supporting comparison model — https://huggingface.co/SergiioB/Nemotron-3.5-Lightning-30B-A3B-DFlash-BF16/tree/178242e7b226c03e91d5c30f77b9ee3190bc8fb1"
+  - "Supporting comparison model — https://huggingface.co/RedHatAI/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B.dspark/tree/6ae7c251d475a6fc2ec2066b28bbef0e69ce236c"
 writeup: "https://huggingface.co/spaces/Avifenesh/nemotron-tether"
 artifacts:
   - "artifacts/nemotron_dual_state/standalone_rep_0.json"
@@ -364,11 +377,58 @@ artifacts:
   - "artifacts/nemotron_120b_v4/vllm_matrix_36/v4_18k_e12_fixed_k1.json"
   - "artifacts/vllm_upstream/vllm_0.32.0_zero_kv_dual_state.patch"
   - "artifacts/nemotron_edge_kv_stress/edge_kv_bandwidth_summary.json"
+  - "competition/tether/training.txt"
+  - "competition/tether/data_checksums.json"
+  - "competition/tether/source_checksums.json"
+  - "competition/tether/paper_checks.json"
+  - "competition/tether/api_counts.json"
+  - "competition/tether/replay-stock.json"
+  - "competition/tether/replay-submitted.json"
+  - "artifacts/nemotron_h_8b_v4/vllm_matrix/plain_8b.json"
+  - "artifacts/nemotron_h_8b_v4/vllm_matrix/v4_gqa_tf_8b_dynamic.json"
+  - "artifacts/nemotron_h_8b_v4/vllm_matrix/v4_gqa_tf_8b_fixed_k1.json"
+  - "artifacts/nemotron_h_8b_v4/vllm_matrix/v4_gqa_tf_8b_fixed_k2.json"
+  - "artifacts/nemotron_h_8b_v4/vllm_matrix/v4_gqa_tf_8b_roofline_64.json"
+  - "artifacts/nemotron_h_8b_v4/vllm_matrix/v4_gqa_tf_8b_roofline_96.json"
+  - "artifacts/nemotron_h_8b_v4/vllm_matrix/v4_ssm_gqa_tf_8b_dynamic.json"
+  - "artifacts/nemotron_h_8b_v4/vllm_matrix/v4_ssm_gqa_tf_8b_roofline_96.json"
+  - "artifacts/nemotron_120b_v4/vllm_matrix_36/plain_120b.json"
+  - "artifacts/nemotron_120b_v4/vllm_matrix_36/release_mtp_120b_k1.json"
+  - "artifacts/nemotron_120b_v4/vllm_matrix_36/v4_gqa_tf_120b_dynamic.json"
+  - "artifacts/nemotron_120b_v4/vllm_matrix_36/v4_gqa_tf_120b_fixed_k1.json"
+  - "artifacts/nemotron_120b_v4/vllm_matrix_36/v4_gqa_tf_120b_fixed_k2.json"
+  - "artifacts/nemotron_edge_kv_stress/dgx_spark_gb10/spark_gb10_120b_nvfp4_dspark.json"
+  - "artifacts/nemotron_edge_kv_stress/dgx_spark_gb10/spark_gb10_120b_nvfp4_plain.json"
+  - "artifacts/nemotron_edge_kv_stress/dgx_spark_gb10/spark_gb10_120b_nvfp4_release_mtp.json"
+  - "artifacts/nemotron_edge_kv_stress/dgx_spark_gb10/spark_gb10_120b_nvfp4_zerokv_v4_dyn.json"
+  - "artifacts/nemotron_edge_kv_stress/dgx_spark_gb10/spark_gb10_120b_nvfp4_zerokv_v4_k2.json"
+  - "artifacts/nemotron_edge_kv_stress/dgx_spark_gb10/spark_gb10_30b_dflash.json"
+  - "artifacts/nemotron_edge_kv_stress/dgx_spark_gb10/spark_gb10_30b_dspark.json"
+  - "artifacts/nemotron_edge_kv_stress/dgx_spark_gb10/spark_gb10_30b_plain.json"
+  - "artifacts/nemotron_edge_kv_stress/dgx_spark_gb10/spark_gb10_30b_release_mtp.json"
+  - "artifacts/nemotron_edge_kv_stress/dgx_spark_gb10/spark_gb10_30b_zerokv_v4_dyn.json"
+  - "artifacts/nemotron_edge_kv_stress/dgx_spark_gb10/spark_gb10_30b_zerokv_v4_k2.json"
+  - "artifacts/nemotron_edge_kv_stress/dgx_spark_gb10/spark_gb10_8b_plain.json"
+  - "artifacts/nemotron_edge_kv_stress/dgx_spark_gb10/spark_gb10_8b_zerokv_v4_dyn.json"
+  - "artifacts/nemotron_edge_kv_stress/rtx5090_32gb/rtx5090_24gb_cliff_30b_dflash.json"
+  - "artifacts/nemotron_edge_kv_stress/rtx5090_32gb/rtx5090_24gb_cliff_30b_dspark.json"
+  - "artifacts/nemotron_edge_kv_stress/rtx5090_32gb/rtx5090_24gb_cliff_30b_plain.json"
+  - "artifacts/nemotron_edge_kv_stress/rtx5090_32gb/rtx5090_24gb_cliff_30b_release_mtp.json"
+  - "artifacts/nemotron_edge_kv_stress/rtx5090_32gb/rtx5090_24gb_cliff_30b_zerokv_v4.json"
+  - "artifacts/nemotron_edge_kv_stress/rtx5090_32gb/rtx5090_30b_nvfp4_dflash.json"
+  - "artifacts/nemotron_edge_kv_stress/rtx5090_32gb/rtx5090_30b_nvfp4_dspark.json"
+  - "artifacts/nemotron_edge_kv_stress/rtx5090_32gb/rtx5090_30b_nvfp4_plain.json"
+  - "artifacts/nemotron_edge_kv_stress/rtx5090_32gb/rtx5090_30b_nvfp4_release_mtp.json"
+  - "artifacts/nemotron_edge_kv_stress/rtx5090_32gb/rtx5090_30b_nvfp4_zerokv_v4_dyn.json"
+  - "artifacts/nemotron_edge_kv_stress/rtx5090_32gb/rtx5090_30b_nvfp4_zerokv_v4_k2.json"
+  - "artifacts/nemotron_edge_kv_stress/rtx5090_32gb/rtx5090_8b_plain.json"
+  - "artifacts/nemotron_edge_kv_stress/rtx5090_32gb/rtx5090_8b_zerokv_v4_dyn.json"
 agents:
   - {name: "Antigravity", model: "google/gemini-3.1-pro"}
-  - {name: "Antigravity", model: "Gemini Neon"}
-  - {name: "Codex", model: "Astra 6.3"}
+  - {name: "Antigravity", model: "gemini-4-carbon-medium"}
+  - {name: "Antigravity", model: "gemini-4-neon-xhigh"}
+  - {name: "Codex", model: "gpt-6.3-astra"}
   - {name: "Codex", model: "GPT-6"}
-notes: "I trained the 30B head for 2,200 steps on the train_30b split (15,352 rows, dataset version 3fc830d9af6f45aa788b20afa80d8fa419b7c8cd). It reads the KV caches at layers 19, 26, 33 and 42 and the hidden state after the last nine layers. Token feedback reranks 64 candidates. The commands pin drafter 81170f80ea4cfa4ba1673ca0183212a47ddf0fe7. The submitted checkout evaluates Plain, release MTP and both Tether settings in one process. On stock Halo, run.command times Plain alone with the same prompt digest, warmup and decode loop. The recorded Plain score comes from the paired run with the FP32 fix. In a separate check on an InstaBox RTX PRO 6000 Server Edition, stock Halo ran Plain at 31.08 tok/s. The submitted checkout ran Plain at 30.42 and Tether K=6 at 62.22 tok/s (2.05×), with 7/16 full matches. The submitted command took 255 seconds with public downloads cached. The score uses the original three paired repeats. The historical JSON also contains an SSM variant. In vLLM, dynamic Tether used K=3 through 16 scheduled requests and K=2 above 16. It kept 1,919 of 1,980 cache blocks. Over 116 workloads it reached 688.83 tok/s against 666.89 for DSpark and 531.44 for Plain. The 8B and 120B runs test transfer to other targets. The 738 edge measurements use vLLM 0.34.0. Supporting files list the individual runs. The optional vLLM 0.32.0 patch adds the proposer as an importable module. The serving scripts load it directly."
-limitations: "In each of the three original Halo runs, fixed K=6 matched 6/16 Plain outputs, dynamic Tether 5/16 and release MTP 4/16. The largest first-split log-probability gap was 1.25 for both Tether settings and 1.50 for MTP, above the 1.0 threshold. The largest K=6 self-prefill gap was 2.25. At 512 prompt tokens and one client, DSpark led 283.02 to 267.36 tok/s. At 128 clients, dynamic Tether reached 2,644.06 tok/s against 3,334.90 with fixed K=2. The third reserved slot may have forced a second wave. Batch sizes were not logged. On 120B BF16, K=1 trailed release MTP at 739.75 vs 755.96 tok/s. On DGX Spark 120B NVFP4, DSpark led dynamic Tether 64.08 to 61.60. The 5090 memory cap simulates a smaller budget. Throughput alone does not measure answer quality."
+notes: "I trained the head in four Halo runs with seed 42. The six-layer precursor ran for 350 and 1,100 steps. I kept four layers, removed the SSM readers and added token feedback. The final two runs used 550 steps at a peak learning rate of 0.00055 and 1,650 at 0.00028. The recipe field points to the last stage. The launcher uses all four configs, the original data from f94c7a9029e8bd6ba54481539f9d11f351427431 and the source revisions documented in competition/tether/README.md. The 18,494 input rows have 15,352 distinct prompt hashes. Halo filtered 294 rows, then split 18,020 for training and 180 for validation. The first run used the 4,096-row pilot. The four recorded trainer times total about 84 minutes before setup. I tested the reconstructed input files, source and conversion separately. I have not retrained the four stages end to end from a clean checkout. On the submission branch run.command trains. On stock Halo the fallback only scores Plain. The paired evaluation in finetune.eval_command uses the released head at 81170f80ea4cfa4ba1673ca0183212a47ddf0fe7 and the same FP32 fix for every arm. The headline comes from three paired runs. A separate InstaBox replay gave 31.08 tok/s for stock Plain, 30.42 for submitted Plain and 62.22 for K=6 with 7/16 full matches in 255 seconds with cached downloads. The server and edge sweeps are supporting evidence. The 8B head is access-restricted pending clarification of its research terms. The 120B extension uses local and hosted Super VL generations described in the writeup. Only 30B is submitted. The session logs are partial exports, with private material, credentials and unrelated work removed."
+limitations: "In each of the three original Halo runs, fixed K=6 matched 6/16 Plain outputs, dynamic Tether 5/16 and release MTP 4/16. The largest first-split log-probability gap was 1.25 for both Tether settings and 1.50 for MTP, above the 1.0 threshold. The largest K=6 self-prefill gap was 2.25. At 512 prompt tokens and one client, DSpark led 283.02 to 267.36 tok/s. At 128 clients, dynamic Tether reached 2,644.06 tok/s against 3,334.90 with fixed K=2. The third reserved slot may have forced a second wave. Batch sizes were not logged. On 120B BF16, K=1 trailed release MTP at 739.75 vs 755.96 tok/s. On DGX Spark 120B NVFP4, DSpark led dynamic Tether 64.08 to 61.60. The 5090 memory cap simulates a smaller budget. Throughput alone does not measure answer quality. The recorded three repeats compare methods within the same patched evaluation process. The separate stock checkout check was one run. The 8B and 120B tests do not affect the 30B score."
 extra: {model: "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16"}

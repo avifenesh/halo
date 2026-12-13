@@ -1,3 +1,4 @@
+# Single-stage architecture example. Reproduce the released head with python3 competition/tether/train.py.
 # NVIDIA Nemotron 3.5 Lightning (nemotron_h) — FSDP2 head_only fit of the Zero-KV Dual-State parallel block drafter
 # (mtp.dual_state.*) over a frozen trunk on 4x 96 GB GPUs (PCIe or NVLink).
 # See agent-docs/optimization/mtp-heads.md#dual-state-block-drafter.
@@ -25,7 +26,7 @@ mtp_use_token_feedback: true
 mtp_min_acceptance_gain: 0.05
 
 # --- Dataset ---
-# Public SHA-256-disjoint on-policy multi-domain + multi-turn dataset generated from
+# The example uses a deduplicated conversation export. The four-stage recipe uses the complete rows generated from
 # NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 via scripts/data/harvest_multidomain_nemotron_vllm.py
 # and scripts/data/harvest_multiturn_longctx_nemotron.py.
 dataset:

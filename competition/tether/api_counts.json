@@ -1,0 +1,20 @@
+{
+  "started_at": 1796810117.8111732,
+  "total_queued": 14000,
+  "completed_conversations": 13780,
+  "failed_conversations": 220,
+  "nebius": {
+    "requests": 14169,
+    "prompt_tokens": 5596779,
+    "completion_tokens": 7668921,
+    "completed_conversations": 12000
+  },
+  "baseten": {
+    "requests": 2077,
+    "prompt_tokens": 760480,
+    "completion_tokens": 1135656,
+    "completed_conversations": 1780
+  },
+  "elapsed_s": 1263.6,
+  "aggregate_completion_tok_per_s": 6967.8
+}

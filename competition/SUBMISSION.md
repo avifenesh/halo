@@ -34,18 +34,14 @@ From the submission root, run this once per repeat on one RTX PRO 6000 in the Ha
 bash artifacts/nemotron_dual_state/eval16.sh
 ```
 
-The command pins the [target](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16/tree/a9904d24bcc1d289a1950fa9d2b978c47cf903b9) and [drafter](https://huggingface.co/Avifenesh/Nemotron-3.5-Lightning-30B-A3B-Tether/tree/81170f80ea4cfa4ba1673ca0183212a47ddf0fe7). The [manifest](submission.yaml) also includes a Plain-only path for stock Halo. The table uses the paired measurements with the FP32 fix.
+The [evaluation script](../artifacts/nemotron_dual_state/eval16.sh) pins the target and the head. In a separate InstaBox replay with cached downloads, stock Halo ran Plain at 31.08 tok/s. The submitted checkout ran Plain at 30.42 and K=6 at 62.22 with 7/16 full matches in 255 seconds.
 
-In a separate check on an InstaBox RTX PRO 6000 Server Edition, stock Halo ran Plain at 31.08 tok/s. The submitted checkout ran Plain at 30.42 and Tether K=6 at 62.22 tok/s (2.05×), with 7/16 full matches. The submitted command took 4.25 minutes with the downloads cached. The table above uses the original three runs.
+To retrain on four RTX PRO 6000 GPUs, run `python3 competition/tether/train.py`. I trained a six-layer precursor for 350 and 1,100 steps. I kept its last four draft layers, removed the SSM readers, added token feedback and trained for 550 and 1,650 more steps. The [full inputs](https://huggingface.co/datasets/Avifenesh/nemotron-tether-30b-replay) preserve 18,494 rows with 15,352 distinct prompt hashes. The [recipe and logs](tether/README.md) document the two learning-rate schedules for the final head, the data checks and the limits of my reconstruction.
 
 ## Limits
 
-In the separate vLLM 0.32.0 sweep, dynamic Tether averaged 688.83 tok/s geometrically over 116 workloads. DSpark reached 666.89 and Plain 531.44. At 512 prompt tokens DSpark led for one client. At 128 clients fixed K=2 reached 3,334.90 tok/s against 2,644.06 for dynamic. The third reserved slot may have forced a second wave.
+In the separate vLLM 0.32.0 sweep, dynamic Tether averaged 688.83 tok/s geometrically over 116 workloads. DSpark reached 666.89 and Plain 531.44. At 512 prompt tokens DSpark led for one client. At 128 clients fixed K=2 reached 3,334.90 tok/s against 2,644.06 for dynamic. The 8B and 120B numbers are transfer tests. I restricted 8B weight access while I check the base license.
 
-## What it builds on
+## Sources
 
-[DFlash](https://arxiv.org/abs/2602.06036) · [Adjacent causal injection](https://arxiv.org/abs/2609.36173) · [AngelSpec](https://arxiv.org/abs/2607.25852) · [D-PACE](https://arxiv.org/abs/2605.18810) · [Multi-token prediction](https://arxiv.org/abs/2610.38331) · [HybridSpec](https://arxiv.org/abs/2611.04055) · [ReplaySSM](https://arxiv.org/abs/2610.13778) · [MoE-Spec](https://arxiv.org/abs/2602.16052)
-
-## Acknowledgment
-
-- Rules read and accepted by: `@avifenesh`, `2026-12-09`
+[Prior work, data sources and partner usage](submission.yaml) · [Session excerpts](tether/trajectories.tar.gz) · [Serving runs](../artifacts/nemotron_dual_state/)

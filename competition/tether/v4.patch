@@ -1,0 +1,534 @@
+diff --git a/halo/configs/sft.py b/halo/configs/sft.py
+index 0d5dfec06d6dfd612a9d4f9cb9f883230a1a0ff3..4ef720b215e236701b3a9784ef0394552fe45d7c 100644
+--- a/halo/configs/sft.py
++++ b/halo/configs/sft.py
+@@ -173,11 +173,15 @@ class MtpArguments(ValidatedConfig):
+     )
+     mtp_block_size: int = field(
+         default=8,
+-        metadata={"help": "zero_kv_dual_state: parallel speculative block width drafted per anchor (in [1, 16])."},
++        metadata={
++            "help": "zero_kv_dual_state: parallel speculative block width drafted per anchor (in [1, 16])."
++        },
+     )
+     mtp_anchors_per_row: int = field(
+         default=64,
+-        metadata={"help": "zero_kv_dual_state: maximum stratified anchor positions trained per row."},
++        metadata={
++            "help": "zero_kv_dual_state: maximum stratified anchor positions trained per row."
++        },
+     )
+     mtp_use_target_kv: bool = field(
+         default=True,
+@@ -195,7 +199,9 @@ class MtpArguments(ValidatedConfig):
+     )
+     mtp_num_draft_layers: int = field(
+         default=4,
+-        metadata={"help": "zero_kv_dual_state: maximum number of paired Dual-State draft layers (in [1, 8])."},
++        metadata={
++            "help": "zero_kv_dual_state: maximum number of paired Dual-State draft layers (in [1, 8])."
++        },
+     )
+     mtp_ssm_pairing: MtpSsmPairing = field(
+         default="kv_blind_tail",
+diff --git a/halo/model_loading/parallel/mtp_head.py b/halo/model_loading/parallel/mtp_head.py
+index 3b7d3dd1069a79f3d4999f5f14faf911d3554337..618ee343dc35a43a749dd8f3e14567f3fb2dc0cb 100644
+--- a/halo/model_loading/parallel/mtp_head.py
++++ b/halo/model_loading/parallel/mtp_head.py
+@@ -249,9 +249,7 @@ def _draw_dual_state_head(
+         init_weights=partial(head.init_submodule_weights, trunk_init=backbone_with_layers(model)._init_weights),
+         prefix=path,
+     )
+-    cast_loaded_parameters(
+-        head, resolve_load_dtype(dtype, model.config), keep_fp32=pc.fp32_non_ep_params, ep_wrapped=False
+-    )
++    cast_loaded_parameters(head, resolve_load_dtype(dtype, model.config), keep_fp32=pc.fp32_non_ep_params, ep_wrapped=False)
+     return head
+
+
+diff --git a/halo/models/families/nemotron_h.py b/halo/models/families/nemotron_h.py
+index 8a6752bd7d2e7a8623a571081922b85f369578fb..d548e63003d8a654fc66d0ee3dfc9704022aea14 100644
+--- a/halo/models/families/nemotron_h.py
++++ b/halo/models/families/nemotron_h.py
+@@ -76,109 +76,10 @@ def _resolve_row_layout(seq_idx: torch.Tensor) -> _RowLayout:
+ _row_layout = TensorMemo(_resolve_row_layout)
+
+
+-def _fast_nograd_ssd_body(
+-    hidden_states,
+-    dt,
+-    A,
+-    B,
+-    C,
+-    chunk_size: int,
+-    D,
+-    dt_bias,
+-    initial_states,
+-    dt_softplus: bool,
+-    dt_limit: tuple[float, float],
+-):
+-    """Tensor-Core BF16 intra-chunk contractions paired with exact FP32 log-decays and inter-chunk state scan for
+-    gradient-free frozen-trunk passes (`mtp_train_scope: head_only`)."""
+-    batch, length, heads, head_dim = hidden_states.shape
+-    groups, state_size = B.shape[2:]
+-    q_heads = heads // groups
+-
+-    dt_f = dt.float() + dt_bias.float()
+-    if dt_softplus:
+-        dt_f = F.softplus(dt_f)
+-    dt_f = torch.clamp(dt_f, min=dt_limit[0], max=dt_limit[1])
+-
+-    pad_size = (chunk_size - length % chunk_size) % chunk_size
+-    hs_pad = nemotron_modeling.pad_tensor_by_size(hidden_states, pad_size)
+-    dt_pad = nemotron_modeling.pad_tensor_by_size(dt_f, pad_size)
+-    b_pad = nemotron_modeling.pad_tensor_by_size(B, pad_size)
+-    c_pad = nemotron_modeling.pad_tensor_by_size(C, pad_size)
+-
+-    chunks = hs_pad.shape[1] // chunk_size
+-    hs_c = hs_pad.reshape(batch, chunks, chunk_size, heads, head_dim)
+-    dt_c = dt_pad.reshape(batch, chunks, chunk_size, heads)
+-    x_bf16 = (hs_c.float() * dt_c.unsqueeze(-1)).to(torch.bfloat16)
+-    b_c = b_pad.reshape(batch, chunks, chunk_size, groups, state_size).to(torch.bfloat16)
+-    c_c = c_pad.reshape(batch, chunks, chunk_size, groups, state_size).to(torch.bfloat16)
+-
+-    a_c = (dt_c * A.float().view(1, 1, 1, heads)).permute(0, 3, 1, 2)
+-    a_cumsum = torch.cumsum(a_c, dim=-1)
+-    l_exp = torch.exp(nemotron_modeling.segment_sum(a_c))
+-
+-    cg = c_c.permute(0, 1, 3, 2, 4).reshape(batch * chunks * groups, chunk_size, state_size)
+-    bg = b_c.permute(0, 1, 3, 2, 4).reshape(batch * chunks * groups, chunk_size, state_size)
+-    g_mat = torch.bmm(cg, bg.transpose(1, 2)).float().reshape(batch, chunks, groups, 1, chunk_size, chunk_size)
+-    l_g = l_exp.reshape(batch, groups, q_heads, chunks, chunk_size, chunk_size).permute(0, 3, 1, 2, 4, 5)
+-    m_bf16 = (g_mat * l_g).to(torch.bfloat16).reshape(batch * chunks * heads, chunk_size, chunk_size)
+-
+-    xh = x_bf16.permute(0, 1, 3, 2, 4).reshape(batch * chunks * heads, chunk_size, head_dim)
+-    y_diag = torch.bmm(m_bf16, xh).reshape(batch, chunks, heads, chunk_size, head_dim).permute(0, 1, 3, 2, 4).float()
+-
+-    decay = torch.exp(a_cumsum[:, :, :, -1:] - a_cumsum).permute(0, 2, 3, 1).unsqueeze(-1)
+-    x_dec = (x_bf16.float() * decay).to(torch.bfloat16).reshape(batch, chunks, chunk_size, groups, q_heads * head_dim)
+-    x_dec_g = x_dec.permute(0, 1, 3, 2, 4).reshape(batch * chunks * groups, chunk_size, q_heads * head_dim)
+-    states = (
+-        torch.bmm(bg.transpose(1, 2), x_dec_g)
+-        .float()
+-        .reshape(batch, chunks, groups, state_size, q_heads, head_dim)
+-        .permute(0, 1, 2, 4, 5, 3)
+-        .reshape(batch, chunks, heads, head_dim, state_size)
+-    )
+-
+-    prev = (
+-        torch.zeros_like(states[:, :1])
+-        if initial_states is None
+-        else initial_states[:, None].to(dtype=states.dtype, device=states.device)
+-    )
+-    decay_chunk = nemotron_modeling.segment_sum(F.pad(a_cumsum[:, :, :, -1], (1, 0)))
+-    joined = torch.cat([prev, states], dim=1)
+-    new_states = torch.einsum("bzch,bzhpn->bchpn", torch.exp(decay_chunk).transpose(1, 3), joined)
+-    states_in, final_state = new_states[:, :-1], new_states[:, -1]
+-
+-    st_g = (
+-        states_in.reshape(batch, chunks, groups, q_heads * head_dim, state_size)
+-        .to(torch.bfloat16)
+-        .reshape(batch * chunks * groups, q_heads * head_dim, state_size)
+-    )
+-    y_off_raw = (
+-        torch.bmm(cg, st_g.transpose(1, 2))
+-        .float()
+-        .reshape(batch, chunks, groups, chunk_size, q_heads, head_dim)
+-        .permute(0, 1, 3, 2, 4, 5)
+-        .reshape(batch, chunks, chunk_size, heads, head_dim)
+-    )
+-    y_off = y_off_raw * torch.exp(a_cumsum).permute(0, 2, 3, 1).unsqueeze(-1)
+-
+-    res = D.float().view(1, 1, heads, 1) * hs_pad.float()
+-    out = (y_diag + y_off).reshape(batch, -1, heads, head_dim) + res
+-    return (out[:, :length] if pad_size > 0 else out), final_state
+-
+-
+ def _grouped_chunk_scan(hidden_states, dt, A, B, C, chunk_size, D, dt_bias, initial_states, dt_softplus, dt_limit):
+     """Upstream's chunk scan, with the state contractions per group, as a group's heads share B and C and upstream
+     copies them per head. Letters as upstream's: batch, chunk, l and s positions in a chunk, head, p head_dim, n state;
+     g a group and q a head within it. Returns the output and the state past the last chunk."""
+-    if (
+-        not torch.is_grad_enabled()
+-        and hidden_states.is_cuda
+-        and hidden_states.dtype == torch.bfloat16
+-        and hidden_states.shape[1] >= chunk_size
+-    ):
+-        return _fast_nograd_ssd_body(
+-            hidden_states, dt, A, B, C, chunk_size, D, dt_bias, initial_states, dt_softplus, dt_limit
+-        )
+     batch, length, heads, head_dim = hidden_states.shape
+     groups, state_size = B.shape[2:]
+     heads_per_group = heads // groups
+@@ -335,10 +236,8 @@ def _fp32_selective_state_update(
+         dt_f = dt_f.float()[..., None]
+
+         dA = torch.exp(dt_f * A.float())
+-        b_f = (
+-            B.float()
+-            .view(batch_size, num_groups, 1, state_size)
+-            .expand(batch_size, num_groups, heads_per_group, state_size)
++        b_f = B.float().view(batch_size, num_groups, 1, state_size).expand(
++            batch_size, num_groups, heads_per_group, state_size
+         )
+         b_f = b_f.reshape(batch_size, num_heads, 1, state_size)
+         dBx = dt_f * b_f * hidden_states.float()[..., None]
+@@ -346,10 +245,8 @@ def _fp32_selective_state_update(
+         ssm_states = state.float() * dA + dBx
+         state.copy_(ssm_states.to(state.dtype))
+
+-        c_f = (
+-            C.float()
+-            .view(batch_size, num_groups, 1, state_size)
+-            .expand(batch_size, num_groups, heads_per_group, state_size)
++        c_f = C.float().view(batch_size, num_groups, 1, state_size).expand(
++            batch_size, num_groups, heads_per_group, state_size
+         )
+         c_f = c_f.reshape(batch_size * num_heads, state_size, 1)
+         out = torch.bmm(ssm_states.view(batch_size * num_heads, head_dim, state_size), c_f)
+diff --git a/halo/models/moe/family_specs.py b/halo/models/moe/family_specs.py
+index eb8d531128758ebd88e84bf2847583588eeb3ff9..ffe713605242629424fa08236c95fb7fda42e72c 100644
+--- a/halo/models/moe/family_specs.py
++++ b/halo/models/moe/family_specs.py
+@@ -544,26 +544,14 @@ def moe_model_types() -> frozenset[str]:
+ def find_moe_family_spec_for_config(config) -> MoEFamilySpec | None:
+     """The family of ``config``'s text tower, the root's own type where it has none. A composite spelling
+     (``mistral3``, ``lfm2_vl``, ``cohere2_vision``) names a family only through a tower of that family, as the same
+-    spelling also wraps dense towers (``ministral3``, ``mistral``, ``lfm2``, ``cohere2``). A dense ``nemotron_h``
+-    tower whose ``layers_block_type`` / ``hybrid_override_pattern`` declares no ``moe`` layers likewise names none.
+-    The lookups that read a checkpoint's root type alone (the sharded EP save and its merge, the expert-adapter merge)
+-    take :func:`find_moe_family_spec`."""
++    spelling also wraps dense towers (``ministral3``, ``mistral``, ``lfm2``, ``cohere2``). The lookups that read a
++    checkpoint's root type alone (the sharded EP save and its merge, the expert-adapter merge) take
++    :func:`find_moe_family_spec`."""
+     if config is None:
+         return None
+-    tc = text_config(config)
+-    spec = find_moe_family_spec(getattr(tc, "model_type", None) or getattr(config, "model_type", None))
+-    if spec is NEMOTRON_H:
+-        blocks = getattr(tc, "layers_block_type", None) or (
+-            tc.get("layers_block_type") if isinstance(tc, dict) else None
+-        )
+-        pattern = getattr(tc, "hybrid_override_pattern", None) or (
+-            tc.get("hybrid_override_pattern") if isinstance(tc, dict) else None
+-        )
+-        if blocks is not None and "moe" not in blocks:
+-            return None
+-        if blocks is None and isinstance(pattern, str) and pattern and "E" not in pattern:
+-            return None
+-    return spec
++    return find_moe_family_spec(
++        getattr(text_config(config), "model_type", None) or getattr(config, "model_type", None)
++    )
+
+
+ def moe_family_spellings(config) -> frozenset[MoEFamilySpec]:
+diff --git a/halo/models/mtp/dual_state.py b/halo/models/mtp/dual_state.py
+index 30b0c4c5f2975dc66f013ffbb9713f7c091bae02..f89585b511aff07bcc95a81649c7ab9a8bb8261a 100644
+--- a/halo/models/mtp/dual_state.py
++++ b/halo/models/mtp/dual_state.py
+@@ -267,9 +267,7 @@ class _RecurrentStateReader(nn.Module):
+     def forward(self, h: torch.Tensor, state: torch.Tensor) -> torch.Tensor:
+         """``h: [B, M, K, d_draft]``, ``state: [B, M, H_m, D_m, N_ssm]`` -> residual delta ``[B, M, K, d_draft]``."""
+         batch, num_anchors, block_size, _ = h.shape
+-        probe = self.probe_proj(self.pre_norm(h)).view(
+-            batch, num_anchors, block_size, self.num_groups, self.state_size
+-        )
++        probe = self.probe_proj(self.pre_norm(h)).view(batch, num_anchors, block_size, self.num_groups, self.state_size)
+         grouped_state = state.view(
+             batch, num_anchors, self.num_groups, self.heads_per_group, self.head_dim, self.state_size
+         )
+@@ -537,10 +535,7 @@ class _DualStateCore(nn.Module):
+         if block_size > 1:
+             masks = self.mask_embeddings[1:block_size].to(bonus_embedding.dtype)
+             slot_tokens = torch.cat(
+-                (
+-                    bonus_embedding.unsqueeze(2),
+-                    masks.view(1, 1, block_size - 1, hidden_size).expand(batch, num_anchors, -1, -1),
+-                ),
++                (bonus_embedding.unsqueeze(2), masks.view(1, 1, block_size - 1, hidden_size).expand(batch, num_anchors, -1, -1)),
+                 dim=2,
+             )
+         else:
+@@ -922,9 +917,7 @@ def _select_row_anchors(
+             active[row] = True
+         else:
+             jitter = float(torch.rand((), generator=generator).item())
+-            bins = (
+-                (torch.arange(chosen_m, device=valid_idx.device, dtype=torch.float32) + jitter) * n_valid
+-            ) / chosen_m
++            bins = ((torch.arange(chosen_m, device=valid_idx.device, dtype=torch.float32) + jitter) * n_valid) / chosen_m
+             picks = bins.floor().long().clamp(0, n_valid - 1)
+             anchors[row] = valid_idx[picks]
+             active[row] = True
+@@ -1149,9 +1142,7 @@ class DualStateForwardTerm:
+         safe_teacher_pos = teacher_pos.clamp(0, length - 1)
+         safe_target_pos = target_pos.clamp(0, length - 1)
+
+-        flat_teacher_idx = (
+-            safe_teacher_pos.reshape(batch, num_anchors * block_size).unsqueeze(-1).expand(-1, -1, hidden_size)
+-        )
++        flat_teacher_idx = safe_teacher_pos.reshape(batch, num_anchors * block_size).unsqueeze(-1).expand(-1, -1, hidden_size)
+         teacher_hidden = hidden.gather(1, flat_teacher_idx).view(batch, num_anchors, block_size, hidden_size)
+
+         flat_target_idx = safe_target_pos.reshape(batch, num_anchors * block_size)
+@@ -1170,9 +1161,7 @@ class DualStateForwardTerm:
+         targets = targets.masked_fill(~slot_valid, LABEL_IGNORE_INDEX)
+         return teacher_hidden, targets, slot_valid
+
+-    def _execute_head_blocks(
+-        self, hidden: torch.Tensor, *, scoped: bool
+-    ) -> tuple[torch.Tensor, torch.Tensor | None, int]:
++    def _execute_head_blocks(self, hidden: torch.Tensor, *, scoped: bool) -> tuple[torch.Tensor, torch.Tensor | None, int]:
+         batch, length, hidden_size = hidden.shape
+         block_size = min(self._objective.block_size, max(1, length - 2))
+         anchors = self._anchors
+@@ -1189,9 +1178,7 @@ class DualStateForwardTerm:
+         if self._head.core.token_feedback is not None and block_size > 1:
+             prefix_slots = torch.arange(1, block_size, device=hidden.device).view(1, 1, block_size - 1)
+             prefix_pos = (anchors.unsqueeze(-1) + 1 + prefix_slots).clamp(0, length - 1)
+-            flat_prefix_idx = (
+-                prefix_pos.reshape(batch, num_anchors * (block_size - 1)).unsqueeze(-1).expand(-1, -1, hidden_size)
+-            )
++            flat_prefix_idx = prefix_pos.reshape(batch, num_anchors * (block_size - 1)).unsqueeze(-1).expand(-1, -1, hidden_size)
+             prefix_emb = emb_source.gather(1, flat_prefix_idx).view(batch, num_anchors, block_size - 1, hidden_size)
+
+         if scoped and hidden.requires_grad:
+@@ -1203,10 +1190,7 @@ class DualStateForwardTerm:
+         num_pairs = len(self._head.pairs)
+         rec_states = [self._rec_states.get(i) for i in range(num_pairs)] if self._head.use_ssm_state else None
+         kv_pairs = (
+-            [
+-                (self._k_cache[i], self._v_cache[i]) if i in self._k_cache and i in self._v_cache else None
+-                for i in range(num_pairs)
+-            ]
++            [(self._k_cache[i], self._v_cache[i]) if i in self._k_cache and i in self._v_cache else None for i in range(num_pairs)]
+             if self._head.use_target_kv
+             else None
+         )
+@@ -1310,7 +1294,9 @@ class DualStateForwardTerm:
+             per_slot_g = [round(float(v), 4) for v in (slot_greedy / denom).tolist()]
+             tau_g = float(exp_greedy_sum.item() / active_anchors.item())
+             tau_tv = float(exp_tv_sum.item() / active_anchors.item())
+-            logger.info(f"[DualState Eval] tau_greedy={tau_g:.3f}, tau_tv={tau_tv:.3f}, slot_greedy={per_slot_g}")
++            logger.info(
++                f"[DualState Eval] tau_greedy={tau_g:.3f}, tau_tv={tau_tv:.3f}, slot_greedy={per_slot_g}"
++            )
+
+     def _project_rows(self, rows: torch.Tensor, *, frozen_head: bool) -> torch.Tensor:
+         if not frozen_head:
+@@ -1327,15 +1313,11 @@ class DualStateForwardTerm:
+         slot_valid: torch.Tensor,
+         *,
+         scoped: bool,
+-        cond_draft: torch.Tensor | None = None,
+     ) -> tuple[torch.Tensor, torch.Tensor]:
+         batch, num_anchors, block_size, width = draft.shape
+         total_anchors = batch * num_anchors
+         draft_blocks = draft.reshape(total_anchors, block_size, width)
+-        cond_blocks = cond_draft.reshape(total_anchors, block_size, width) if cond_draft is not None else None
+-        teacher_blocks = (teacher_hidden.detach() if scoped else teacher_hidden).reshape(
+-            total_anchors, block_size, width
+-        )
++        teacher_blocks = (teacher_hidden.detach() if scoped else teacher_hidden).reshape(total_anchors, block_size, width)
+         target_blocks = targets.reshape(total_anchors, block_size)
+         valid_blocks = slot_valid.reshape(total_anchors, block_size)
+
+@@ -1343,20 +1325,22 @@ class DualStateForwardTerm:
+         weighted_loss_sum = draft.new_zeros((), dtype=torch.float32)
+         weight_sum = draft.new_zeros((), dtype=torch.float32)
+
+-        def _branch_loss_and_weights(
+-            q_logits: torch.Tensor,
+-            p_probs_detached: torch.Tensor,
+-            p_target_live: torch.Tensor | None,
+-            y_chunk: torch.Tensor,
+-            v_mask: torch.Tensor,
+-        ) -> tuple[torch.Tensor, torch.Tensor]:
++        for start in range(0, total_anchors, anchors_per_chunk):
++            stop = min(total_anchors, start + anchors_per_chunk)
++            v_mask = valid_blocks[start:stop]
++            if not bool(v_mask.any()):
++                continue
++            d_chunk = draft_blocks[start:stop]
++            t_chunk = teacher_blocks[start:stop]
++            y_chunk = target_blocks[start:stop]
++
++            q_logits = at_least_fp32(self._project_rows(d_chunk, frozen_head=scoped))
+             with torch.no_grad():
+-                q_probs_detached = torch.softmax(q_logits.detach(), dim=-1)
+-                alpha = (
+-                    torch.minimum(p_probs_detached, q_probs_detached)
+-                    .sum(dim=-1)
+-                    .clamp(min=_DPACE_SURVIVAL_FLOOR, max=1.0)
++                p_probs_detached = torch.softmax(
++                    at_least_fp32(self._project_rows(t_chunk.detach(), frozen_head=True)), dim=-1
+                 )
++                q_probs_detached = torch.softmax(q_logits.detach(), dim=-1)
++                alpha = torch.minimum(p_probs_detached, q_probs_detached).sum(dim=-1).clamp(min=_DPACE_SURVIVAL_FLOOR, max=1.0)
+                 alpha = torch.where(v_mask, alpha, torch.ones_like(alpha))
+                 if block_size > 1:
+                     prefix_survival = torch.cat(
+@@ -1369,7 +1353,11 @@ class DualStateForwardTerm:
+
+             if self._objective.loss_type == "soft":
+                 log_q = F.log_softmax(q_logits, dim=-1)
+-                p_target = p_probs_detached if p_target_live is None else p_target_live
++                p_target = (
++                    p_probs_detached
++                    if scoped
++                    else torch.softmax(at_least_fp32(self._project_rows(t_chunk, frozen_head=False)), dim=-1)
++                )
+                 slot_loss = F.kl_div(log_q, p_target, reduction="none").sum(dim=-1)
+             else:
+                 vocab = q_logits.size(-1)
+@@ -1379,38 +1367,9 @@ class DualStateForwardTerm:
+                     ignore_index=LABEL_IGNORE_INDEX,
+                     reduction="none",
+                 ).reshape_as(weights)
+-            return (slot_loss * weights).sum(), weights.sum()
+-
+-        for start in range(0, total_anchors, anchors_per_chunk):
+-            stop = min(total_anchors, start + anchors_per_chunk)
+-            v_mask = valid_blocks[start:stop]
+-            if not bool(v_mask.any()):
+-                continue
+-            d_chunk = draft_blocks[start:stop]
+-            t_chunk = teacher_blocks[start:stop]
+-            y_chunk = target_blocks[start:stop]
+
+-            with torch.no_grad():
+-                p_probs_detached = torch.softmax(
+-                    at_least_fp32(self._project_rows(t_chunk.detach(), frozen_head=True)), dim=-1
+-                )
+-            p_target_live = (
+-                None
+-                if (scoped or self._objective.loss_type != "soft")
+-                else torch.softmax(at_least_fp32(self._project_rows(t_chunk, frozen_head=False)), dim=-1)
+-            )
+-
+-            q_base = at_least_fp32(self._project_rows(d_chunk, frozen_head=scoped))
+-            b_loss, b_w = _branch_loss_and_weights(q_base, p_probs_detached, p_target_live, y_chunk, v_mask)
+-            if cond_blocks is not None:
+-                c_chunk = cond_blocks[start:stop]
+-                q_cond = at_least_fp32(self._project_rows(c_chunk, frozen_head=scoped))
+-                c_loss, c_w = _branch_loss_and_weights(q_cond, p_probs_detached, p_target_live, y_chunk, v_mask)
+-                weighted_loss_sum = weighted_loss_sum + (_BASE_LOSS_SHARE * b_loss + (1.0 - _BASE_LOSS_SHARE) * c_loss)
+-                weight_sum = weight_sum + (_BASE_LOSS_SHARE * b_w + (1.0 - _BASE_LOSS_SHARE) * c_w)
+-            else:
+-                weighted_loss_sum = weighted_loss_sum + b_loss
+-                weight_sum = weight_sum + b_w
++            weighted_loss_sum = weighted_loss_sum + (slot_loss * weights).sum()
++            weight_sum = weight_sum + weights.sum()
+
+         return weighted_loss_sum, weight_sum
+
+@@ -1433,14 +1392,17 @@ class DualStateForwardTerm:
+
+         base_draft, cond_draft, block_size = self._execute_head_blocks(hidden, scoped=scoped)
+         teacher_hidden, targets, slot_valid = self._gather_block_supervision(hidden, block_size)
+-        weighted_loss_sum, weight_sum = self._compute_survival_weighted_loss(
+-            base_draft,
+-            teacher_hidden,
+-            targets,
+-            slot_valid,
+-            scoped=scoped,
+-            cond_draft=cond_draft,
++        base_loss_sum, weight_sum = self._compute_survival_weighted_loss(
++            base_draft, teacher_hidden, targets, slot_valid, scoped=scoped
+         )
++        if cond_draft is not None:
++            cond_loss_sum, cond_weight_sum = self._compute_survival_weighted_loss(
++                cond_draft, teacher_hidden, targets, slot_valid, scoped=scoped
++            )
++            weighted_loss_sum = _BASE_LOSS_SHARE * base_loss_sum + (1.0 - _BASE_LOSS_SHARE) * cond_loss_sum
++            weight_sum = _BASE_LOSS_SHARE * weight_sum + (1.0 - _BASE_LOSS_SHARE) * cond_weight_sum
++        else:
++            weighted_loss_sum = base_loss_sum
+
+         ntp_targets = (self._labels[:, 1:] != LABEL_IGNORE_INDEX).sum().clamp_min(1)
+         mean_head_loss = weighted_loss_sum / weight_sum.clamp_min(1.0)
+diff --git a/halo/models/mtp/spec.py b/halo/models/mtp/spec.py
+index 9c340111a8e128641c2a9a1d319a159e61c702a8..6237b9eba31a61a9101eff967d96870015ccedb2 100644
+--- a/halo/models/mtp/spec.py
++++ b/halo/models/mtp/spec.py
+@@ -294,15 +294,10 @@ def resolve_dual_state_pairs(
+     """
+     text = text_config(config)
+     raw_kinds = getattr(text, "layer_types", None) or getattr(text, "layers_block_type", None)
+-    if not raw_kinds:
+-        pattern = getattr(text, "hybrid_override_pattern", None)
+-        if isinstance(pattern, str) and pattern:
+-            char_map = {"M": "mamba", "*": "attention", "E": "moe", "-": "mlp"}
+-            raw_kinds = [char_map.get(ch, ch) for ch in pattern.strip()]
+     if not raw_kinds:
+         raise ValueError(
+-            "mtp_drafter_arch 'zero_kv_dual_state' requires a hybrid trunk declaring layer_types, "
+-            "layers_block_type, or hybrid_override_pattern with both recurrent and full-attention layers."
++            "mtp_drafter_arch 'zero_kv_dual_state' requires a hybrid trunk declaring layer_types or "
++            "layers_block_type with both recurrent (mamba/linear_attention) and full-attention layers."
+         )
+     kinds = tuple(raw_kinds[: text.num_hidden_layers])
+     rec_indices = [index for index, kind in enumerate(kinds) if kind in _RECURRENT_LAYER_KINDS]
+diff --git a/halo/models/mtp/speculative.py b/halo/models/mtp/speculative.py
+index df77d550f1bfbed7e9d243bac0d5c14bc6a4924a..1c4b0b3ecb9d09546005ddcd933a8cccb4e3a77a 100644
+--- a/halo/models/mtp/speculative.py
++++ b/halo/models/mtp/speculative.py
+@@ -110,12 +110,7 @@ def _crop_gqa_caches(cache: DynamicCache, target_len: int) -> None:
+     for layer in getattr(cache, "layers", ()):
+         keys = getattr(layer, "keys", None)
+         values = getattr(layer, "values", None)
+-        if (
+-            isinstance(keys, torch.Tensor)
+-            and isinstance(values, torch.Tensor)
+-            and keys.dim() == 4
+-            and keys.shape[2] > target_len
+-        ):
++        if isinstance(keys, torch.Tensor) and isinstance(values, torch.Tensor) and keys.dim() == 4 and keys.shape[2] > target_len:
+             layer.keys = keys[:, :, :target_len, :]
+             layer.values = values[:, :, :target_len, :]
+
+@@ -472,9 +467,7 @@ def speculative_decode_dual_state_batched(
+         sequences: list[torch.Tensor] = []
+         gen_counts: list[int] = []
+         for b in range(batch_c):
+-            prompt_unpadded = input_ids[b][
+-                valid_mask[b, :prompt_width] if valid_mask.shape[1] >= prompt_width else slice(None)
+-            ]
++            prompt_unpadded = input_ids[b][valid_mask[b, :prompt_width] if valid_mask.shape[1] >= prompt_width else slice(None)]
+             if attention_mask is not None:
+                 prompt_unpadded = input_ids[b][attention_mask[b].to(device=device, dtype=torch.bool)]
+             else:
+@@ -526,9 +519,7 @@ def speculative_decode_dual_state(
+     At ``temperature > 0.0``, uses exact Leviathan-Kalman-Matias speculative rejection sampling.
+     """
+     if input_ids.dim() != 2 or input_ids.shape[0] != 1:
+-        raise ValueError(
+-            f"speculative_decode_dual_state expects [1, prompt_len] input_ids, got {tuple(input_ids.shape)}"
+-        )
++        raise ValueError(f"speculative_decode_dual_state expects [1, prompt_len] input_ids, got {tuple(input_ids.shape)}")
+     resolved_head = head if head is not None else find_mtp_head(model)
+     if not isinstance(resolved_head, ZeroKvDualStateHead):
+         raise ValueError("Model carries no attached ZeroKvDualStateHead.")
+@@ -645,7 +636,9 @@ def speculative_decode_dual_state(
+                     else step_cap
+                 )
+                 gamma = min(gamma, step_cap)
+-                sampled_slots = [_sample_from_probs(draft_probs[:, j, :], rng) for j in range(gamma)]
++                sampled_slots = [
++                    _sample_from_probs(draft_probs[:, j, :], rng) for j in range(gamma)
++                ]
+                 draft_tokens = torch.cat(sampled_slots, dim=1)
+
+             verify_input = torch.cat((bonus_token, draft_tokens), dim=1)
+@@ -699,9 +692,7 @@ def speculative_decode_dual_state(
+                     else:
+                         residual = (target_probs[:, j, :] - draft_probs[:, j, :]).clamp_min(0.0)
+                         res_sum = residual.sum(dim=-1, keepdim=True)
+-                        residual = torch.where(
+-                            res_sum > 1e-12, residual / res_sum.clamp_min(1e-12), target_probs[:, j, :]
+-                        )
++                        residual = torch.where(res_sum > 1e-12, residual / res_sum.clamp_min(1e-12), target_probs[:, j, :])
+                         next_bonus = _sample_from_probs(residual, rng)
+                         break
+                 if next_bonus is None and not hit_eos and len(generated) < max_new_tokens:

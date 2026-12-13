@@ -1,0 +1,38 @@
+{
+  "v2": {
+    "commit": "e08f369dd0e9c7837c9929e33e61c062398b52bf",
+    "sha256": {
+      "halo/configs/sft.py": "cac71e97e3d8e1b976c39f72a7a1692a24914f720a77e270346bc1758e78691e",
+      "halo/model_loading/parallel/mtp_head.py": "362ded24cd6ce1ae3c458f2e33c187dd948c39f0ab169f7e86b5a14e33445375",
+      "halo/models/families/nemotron_h.py": "afe95b9a9daa45216b4c64d4662e842fc333436bae6cb64f300d2109bb5aee93",
+      "halo/models/moe/family_specs.py": "58eefe7bb581b129ce4f580329d786a8b8c7dc32117a9de499497c3cb347f20f",
+      "halo/models/mtp/dual_state.py": "3b35e4b55d63ecffa6610a0d88a5bb081ca6c68d47765e0cf9473533e73b63ee",
+      "halo/models/mtp/spec.py": "251f75e4ef95808a33c6ef1d09038902ee9510446071a211c133f27e8d65a17c",
+      "halo/models/mtp/speculative.py": "08a16b62a582aa1318fd969667946345c9533f89b703b3dcd4a303e4c433f019"
+    }
+  },
+  "v3": {
+    "commit": "e84d3b1505ac111d2194724a6e2a5f2bc79ffbe3",
+    "sha256": {
+      "halo/configs/sft.py": "cac71e97e3d8e1b976c39f72a7a1692a24914f720a77e270346bc1758e78691e",
+      "halo/model_loading/parallel/mtp_head.py": "362ded24cd6ce1ae3c458f2e33c187dd948c39f0ab169f7e86b5a14e33445375",
+      "halo/models/families/nemotron_h.py": "db29c217505397f59e0020766e8669dce0504478a77e6b1945314ab396891043",
+      "halo/models/moe/family_specs.py": "58eefe7bb581b129ce4f580329d786a8b8c7dc32117a9de499497c3cb347f20f",
+      "halo/models/mtp/dual_state.py": "08a0b384c6f993461eba526146ac20cc27952501c1f432d3206053f59d59a40d",
+      "halo/models/mtp/spec.py": "251f75e4ef95808a33c6ef1d09038902ee9510446071a211c133f27e8d65a17c",
+      "halo/models/mtp/speculative.py": "837356b3679b07b9bc7c6759f6886738b00efaac6fd36f699c4ca65d420a8dba"
+    }
+  },
+  "v4": {
+    "commit": "f6335b5e7db4b297e711838eff72580f58bf2759",
+    "sha256": {
+      "halo/configs/sft.py": "7fde96cc7f6fe503597b96bd768bc5eece2b632d70ecc7bf2d371310ae040eab",
+      "halo/model_loading/parallel/mtp_head.py": "50a795f23ee185f15df3818d1d1e18da99aa4558d1e235c11426aef7fc708776",
+      "halo/models/families/nemotron_h.py": "db29c217505397f59e0020766e8669dce0504478a77e6b1945314ab396891043",
+      "halo/models/moe/family_specs.py": "58eefe7bb581b129ce4f580329d786a8b8c7dc32117a9de499497c3cb347f20f",
+      "halo/models/mtp/dual_state.py": "4c98cb44cbb903716a3213f43861f6ca3eaf1de6ea198701a4d14b70aa14a9d8",
+      "halo/models/mtp/spec.py": "74436857f557faac7bd9e7186140f95b1b79873436bd485f429f2497fa920e08",
+      "halo/models/mtp/speculative.py": "0ae63de349b0e00409a214ee035da4aef93c2a816cd37c1289dfeabf91860f4d"
+    }
+  }
+}
