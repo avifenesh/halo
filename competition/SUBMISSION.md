@@ -34,7 +34,7 @@ From the submission root, run this once per repeat on one RTX PRO 6000 in the Ha
 bash artifacts/nemotron_dual_state/eval16.sh
 ```
 
-The [evaluation script](../artifacts/nemotron_dual_state/eval16.sh) pins the target and the head. In a separate InstaBox replay with cached downloads, stock Halo ran Plain at 31.08 tok/s. The submitted checkout ran Plain at 30.42 and K=6 at 62.22 with 7/16 full matches in 255 seconds.
+The [evaluation script](../artifacts/nemotron_dual_state/eval16.sh) pins the target and the head. It [rebuilds the 16 prompts](../scripts/data/prepare_tether_eval.py) from [UltraChat test_sft](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k/blob/8049631c405ae6576f93f445c6b8166f76f5505a/data/test_sft-00000-of-00001-f7dfac4afe5b93f4.parquet) and checks their SHA-256 before loading the model. In a separate InstaBox replay with cached downloads, stock Halo ran Plain at 31.08 tok/s. The submitted checkout ran Plain at 30.42 and K=6 at 62.22 with 7/16 full matches in 255 seconds.
 
 To retrain on four RTX PRO 6000 GPUs, run `python3 competition/tether/train.py`. I trained a six-layer precursor for 350 and 1,100 steps. I kept its last four draft layers, removed the SSM readers, added token feedback and trained for 550 and 1,650 more steps. The [full inputs](https://huggingface.co/datasets/Avifenesh/nemotron-tether-30b-replay) preserve 18,494 rows with 15,352 distinct prompt hashes. The [recipe and logs](tether/README.md) document the two learning-rate schedules for the final head, the data checks and the limits of my reconstruction.
 

@@ -12,7 +12,7 @@ Use the public Halo Blackwell 1.3.0 image and one 96 GB RTX PRO 6000. Run from t
 bash artifacts/nemotron_dual_state/eval16.sh
 ```
 
-This downloads the pinned model and head without credentials. It scores Plain, release MTP, dynamic Tether and fixed K=6 in one process. The [three paired runs](../../artifacts/nemotron_dual_state/) used the same target, FP32 Mamba fix, prompts, greedy sampling and 128-token limit. The script took 255 seconds with cached downloads in a separate replay. The 2.016× result measures decode throughput. Fixed K=6 matched the entire Plain output on 6 of 16 prompts in each original run.
+This downloads the pinned UltraChat test split, model and head without credentials. It scores Plain, release MTP, dynamic Tether and fixed K=6 in one process. The [three paired runs](../../artifacts/nemotron_dual_state/) used the same target, FP32 Mamba fix, prompts, greedy sampling and 128-token limit. The script took 255 seconds with cached downloads in a separate replay. The 2.016× result measures decode throughput. Fixed K=6 matched the entire Plain output on 6 of 16 prompts in each original run.
 
 For fresh items, put one JSON object per line with a `prompt` string. The underlying scorer also accepts a newly retrained head. Set `TARGET` to the [target snapshot](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16/tree/a9904d24bcc1d289a1950fa9d2b978c47cf903b9), `PROMPTS` to the JSONL path and `HEAD_FILE` to the draft safetensors file.
 
@@ -62,7 +62,7 @@ Use `python3 competition/tether/train.py --prepare-only` to check the public dat
 
 The target generated the assistant turns greedily in vLLM 0.32.0. The merged file has 18,494 rows and 15,352 distinct prompt hashes. Halo rejected 294 rows before splitting. The previous dataset export deduplicated prompt hashes and dropped the assistant reasoning field. The [replay dataset](https://huggingface.co/datasets/Avifenesh/nemotron-tether-30b-replay) preserves both. Its card gives prompt sources, versions and terms.
 
-I selected the first 16 distinct eligible user prompts from [UltraChat test_sft](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k/tree/8049631c405ae6576f93f445c6b8166f76f5505a) for the evaluation. I found no normalized exact match in the original training messages. The highest word five-gram Jaccard similarity to a training prompt was 0.077.
+I selected the first 16 distinct user prompts between 48 and 3,000 characters from [UltraChat test_sft](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k/tree/8049631c405ae6576f93f445c6b8166f76f5505a). The [selection script](../../scripts/data/prepare_tether_eval.py) trims whitespace and checks for duplicates after lowercasing and collapsing whitespace. It checks the SHA-256 of the ordered JSONL file against the one I measured. I found no normalized exact match in the original training messages. The highest word five-gram Jaccard similarity to a training prompt was 0.077.
 
 ## Supporting experiments
 

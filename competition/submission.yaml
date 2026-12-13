@@ -304,7 +304,7 @@ finetune:
   generated_with:
     - "rtx-6000-pro: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16"
   eval_command: "bash artifacts/nemotron_dual_state/eval16.sh"
-  eval_data: "artifacts/nemotron_dual_state/ultrachat_test_sft_16.jsonl"
+  eval_data: "https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k/blob/8049631c405ae6576f93f445c6b8166f76f5505a/data/test_sft-00000-of-00001-f7dfac4afe5b93f4.parquet"
   post: "https://x.com/avi_fenesh/status/2131683060290564376"
 
 # ------------------------------------------------------------------------------------------------------------
