@@ -1,36 +1,30 @@
-# SpliceMem training and evaluation notes
+# Training SpliceMem for Muse-Glimmer-30B
 
-This directory packages the two-stage Halo 1.3.0 FSDP2 recipe for [`Avifenesh/Muse-Glimmer-30B-SpliceMem`](https://huggingface.co/Avifenesh/Muse-Glimmer-30B-SpliceMem/tree/b49bff3e54b3a9d676fec4a32c3653fe003959a0) and pins SHA-256 digests for the weights, training sets, and held-out evaluation files in `data_checksums.json`.
+I trained one rank-64, alpha-128 PEFT LoRA adapter on frozen [`meta-models/Muse-Glimmer-30B`](https://huggingface.co/meta-models/Muse-Glimmer-30B/tree/1297fd7dfeac4598948a5d15886968435c81c2b7) (`1297fd7dfeac4598948a5d15886968435c81c2b7`) in two Halo 1.3.0 FSDP2 runs. `data_checksums.json` pins SHA-256 hashes for the released weights, training inputs and held-out evaluation files.
 
-## Two-stage Halo 1.3.0 recipe
+[Writeup](https://huggingface.co/spaces/Avifenesh/muse-splicemem) · [Weights](https://huggingface.co/Avifenesh/Muse-Glimmer-30B-SpliceMem/tree/b49bff3e54b3a9d676fec4a32c3653fe003959a0) · [Data](https://huggingface.co/datasets/Avifenesh/splicemem-muse-glimmer-data) · [X post](https://x.com/avi_fenesh/status/2132341923494895736)
 
-Both stages train a single rank-64, alpha-128 PEFT LoRA adapter on [`meta-models/Muse-Glimmer-30B`](https://huggingface.co/meta-models/Muse-Glimmer-30B/tree/1297fd7dfeac4598948a5d15886968435c81c2b7) at `1297fd7dfeac4598948a5d15886968435c81c2b7` through `scripts/training/distillation/self_distill.py` with `attn_implementation: splicemem_flex`. Each launch uses effective batch size 16 across four GPUs, BF16 precision, and `report_to: none`.
+## Score the released adapter
 
-1. Stage 1 uses `competition/configs/splicemem_v10_wonder_fsdp2.yaml` on `train/train_v10_wonder_halo.jsonl.gz`, which contains `5,104` rows (`2,900` multi-format SpliceMem examples and `2,204` general replay examples) at `max_length: 9216` and `seed: 202610`. It runs `350` steps at peak learning rate `1.2e-5` with `sdpg_beta_base: 0.5`, `opd_exclude_eos: true`, and `reference_kl_coef: 0.30` via `disable_adapter()`.
-
-2. Stage 2 uses `competition/configs/splicemem_v12_gold_fsdp2.yaml` warm-started from Stage 1 `checkpoint-350` on `train/train_v11_hidden_align_halo.jsonl.gz`, which holds `4,800` rows (`3,400` cross-block binding and multi-format examples plus `1,400` replay examples) at `seed: 202612`. It runs `250` steps in about 32 minutes on four B200 GPUs at peak learning rate `1.0e-5` with `sdpg_beta_base: 0.4`, `opd_exclude_eos: false`, `reference_kl_coef: 0.35`, and hidden-state alignment at global layers `15, 27, 39, 51`.
-
-## Check inputs on CPU or launch training
+Use `halo:blackwell-1.3.0` from the root of the submission branch.
 
 ~~~bash
-# Verify dataset download, compressed + raw SHA-256 digests, row counts, and rendered configs on CPU:
-python3 competition/splicemem/train.py --prepare-only
-
-# Run both FSDP2 training stages on 4 GPUs inside halo:blackwell-1.3.0:
-python3 competition/splicemem/train.py
+bash artifacts/splicemem/eval_submission.sh
 ~~~
 
-## Paired evaluation
+This downloads the pinned `Muse-Glimmer-30B` snapshot, the adapter and `heldout_250.jsonl` without credentials, checks their SHA-256 hashes and scores both models on seed `17`. Run it with `--seed 42` and `--seed 137` for the other two repeats, or pass `--suite lb1_2wikimqa` for external `THUDM/LongBench 2wikimqa` (`200` items, greedy BF16).
+
+## Two-stage Halo 1.3.0 training
+
+Both runs launch `scripts/training/distillation/self_distill.py` with `attn_implementation: splicemem_flex`, effective batch size `16` across four GPUs, BF16 and `report_to: none`.
+
+1. Stage 1 runs `competition/configs/splicemem_v10_wonder_fsdp2.yaml` on `train/train_v10_wonder_halo.jsonl.gz` (`5,104` rows: `2,900` multi-format SpliceMem rows and `2,204` replay rows) at `max_length: 9216` and `seed: 202610`. It trains for `350` steps at peak learning rate `1.2e-5` with `sdpg_beta_base: 0.5`, `opd_exclude_eos: true` and `reference_kl_coef: 0.30` via `disable_adapter()`.
+2. Stage 2 runs `competition/configs/splicemem_v12_gold_fsdp2.yaml` starting from Stage 1 `checkpoint-350` on `train/train_v11_hidden_align_halo.jsonl.gz` (`4,800` rows: `3,400` cross-block binding rows and `1,400` replay rows) at `seed: 202612`. It trains for `250` steps (about 32 minutes on four B200 GPUs) at peak learning rate `1.0e-5` with `sdpg_beta_base: 0.4`, `opd_exclude_eos: false`, `reference_kl_coef: 0.35` and hidden-state alignment at global layers `15, 27, 39, 51`.
 
 ~~~bash
-# Score both pinned Base Muse-Glimmer-30B and SpliceMem-v12-Gold on held-out ho250 (default seed 17):
-bash artifacts/splicemem/eval_submission.sh
+# Check downloads, hashes, row counts and rendered configs on CPU:
+python3 competition/splicemem/train.py --prepare-only
 
-# Repeat across all three recorded seeds (17, 42, 137):
-for s in 17 42 137; do
-  bash artifacts/splicemem/eval_submission.sh --seed "$s"
-done
-
-# External THUDM/LongBench 2wikimqa (n=200, greedy BF16):
-bash artifacts/splicemem/eval_submission.sh --suite lb1_2wikimqa
+# Run both FSDP2 stages on four GPUs inside halo:blackwell-1.3.0:
+python3 competition/splicemem/train.py
 ~~~
