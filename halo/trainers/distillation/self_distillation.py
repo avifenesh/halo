@@ -22,6 +22,7 @@ from halo.kernels.logprobs import LABEL_IGNORE_INDEX
 from halo.model_loading.dtype import resolve_training_dtype
 from halo.model_loading.parallel.frozen_models import ReferenceAlternatives, warn_unparallelized_reference
 from halo.model_loading.tokenizer_setup import resolve_tokenizer
+from halo.models.attention.splicemem_flex import build_splicemem_batch_masks
 from halo.models.introspection.config_access import model_type_matches
 from halo.models.introspection.unwrapping import find_peft_model, unwrap_framework_wrappers
 from halo.runtime.ranks import is_global_main_process
@@ -267,8 +268,6 @@ class DistributedSelfDistillationTrainer(
         labels = inputs["labels"]
         model_inputs = logits_forward_inputs(inputs)
         if splicemem_meta is not None:
-            from halo.splicemem.flex_attention import build_splicemem_batch_masks
-
             unwrapped_cfg = self.accelerator.unwrap_model(model).config
             text_cfg = unwrapped_cfg.get_text_config() if hasattr(unwrapped_cfg, "get_text_config") else unwrapped_cfg
             sw = int(getattr(text_cfg, "sliding_window", None) or 2048)

@@ -8,6 +8,7 @@ teacher→student distillation via ``teacher_distill.py``. Takes raw SFT convers
 pre-tokenized dataset is not usable here."""
 
 import logging
+import random
 from functools import partial
 
 from transformers import AutoTokenizer, PreTrainedModel
@@ -27,6 +28,7 @@ from halo.data.collators.self_distill import (
     privileged_hint,
     teacher_history,
 )
+from halo.data.collators.splicemem import SpliceMemSelfDistillCollator
 from halo.data.pipeline.coordinated_map import coordinated_map, resolve_map_num_proc
 from halo.data.pipeline.text_rows import text_render_kwargs
 from halo.data.pipeline.vlm_rows import prepare_vlm_dataset
@@ -67,6 +69,7 @@ from halo.model_loading.parallel.frozen_models import load_frozen_reference_mode
 from halo.model_loading.parallel.peft_setup import configure_adapter_training
 from halo.model_loading.tokenizer_setup import mark_processor_rendered_rows
 from halo.models.attention.gpt_oss_sinks import SinksPolicy
+from halo.models.attention.splicemem_flex import register_splicemem_flex
 from halo.runtime.collectives import barrier
 from halo.runtime.filesystem import hub_metadata_main_first
 from halo.runtime.ranks import is_global_main_process
@@ -322,8 +325,6 @@ def main():
     parallelism_config = context.parallelism_config
     use_splicemem = splicemem_enabled()
     if use_splicemem:
-        from halo.splicemem.flex_attention import register_splicemem_flex
-
         register_splicemem_flex()
         if not model_config.attn_implementation:
             model_config.attn_implementation = "splicemem_flex"
@@ -368,9 +369,6 @@ def main():
     hint_template = args.sdpg_hint_template if args.sdpg_beta_base > 0 else None
     num_proc = resolve_map_num_proc(sft_config.dataset_num_proc)
     if use_splicemem:
-        import random
-        from halo.splicemem.collator import SpliceMemSelfDistillCollator
-
         raw_train = ds["train"]
         dp_size = max(1, int(parallelism_config.data_parallel_size))
         if dp_size > 1 and len(raw_train) >= dp_size:

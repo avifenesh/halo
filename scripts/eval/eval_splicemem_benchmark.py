@@ -205,9 +205,12 @@ def run_compare(base_path: str, cand_path: str) -> None:
 # GPU Evaluation Engine (lazy torch/transformers imports so merge/compare runs anywhere!)
 # ---------------------------------------------------------------------------
 def run_eval(args: argparse.Namespace) -> None:
+    import sys
     import torch
-    from transformers import AutoModelForImageTextToText, AutoTokenizer
     from transformers.cache_utils import DynamicCache
+
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    from splicemem_model_loader import load_glimmer_model_and_tokenizer
 
     def cache_kv(cache: DynamicCache, idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
         layer = cache.layers[idx]
@@ -349,20 +352,17 @@ def run_eval(args: argparse.Namespace) -> None:
         return gen_ids, ttft_ms
 
     t_load = time.perf_counter()
-    load_kwargs: Dict[str, Any] = {"local_files_only": True}
-    if args.revision and not pathlib.Path(args.model_path).exists():
-        load_kwargs["revision"] = args.revision
-
-    print(f"Loading {args.model_path} (lora={args.lora_path or 'NONE'}) shard {args.shard_idx}/{args.num_shards}...", flush=True)
-    tok = AutoTokenizer.from_pretrained(args.model_path, **load_kwargs)
-    model = AutoModelForImageTextToText.from_pretrained(
-        args.model_path, dtype=torch.bfloat16, attn_implementation="sdpa", device_map="cuda:0", **load_kwargs
+    print(
+        f"Loading {args.model_path} (lora={args.lora_path or 'auto'}) shard {args.shard_idx}/{args.num_shards}...",
+        flush=True,
     )
-    if args.lora_path:
-        from peft import PeftModel
-        model = PeftModel.from_pretrained(model, args.lora_path)
-        model = model.merge_and_unload()
-    model.eval()
+    tok, model = load_glimmer_model_and_tokenizer(
+        args.model_path,
+        revision=args.revision,
+        lora_path=args.lora_path,
+        lora_revision=args.lora_revision,
+        local_files_only=args.local_files_only,
+    )
     lm = model.model.language_model
     global_layers = [i for i, lt in enumerate(lm.config.layer_types) if lt == "full_attention"]
     stop_ids: Set[int] = {
@@ -402,26 +402,29 @@ def run_eval(args: argparse.Namespace) -> None:
         q_ids = tok(q_txt, return_tensors="pt", add_special_tokens=False).input_ids.to("cuda:0")
         m = len(b_ids_list)
 
-        # 1. Full Attention
-        concat_ids = torch.cat([prefix_ids] + b_ids_list + [q_ids], dim=1)
-        full_masks = build_full_causal_masks(concat_ids.shape[1] - 1, lm.config.sliding_window, concat_ids.device, torch.bfloat16)
-        torch.cuda.synchronize()
-        t_pf = time.perf_counter()
-        with torch.no_grad():
-            out_full = lm(input_ids=concat_ids[:, :-1], attention_mask=full_masks, use_cache=True)
-        torch.cuda.synchronize()
-        full_pf_ms = (time.perf_counter() - t_pf) * 1000.0
-        del full_masks
-        gen_full, q_last_ms = decode_from_cache(
-            model, lm, concat_ids[:, -1:], out_full.past_key_values, p_len, args.max_new_tokens, stop_ids, False,
-            args.temperature, args.top_p, args.top_k, args.seed + idx,
-        )
-        pure_full_ttft_ms = full_pf_ms + q_last_ms
-        del out_full
-        torch.cuda.empty_cache()
+        # 1. Full Attention (optional when --splice-only is set)
+        if args.splice_only:
+            ok_full, pred_full, pure_full_ttft_ms, gen_full = False, "", 0.0, []
+        else:
+            concat_ids = torch.cat([prefix_ids] + b_ids_list + [q_ids], dim=1)
+            full_masks = build_full_causal_masks(concat_ids.shape[1] - 1, lm.config.sliding_window, concat_ids.device, torch.bfloat16)
+            torch.cuda.synchronize()
+            t_pf = time.perf_counter()
+            with torch.no_grad():
+                out_full = lm(input_ids=concat_ids[:, :-1], attention_mask=full_masks, use_cache=True)
+            torch.cuda.synchronize()
+            full_pf_ms = (time.perf_counter() - t_pf) * 1000.0
+            del full_masks
+            gen_full, q_last_ms = decode_from_cache(
+                model, lm, concat_ids[:, -1:], out_full.past_key_values, p_len, args.max_new_tokens, stop_ids, False,
+                args.temperature, args.top_p, args.top_k, args.seed + idx,
+            )
+            pure_full_ttft_ms = full_pf_ms + q_last_ms
+            del out_full
+            torch.cuda.empty_cache()
 
-        txt_full = tok.decode(gen_full, skip_special_tokens=False)
-        ok_full, pred_full = verify_item(item, txt_full)
+            txt_full = tok.decode(gen_full, skip_special_tokens=False)
+            ok_full, pred_full = verify_item(item, txt_full)
 
         # 2. True SpliceMem Order A & Order B
         p_cache, per_block = encode_blocks(lm, prefix_ids, b_ids_list, global_layers)
@@ -491,6 +494,9 @@ def main() -> None:
     parser.add_argument("--model-path", type=str, default="meta-models/Muse-Glimmer-30B")
     parser.add_argument("--revision", type=str, default="1297fd7dfeac4598948a5d15886968435c81c2b7")
     parser.add_argument("--lora-path", type=str, default="")
+    parser.add_argument("--lora-revision", type=str, default="")
+    parser.add_argument("--local-files-only", action="store_true")
+    parser.add_argument("--splice-only", action="store_true", help="Skip Full 52L prefill and run 13L-NoPE Splice Order A + Order B only")
     parser.add_argument("--shard-idx", type=int, default=0)
     parser.add_argument("--num-shards", type=int, default=1)
     parser.add_argument("--limit", type=int, default=0)

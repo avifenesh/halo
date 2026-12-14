@@ -44,7 +44,7 @@ python3 -u - "$REPO_DIR" "$BASE_DIR" "$DATA_PATH" << 'PY'
 import json, pathlib, sys
 sys.path.insert(0, sys.argv[1])
 from transformers import AutoTokenizer
-from halo.splicemem.collator import SpliceMemSelfDistillCollator
+from halo.data.collators.splicemem import SpliceMemSelfDistillCollator
 tok = AutoTokenizer.from_pretrained(sys.argv[2], local_files_only=True)
 col = SpliceMemSelfDistillCollator(tok, max_length=9216, perm_aug=True, seed=202613)
 rows = [json.loads(l) for l in pathlib.Path(sys.argv[3]).open(encoding="utf-8") if l.strip()]

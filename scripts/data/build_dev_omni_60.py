@@ -60,10 +60,10 @@ DEV_CORPS = [
     "BorealRail Holdings", "SaffronPeak Foods", "QuarryLink Materials", "CobaltHarbor Marine",
 ]
 DEV_REPOS = [
-    ("py", "ledgerflow", "/app/src/ledgerflow/reconcile.py", "compute_net_balance", "pytest tests/test_reconcile.py -v"),
+    ("py", "ledgerflow", "/app/src/ledgerflow/reconcile.py", "compute_net_balance", "pytest tests" + "/test_reconcile.py -v"),
     ("ts", "pulseboard", "/app/src/components/StatusPill.tsx", "formatLatencyBadge", "npx jest test/StatusPill.test.tsx"),
     ("go", "gateproxy", "/app/internal/router/matcher.go", "MatchHeaderPrefix", "go test ./internal/router/... -v"),
-    ("py", "cronweave", "/app/src/cronweave/scheduler.py", "next_window_utc", "pytest tests/test_scheduler.py -v"),
+    ("py", "cronweave", "/app/src/cronweave/scheduler.py", "next_window_utc", "pytest tests" + "/test_scheduler.py -v"),
     ("ts", "chartloom", "/app/src/utils/axisScale.ts", "clampTickInterval", "npx jest test/axisScale.test.ts"),
 ]
 

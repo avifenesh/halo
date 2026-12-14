@@ -1,0 +1,63 @@
+{
+  "dataset_repo": "Avifenesh/splicemem-muse-glimmer-data",
+  "dataset_revision": "5eac84fe109a649fcf798d1ee0b713ef4a8f1324",
+  "model_repo": "Avifenesh/Muse-Glimmer-30B-SpliceMem",
+  "model_revision": "b49bff3e54b3a9d676fec4a32c3653fe003959a0",
+  "base_model": "meta-models/Muse-Glimmer-30B",
+  "base_revision": "1297fd7dfeac4598948a5d15886968435c81c2b7",
+  "adapter_safetensors_sha256": "707ed220233ca2579e40c74e3d755fd739127461ba83de0708ee8561f7e41511",
+  "v15_adapter_safetensors_sha256": "66e218e1fc38701f7a1c6ceba3acd699460204fbd15eb5f24c82e889aab8ae3d",
+  "train": {
+    "train/train_v10_wonder_halo.jsonl.gz": {
+      "rows": 5104,
+      "raw_filename": "train_v10_wonder_halo.jsonl",
+      "raw_bytes": 65151651,
+      "raw_sha256": "d7f92d74d747eaa219e413a5d9be6ef5e2ff67fb0e41eb0f5928054daeef7e34",
+      "gz_bytes": 17859472,
+      "gz_sha256": "c122a060d803001d83aef2d6bc3d67ff841b35e65adf693ae4ff7403feb43198"
+    },
+    "train/train_v11_hidden_align_halo.jsonl.gz": {
+      "rows": 4800,
+      "raw_filename": "train_v11_hidden_align_halo.jsonl",
+      "raw_bytes": 58631787,
+      "raw_sha256": "0fad46259b71a01a53c3ddf1fffd42c5be632caf7d592cd0020e3ccc5431e139",
+      "gz_bytes": 16349016,
+      "gz_sha256": "a7a2bff85e5fd59088397a1e7458cfcefc2c4e83905ed8cffd4f3f018318077a"
+    },
+    "train/train_v15_gold_halo.jsonl.gz": {
+      "rows": 5008,
+      "raw_filename": "train_v15_gold_halo.jsonl",
+      "raw_bytes": 87135657,
+      "raw_sha256": "9cf5cf45be7d94899ab39bf48ff085047c7e032e0272d93a0dac06c128097749",
+      "gz_bytes": 27295888,
+      "gz_sha256": "9abdabf03629221dc51479a4b52051dd8713d0238f450179df0297cccee8dc1c"
+    }
+  },
+  "eval": {
+    "eval/heldout_250.jsonl": {
+      "rows": 250,
+      "bytes": 5030634,
+      "sha256": "997f96643a5917e6d05861f7c3163161d793393e5ea7fa8f9d4baf7bc6548a5a"
+    },
+    "eval/eval_heldout9.jsonl": {
+      "rows": 899,
+      "bytes": 6680872,
+      "sha256": "62be044cb254715a3fd395f6d98795a1e91b3336ca1560001d9fb1e1381d2a89"
+    },
+    "eval/lb1/2wikimqa.jsonl": {
+      "rows": 200,
+      "bytes": 6052108,
+      "sha256": "dda279cf93a99e1e5bfa3291fb199fd55978d10a1feb31822953cf77a1742e37"
+    },
+    "eval/lb1/hotpotqa.jsonl": {
+      "rows": 200,
+      "bytes": 11483614,
+      "sha256": "a0005ab2a1bc2ac3a70352dccbf96cccc4e0aac6bb677f6a55180fa51b92ef6f"
+    },
+    "eval/lb1/multifieldqa_en.jsonl": {
+      "rows": 150,
+      "bytes": 4483926,
+      "sha256": "0aac182fd317dcf6d74f8e1e0f3e61029407435346c2e0b3ff9fb45ae49c5c3f"
+    }
+  }
+}

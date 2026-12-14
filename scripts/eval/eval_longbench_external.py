@@ -236,19 +236,26 @@ def merge_shards(shard_paths: List[str], out_path: str) -> None:
 # GPU Execution Engine
 # ---------------------------------------------------------------------------
 def run_gpu_eval(args: argparse.Namespace) -> None:
+    import sys
     import torch
-    from transformers import AutoModelForImageTextToText, AutoTokenizer
     from transformers.cache_utils import DynamicCache
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     from eval_splicemem_longctx import cache_kv, encode_blocks_fast, greedy_decode_from_cache, splice_blocks
     from eval_splice_zoom import score_blocks_via_nope_queries
+    from splicemem_model_loader import load_glimmer_model_and_tokenizer
 
-    rev = args.revision if args.revision else None
-    print(f"Loading {args.model_path} for external suite={args.suite} ({args.dataset}) shard {args.shard_idx}/{args.num_shards}...", flush=True)
-    tok = AutoTokenizer.from_pretrained(args.model_path, revision=rev, local_files_only=True)
-    model = AutoModelForImageTextToText.from_pretrained(
-        args.model_path, revision=rev, dtype=torch.bfloat16, attn_implementation="sdpa", device_map="cuda:0", local_files_only=True
+    print(
+        f"Loading {args.model_path} (lora={args.lora_path or 'auto'}) for external suite={args.suite} "
+        f"({args.dataset}) shard {args.shard_idx}/{args.num_shards}...",
+        flush=True,
     )
-    model.eval()
+    tok, model = load_glimmer_model_and_tokenizer(
+        args.model_path,
+        revision=args.revision,
+        lora_path=args.lora_path,
+        lora_revision=args.lora_revision,
+        local_files_only=args.local_files_only,
+    )
     lm = model.model.language_model
     n_layers = len(lm.layers)
     global_layers = [i for i, lt in enumerate(lm.config.layer_types) if lt == "full_attention"]
@@ -729,8 +736,11 @@ def main() -> None:
     ap.add_argument("--min-tokens", type=int, default=32768)
     ap.add_argument("--max-tokens", type=int, default=131072)
     ap.add_argument("--data", type=str, default="")
-    ap.add_argument("--model-path", type=str, default="")
+    ap.add_argument("--model-path", type=str, default="meta-models/Muse-Glimmer-30B")
     ap.add_argument("--revision", type=str, default="")
+    ap.add_argument("--lora-path", type=str, default="")
+    ap.add_argument("--lora-revision", type=str, default="")
+    ap.add_argument("--local-files-only", action="store_true")
     ap.add_argument("--arms", type=str, default="full,bm25_k8_full,trunc_k8_full,zoom_k8_full,zoom_k8_splice,splice_all")
     ap.add_argument("--k1", type=int, default=4)
     ap.add_argument("--k2", type=int, default=4)

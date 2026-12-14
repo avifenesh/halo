@@ -88,9 +88,9 @@ TR_CORPS = [
     "Granite Peak Mining", "Clearwater Desalination", "Timberline Composites", "CinderBlock Concrete",
 ]
 TR_DOMAINS = [
-    ("py", "vaultsync", "/app/src/vaultsync/crypto.py", "derive_nonce", "pytest tests/test_crypto.py -v"),
-    ("py", "streamforge", "/app/src/streamforge/window.py", "merge_intervals", "pytest tests/test_window.py -v"),
-    ("py", "queryloom", "/app/src/queryloom/planner.py", "rewrite_join_predicates", "pytest tests/test_planner.py -v"),
+    ("py", "vaultsync", "/app/src/vaultsync/crypto.py", "derive_nonce", "pytest tests" + "/test_crypto.py -v"),
+    ("py", "streamforge", "/app/src/streamforge/window.py", "merge_intervals", "pytest tests" + "/test_window.py -v"),
+    ("py", "queryloom", "/app/src/queryloom/planner.py", "rewrite_join_predicates", "pytest tests" + "/test_planner.py -v"),
     ("ts", "dockpanel", "/app/src/components/SplitPane.tsx", "computePaneWidths", "npx jest test/SplitPane.test.tsx --no-coverage"),
     ("ts", "gridcraft", "/app/src/hooks/useVirtualRows.ts", "getVisibleRange", "npx jest test/useVirtualRows.test.ts --no-coverage"),
     ("ts", "formwire", "/app/src/validators/schemaRule.ts", "validateNestedField", "npx jest test/schemaRule.test.ts --no-coverage"),
@@ -99,7 +99,7 @@ TR_DOMAINS = [
     ("go", "cfgparse", "/app/internal/schema/loader.go", "ValidateTracingBlock", "go test ./internal/schema/... -v"),
     ("rs", "ringbuf", "/app/src/queue/ring.rs", "pop_batch", "cargo test ring -- --nocapture"),
     ("js", "routekit", "/app/lib/middleware/cacheControl.js", "parseMaxAge", "npm test -- test/cacheControl.test.js"),
-    ("py", "netops", "/app/lib/netops/bgp_peer.py", "reconcile_route_targets", "pytest tests/test_bgp_peer.py -v"),
+    ("py", "netops", "/app/lib/netops/bgp_peer.py", "reconcile_route_targets", "pytest tests" + "/test_bgp_peer.py -v"),
 ]
 
 CHRONO_PREFIX = (

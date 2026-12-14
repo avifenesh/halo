@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import pathlib
 import warnings
 from typing import TYPE_CHECKING
 
 import torch
-from peft import PeftModel, get_peft_model, prepare_model_for_kbit_training
+from peft import PeftModel, get_peft_model, prepare_model_for_kbit_training, set_peft_model_state_dict
 from peft.tuners.tuners_utils import BaseTunerLayer, set_requires_grad
 from peft.utils.constants import INCLUDE_LINEAR_LAYERS_SHORTHAND
 from peft.utils.transformers_weight_conversion import convert_peft_config_for_transformers
+from safetensors.torch import load_file
 from torch.distributed.tensor import DTensor
 from transformers import PreTrainedModel
 from transformers.conversion_mapping import get_model_conversion_mapping
@@ -20,6 +22,7 @@ from trl.trainer.utils import disable_dropout_in_model
 
 from halo.distributed.expert_parallel.moe_layer.expert_lora import model_has_expert_lora
 from halo.distributed.expert_parallel.moe_layer.layer import named_ep_layers
+from halo.env import splicemem_init_adapter
 from halo.log import KEY_PREVIEW_COUNT
 from halo.model_loading.dtype import is_kbit_quantized
 from halo.model_loading.parallel.freeze_patterns import freeze_parameters_by_patterns, unfreeze_modules_by_patterns
@@ -495,14 +498,8 @@ def build_peft_model(model, peft_config, args, *, merge_existing: bool = True):
 
     model = get_peft_model(model, peft_config)
 
-    from halo.env import splicemem_init_adapter
-
     init_adapter = splicemem_init_adapter()
     if init_adapter:
-        import pathlib
-        from peft import set_peft_model_state_dict
-        from safetensors.torch import load_file
-
         sf_path = pathlib.Path(init_adapter) / "adapter_model.safetensors"
         if not sf_path.exists():
             raise FileNotFoundError(f"HALO_SPLICEMEM_INIT_ADAPTER missing {sf_path}")

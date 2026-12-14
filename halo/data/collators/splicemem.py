@@ -1,13 +1,4 @@
-"""SpliceMem collator for Halo 1.3.0 DistributedSelfDistillationTrainer.
-
-Supports mixed JSONL corpora containing both:
-  1. Independent multi-block SpliceMem rows (``blocks`` non-empty): dynamic per-epoch random block permutation,
-     restarted per-block ``position_ids`` on the student branch, monotonic ``teacher_position_ids`` on the privileged
-     full-context teacher branch, and exact ``splicemem_meta`` for on-device FlexAttention BlockMask construction.
-  2. General / coding / 9-subject replay rows (``blocks`` empty/None): standard monotonic full-context causal+SWA on
-     both branches, ``splicemem_opd_scale=0.0`` and ``splicemem_ref_scale=1.0`` so general capabilities stay anchored
-     to the frozen base policy via Halo's reference KL term without interfering with SpliceMem adaptation.
-"""
+"""Dual-branch multi-block and general-replay collator for SpliceMem self-distillation."""
 
 from __future__ import annotations
 
@@ -17,11 +8,11 @@ from typing import Any
 import torch
 
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX
-from halo.splicemem.flex_attention import build_position_ids_splice
+from halo.models.attention.splicemem_flex import build_position_ids_splice
 
 
 def _render_replay_row(row: dict[str, Any]) -> tuple[str, str]:
-    """Normalize any replay row (raw prompt+raw_completion, messages list, or prompt+content) into (prompt, ans)."""
+    """Normalize a replay row (raw prompt+raw_completion, messages list, or prompt+content) into ``(prompt, ans)``."""
     if row.get("prompt") and isinstance(row["prompt"], str) and row.get("raw_completion"):
         prompt = row["prompt"]
         ans = str(row["raw_completion"])
@@ -107,7 +98,11 @@ class SpliceMemSelfDistillCollator:
         if has_blocks:
             prefix = str(row.get("prefix") or "")
             canon_blocks = [str(b) for b in blocks]
-            q_str = str(row["query_suffix"]) if row.get("query_suffix") else f"\nQuestion: {row['question']}<|eot|><|start|>assistant"
+            q_str = (
+                str(row["query_suffix"])
+                if row.get("query_suffix")
+                else f"\nQuestion: {row['question']}<|eot|><|start|>assistant"
+            )
             ans = str(row.get("raw_completion") or row.get("assistant_response") or "")
             if ans and not ans.endswith(("<|eot|>", "<|end_of_text|>")):
                 ans = ans + "<|eot|>"
@@ -117,10 +112,6 @@ class SpliceMemSelfDistillCollator:
             q_ids = self.tokenizer(q_str, add_special_tokens=False).input_ids
             a_ids = self.tokenizer(ans, add_special_tokens=False).input_ids
 
-            # Order-privileged self-distillation: when canonical_teacher_order=True, teacher sees the exact
-            # same kept blocks in canonical chronological/document/turn order with monotonic RoPE + full 52L SWA,
-            # while student sees them randomly permuted under restarted-RoPE 13L-NoPE. Because total block length
-            # is invariant under permutation, q_start and every query_suffix+completion token stay 100% aligned!
             canon_teacher = bool(row.get("canonical_teacher_order", False))
             if canon_teacher:
                 b_ids_for_fit = canon_b_ids
@@ -129,7 +120,6 @@ class SpliceMemSelfDistillCollator:
                 if self.perm_aug and len(b_ids_for_fit) > 1:
                     self._rng.shuffle(b_ids_for_fit)
 
-            # Fit within max_length while keeping prefix + query + completion intact (drop trailing overflow blocks if any)
             budget = self.max_length - len(p_ids) - len(q_ids) - len(a_ids)
             kept_canon: list[list[int]] = []
             used = 0
@@ -143,19 +133,14 @@ class SpliceMemSelfDistillCollator:
                     break
 
             use_res_l2 = (
-                self.residual_l2_prob > 0.0
-                and len(kept_canon) >= 3
-                and self._rng.random() < self.residual_l2_prob
+                self.residual_l2_prob > 0.0 and len(kept_canon) >= 3 and self._rng.random() < self.residual_l2_prob
             )
             if use_res_l2:
-                # Split kept blocks into canonical L1 zoomed Full-52L subset (~30-45%) + shuffled L2 13L-NoPE residual subset.
                 n_kept = len(kept_canon)
                 k_l1 = max(1, min(n_kept - 1, round(n_kept * self._rng.uniform(0.30, 0.45))))
                 ev_raw = row.get("evidence_block_indices") or []
                 ev_valid = [int(i) for i in ev_raw if isinstance(i, int) and 0 <= i < n_kept]
                 all_idx = list(range(n_kept))
-                # 35% of the time intentionally keep at least one evidence block in L2 cold residual so the model
-                # learns seamless cross-tier L1+L2 attention (never ignoring L2 residual blocks!).
                 if ev_valid and self._rng.random() < 0.35:
                     forced_l2 = self._rng.choice(ev_valid)
                     pool = [i for i in all_idx if i != forced_l2]

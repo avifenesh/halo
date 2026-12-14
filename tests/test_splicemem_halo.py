@@ -8,6 +8,7 @@ import unittest
 import torch
 
 from halo.data.collators.self_distill import require_aligned_responses
+from halo.data.collators.splicemem import SpliceMemSelfDistillCollator
 from halo.env import (
     env_pinned,
     splicemem_adapter_ref_kl,
@@ -19,8 +20,7 @@ from halo.env import (
     splicemem_perm_aug,
     splicemem_residual_l2_prob,
 )
-from halo.splicemem.collator import SpliceMemSelfDistillCollator
-from halo.splicemem.flex_attention import (
+from halo.models.attention.splicemem_flex import (
     build_full_flex_masks,
     build_position_ids_splice,
     build_splice_flex_masks,

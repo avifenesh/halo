@@ -1,4 +1,4 @@
-"""Zero-recompile FlexAttention BlockMask kernels for native Halo 1.3.0 SpliceMem training."""
+"""Compiled FlexAttention BlockMask registration and per-block masks for SpliceMem training."""
 
 from __future__ import annotations
 
@@ -7,23 +7,17 @@ from typing import Any
 
 import torch
 import torch.nn.functional as F
+from torch.nn.attention.flex_attention import BlockMask, create_block_mask, flex_attention
+from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
 _REGISTERED = False
 
 
 def register_splicemem_flex() -> str:
-    """Idempotently register ``splicemem_flex`` in Transformers' ``ALL_ATTENTION_FUNCTIONS``.
-
-    Uses ``torch.compile(flex_attention, dynamic=True)`` with ``score_mod=None`` so PyTorch 2.11 compiles once
-    across variable sequence lengths without triggering Transformers 5.24's per-call closure recompile fallback.
-    Falls back cleanly to native SDPA for short sequences (<=256), vision tower calls, or tensor masks.
-    """
+    """Idempotently register ``splicemem_flex`` in Transformers' ``ALL_ATTENTION_FUNCTIONS``."""
     global _REGISTERED
     if _REGISTERED:
         return "splicemem_flex"
-
-    from torch.nn.attention.flex_attention import BlockMask, flex_attention
-    from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
     torch._dynamo.config.cache_size_limit = max(64, int(getattr(torch._dynamo.config, "cache_size_limit", 8)))
     compiled_flex = torch.compile(flex_attention, dynamic=True)
@@ -72,13 +66,13 @@ def register_splicemem_flex() -> str:
 def build_position_ids_splice(
     prefix_len: int, block_lens: Sequence[int], total_len: int, l1_len: int = 0
 ) -> list[int]:
-    """Restarted per-block RoPE position IDs for independent L2 blocks + continuous RoPE for optional L1 + query/answer."""
+    """Restarted per-block RoPE position IDs for independent L2 blocks and contiguous RoPE for L1 + query/answer."""
+    _ = l1_len
     pos = list(range(prefix_len))
     for bl in block_lens:
         pos.extend(range(prefix_len, prefix_len + int(bl)))
     rem = total_len - len(pos)
     if rem > 0:
-        # Both L1 zoomed blocks (if l1_len > 0) and query+answer share contiguous RoPE starting at prefix_len.
         pos.extend(range(prefix_len, prefix_len + rem))
     return pos[:total_len]
 
@@ -91,17 +85,7 @@ def build_splice_flex_masks(
     device: torch.device,
     l1_len: int = 0,
 ) -> dict[str, Any]:
-    """Exact SpliceMem FlexAttention dual BlockMasks (Pure 13L-NoPE when l1_len=0; Mixed-Tier Residual-L2 when l1_len>0):
-    - ``full_attention`` (13 Global-NoPE layers):
-      * L2 blocks (`block_id in 1..N_l2`): causal within prefix + own block (independent prefill).
-      * Optional L1 zoomed blocks (`l1_bid`, length `l1_len`): causal within prefix + L1 (matching Full-52L L1 prefill).
-      * Query+answer (`q_bid`): attends to prefix + ALL L2 blocks + ALL L1 blocks + causal query+answer.
-    - ``sliding_attention`` (39 Local-SWA layers):
-      * L2 blocks: causal within `sw` on prefix + own block (zero L2 block SWA KV exposed to L1 or query).
-      * L1 blocks + query+answer: contiguous causal SWA within `sw` across prefix + L1 + query+answer.
-    """
-    from torch.nn.attention.flex_attention import create_block_mask
-
+    """Build SpliceMem FlexAttention dual BlockMasks (pure 13L-NoPE when l1_len=0; mixed L1+L2 when l1_len>0)."""
     block_id_list = [0] * prefix_len
     pos_list = list(range(prefix_len))
     for bi, blen in enumerate(block_lens, start=1):
@@ -127,8 +111,6 @@ def build_splice_flex_masks(
     block_id = torch.tensor(block_id_list[:total_len], device=device, dtype=torch.int32)
     pos_1d = torch.tensor(pos_list[:total_len], device=device, dtype=torch.int32)
 
-    # Short sequences (<=256) use tiny exact dense bool masks in native SDPA, avoiding Inductor's
-    # flex_decoding dispatch on Q_LEN < 128 (which rejects GQA-16 training backward graphs).
     if total_len <= 256:
         idx = torch.arange(total_len, device=device, dtype=torch.int32)
         q_i, k_i = idx[:, None], idx[None, :]
@@ -149,6 +131,7 @@ def build_splice_flex_masks(
         )
 
     if l1_l > 0:
+
         def l_mod(b, h, q_idx, kv_idx):
             return (
                 (q_idx >= kv_idx)
@@ -160,6 +143,7 @@ def build_splice_flex_masks(
                 )
             )
     else:
+
         def l_mod(b, h, q_idx, kv_idx):
             return (
                 (q_idx >= kv_idx)
@@ -174,18 +158,12 @@ def build_splice_flex_masks(
 
 
 def build_full_flex_masks(seq_len: int, sw: int, device: torch.device) -> dict[str, Any]:
-    """Standard Full 52-layer Causal + SWA masks for privileged teacher & replay rows.
-
-    Uses ``None`` (native Flash/cuDNN causal SDPA) for full causal layers and for SWA layers whenever
-    ``seq_len <= sw`` (bit-for-bit exact and immune to short-sequence FlexAttention dispatch).
-    """
+    """Build standard Full 52-layer Causal + SWA masks for privileged teacher and replay rows."""
     if seq_len <= sw:
         return {
             "full_attention": None,
             "sliding_attention": None,
         }
-
-    from torch.nn.attention.flex_attention import create_block_mask
 
     return {
         "full_attention": None,
@@ -201,10 +179,7 @@ def build_splicemem_batch_masks(
     sw: int,
     device: torch.device,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Convert ``splicemem_meta`` ``[B, 2 + N_blk]`` into ``(student_masks, teacher_masks)`` on ``device``.
-
-    ``meta[0]`` packs ``[is_splice, prefix_len, blk_len_0, ..., blk_len_{k-1}]`` (0-padded).
-    """
+    """Convert ``splicemem_meta`` ``[B, 2 + N_blk]`` into ``(student_masks, teacher_masks)`` on ``device``."""
     if meta.size(0) != 1:
         raise ValueError(
             f"HALO_SPLICEMEM=1 currently expects per_device_train_batch_size=1 (got B={meta.size(0)}); "

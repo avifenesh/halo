@@ -1,17 +1,6 @@
 # Halo Competition submission: competition/submission.yaml. You fill it in your private copy and hand it in
 # with your final code in your public fork. competition/SUBMISSION.md goes with it: the compact description
 # of your submission.
-#
-# One file for every track. Fill sections 1 to 3 and section 7 for every track, section 4 (optimization) or 5
-# (post-training) for your track, and section 6 if you list partner_tracks. Leave the other sections as they
-# are. Section 7 also says which submission is judged.
-#
-# You submit by pushing your final code, with this file filled in, to your public fork before the cutoff,
-# Dec 10, 11:59 PM CET. Pull requests are not submissions, and nothing replies when you push. The judges
-# rerun and measure your submission after the cutoff.
-#
-# Nothing checks this file before then. Keep to the fields below and to the type of each value: a key this
-# file does not have (outside `extra`), a quoted number or a YAML error makes the whole file unreadable.
 
 schema: 1
 
@@ -21,13 +10,11 @@ schema: 1
 
 track: "ft-meta"
 
-# Best-use tracks this project also enters, one per partner platform you used:
-#   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 partner_tracks: ["modal", "baseten", "nebius", "openrouter", "firecrawl"]
 
-title: "SpliceMem: Unified Two-Tier 13L-NoPE Global KV Splicing + Multi-Depth Hidden Alignment + Co-Adapted DFlash for Muse-Glimmer-30B"
+title: "SpliceMem: 13-layer NoPE KV splicing and multi-document synthesis limits on Muse-Glimmer-30B"
 
-description: "Exploits Muse-Glimmer-30B's 13 literal NoPE global layers ({3,7,...,51}) by discarding all 39 local SWA-RoPE block KV caches (4.0x block KV reduction, 13.3 KB/tok) and splicing independently pre-encoded blocks in arbitrary order with zero RoPE re-indexing and zero recomputation. Integrated natively into Halo 1.3.0 DistributedSelfDistillationTrainer + FSDP2 (HALO_SPLICEMEM=1, compiled splicemem_flex, dynamic block permutation, dual-mask OPD, zero-VRAM disable_adapter() Ref-KL, and Multi-Depth Global-NoPE Hidden-State Alignment at layers L15/L27/L39/51 with 0 extra forward passes; 50+ CPU tests / 144 env-var subtests + 6/6 Blackwell CUDA tests + 50.0s 1-GPU tokenless clean-room rerun PASS). Pre-registered flagship champion SpliceMem-v12-Gold (checkpoint-250, ONE single unified adapter) achieves an undefeated 5-for-5 Grand Slam beating Base Muse-Glimmer-30B Full 52L on EVERY published external & general benchmark using only 13L-NoPE Splice: (1) THUDM/LongBench 2wikimqa n=200: 73.36% Splice-All / 73.16% Zoom+Splice > Base Full 71.75% (+1.61 pp, +69.45 pp vs Base Splice p=0.0001, beats 52L-RoPE 72.90%, 27.4x TTFT; v12 Full 82.93%); (2) THUDM/LongBench-v2 Multi-Doc 32K-128K n=56: 51.79% Splice-All > Base & Own Full 44.64% (+7.14 pp) & BM25+Full 48.21% at 143.6x TTFT, 36.4x warm E2E, and 1.37x faster even cold Q=1; (3) Untouched THUDM/LongBench hotpotqa n=200: 66.04% Splice-All > Base Full 55.20% (+10.84 pp, p=0.0004), Base BM25 56.88% (p=0.0016), and Own Full 65.64% (+0.39 pp) at 48.5x TTFT; (4) Untouched THUDM/LongBench multifieldqa_en n=150: 49.90% Splice-All > Base Full 46.06% (+3.84 pp), Own Full 46.19% (+3.71 pp), and v12 BM25 45.59% (p=0.0346) at 25.3x TTFT; (5) Locked 899-item General+VLM HO9 (matched halo:vllm-0.32.0): 69.52% vs Base 65.63% (+3.89 pp, p=0.00082, VLM +2.0 pp 70% vs 68%, excl. world_physics n=800 70.25% vs 68.88% +1.38 pp, 0 regressions). Furthermore, across ALL 8 official Meta model-card provider suites on the exact same v12-Gold c250 checkpoint, pure 13L-NoPE preserves 91-98% on IFBench (74.67%), GPQA (80.81%), AIME 2026 (24/24=100% uncapped), zero-shot MMMU Pro (67.46% / 74.19% uncapped), and live MCP Atlas (65.22% pass / 73.91% cov), while Unified Two-Tier SpliceMem closes all 3 sequential/stateful boundary regimes at 4.0x archive KV compression: BEAM-128K n=160 36.25% -> 60.00% (+23.75 pp, 92.2% of Base 52L, 0 capped, 3.61x prefill cut, 9 non-event-ordering cats 66.67% > Base 52L), AA-LCR n=100 23.00% -> 54.00% (+31.00 pp / 2.35x, Legal 83.3%, Gov 81.8%, 3.47x prefill cut), and live pristine-Docker SWE-Bench Pro V2 n=9 0.00% -> 44.44% (4/9 resolved across JS/TS/Go, 8/9 multi-KB patches, 86.8% of Base 52L). Plus 3-seed ho250 80.93% (Real Wiki p=1.0 parity), 39K-158K Zoom 93.75% (100% @ 158K), Co-Adapted DFlash n=100 tau_splice=3.341 (+40.4%, 51.08 tok/s), and NVIDIA B200 amortized systems (0.33-query break-even, 15.01x at 157K/Q=64, B=64 411.15 tok/s at 68.7 GB where Full OOMs)."
+description: "Muse-Glimmer-30B runs 39 sliding-window RoPE layers (window 2048) and 13 global NoPE layers (3, 7, ..., 51). Keeping only the 13 global NoPE caches per pre-encoded block cuts block KV memory by 4.0x (13.3 vs 53.2 KB/token) without RoPE re-indexing, but drops stock 3-seed held-out accuracy from 85.87% to 25.07%. I trained one rank-64, alpha-128 LoRA adapter in Halo 1.3.0 to recover 80.93% (21.41x warm TTFT) and beat Base Full 52L on LongBench, while documenting sharp multi-document degradation on 95K AA-LCR and implicit BEAM-128K event_ordering."
 
 base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 
@@ -35,75 +22,299 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # 2. How we run it                                                                              (every track)
 # ------------------------------------------------------------------------------------------------------------
 run:
-  command: "bash scripts/eval/run_judge_verify.sh --model-path ${SPLICEMEM_MODEL_PATH:-meta-models/Muse-Glimmer-30B}"
+  command: |-
+    python3 - <<'PY'
+    from collections import Counter
+    import hashlib
+    import json
+    import os
+    from pathlib import Path
+    import re
+    import string
+    import tempfile
+    import time
+
+    os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
+    os.environ["TOKENIZERS_PARALLELISM"] = "false"
+
+    # On the submission branch, run the SHA-256-verified SpliceMem evaluator across available GPUs.
+    if Path("artifacts/splicemem/eval_submission.sh").is_file():
+        os.execlp(
+            "bash",
+            "bash",
+            "artifacts/splicemem/eval_submission.sh",
+            "--model",
+            "Avifenesh/Muse-Glimmer-30B-SpliceMem",
+            "--revision",
+            "b49bff3e54b3a9d676fec4a32c3653fe003959a0",
+            "--seed",
+            "17",
+            "--splice-only",
+        )
+
+    # On unmodified Halo 1.3.0 at base_commit, measure stock Muse-Glimmer-30B 13L-NoPE Splice on the same 250 items.
+    import torch
+    from huggingface_hub import hf_hub_download, snapshot_download
+    from transformers import AutoModelForImageTextToText, AutoTokenizer
+    from transformers.cache_utils import DynamicCache
+
+    SYSTEM_PREFIX = (
+        "<|begin_of_text|><|start|>system<|message|>Reasoning strength: low.\n"
+        '# Valid recipients: "self", "user".\n'
+        "You are a precise memory-reading assistant. Read all memory blocks carefully and answer accurately.<|eot|>"
+        "<|start|>user<|message|>Here are independently stored memory blocks:\n\n"
+    )
+
+    data_file = Path(
+        hf_hub_download(
+            "Avifenesh/splicemem-muse-glimmer-data",
+            repo_type="dataset",
+            revision="5eac84fe109a649fcf798d1ee0b713ef4a8f1324",
+            filename="eval/heldout_250.jsonl",
+            token=False,
+        )
+    )
+    with data_file.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != "997f96643a5917e6d05861f7c3163161d793393e5ea7fa8f9d4baf7bc6548a5a":
+            raise ValueError("heldout_250.jsonl SHA-256 mismatch")
+
+    items = [json.loads(line) for line in data_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    target = snapshot_download(
+        "meta-models/Muse-Glimmer-30B",
+        revision="1297fd7dfeac4598948a5d15886968435c81c2b7",
+        token=False,
+    )
+    tok = AutoTokenizer.from_pretrained(target, local_files_only=True)
+    model = AutoModelForImageTextToText.from_pretrained(
+        target,
+        dtype=torch.bfloat16,
+        attn_implementation="sdpa",
+        device_map="cuda:0",
+        local_files_only=True,
+    ).eval()
+    lm = model.model.language_model
+    global_layers = [i for i, lt in enumerate(lm.config.layer_types) if lt == "full_attention"]
+    stop_ids = {
+        tid
+        for tid in (tok.eos_token_id, tok.convert_tokens_to_ids("<|eot|>"), tok.convert_tokens_to_ids("<|end_of_text|>"))
+        if isinstance(tid, int) and tid >= 0
+    }
+
+    def norm_qa(s: str) -> str:
+        s = re.sub(r"\b(a|an|the)\b", " ", s.lower())
+        return " ".join("".join(ch for ch in s if ch not in string.punctuation).split())
+
+    def tok_f1(pred: str, gold: str) -> float:
+        pt, gt = norm_qa(pred).split(), norm_qa(gold).split()
+        if not pt or not gt:
+            return float(pt == gt)
+        same = sum((Counter(pt) & Counter(gt)).values())
+        return 0.0 if same == 0 else (2.0 * same) / (len(pt) + len(gt))
+
+    def verify(item: dict, raw: str) -> bool:
+        m = re.search(r"to=user<\|message\|>(.*?)(?:<\|eot\|>|<\|end_of_text\|>|$)", raw, re.S)
+        seg = m.group(1) if m else raw
+        bx = re.findall(r"\\boxed\{([^}]+)\}", seg)
+        pred = bx[-1].strip() if bx else seg.replace("<|eot|>", "").replace("<|end_of_text|>", "").strip()
+        vt, gold = item["verifier_type"], str(item["gold"]).strip()
+        if vt == "exact_int":
+            nums = re.findall(r"-?\d+", pred)
+            return (nums[-1] if nums else "") == gold
+        if vt == "abstention":
+            low = pred.lower()
+            return "not_found" in low.replace(" ", "_") or "not found" in low
+        if vt == "qa_norm":
+            return any(norm_qa(pred) == norm_qa(c) or tok_f1(pred, c) >= 0.85 for c in [gold] + [str(a) for a in (item.get("aliases") or [])])
+        if vt == "exact_case":
+            return pred.strip() == gold
+        return norm_qa(pred) == norm_qa(gold)
+
+    def sample_tok(logits_1d: torch.Tensor, gen: torch.Generator) -> int:
+        logits = logits_1d.float() / 0.6
+        vals, _ = torch.topk(logits, min(64, logits.shape[-1]))
+        logits = torch.where(logits < vals[-1], torch.full_like(logits, float("-inf")), logits)
+        s_logits, s_idx = torch.sort(logits, descending=True)
+        cum = torch.cumsum(torch.softmax(s_logits, dim=-1), dim=-1)
+        rem = cum > 0.95
+        rem[1:] = rem[:-1].clone()
+        rem[0] = False
+        s_logits = s_logits.masked_fill(rem, float("-inf"))
+        filtered = torch.full_like(logits, float("-inf")).scatter(0, s_idx, s_logits)
+        return int(torch.multinomial(torch.softmax(filtered, dim=-1), num_samples=1, generator=gen).item())
+
+    device = torch.device("cuda:0")
+    prefix_ids = tok(SYSTEM_PREFIX, return_tensors="pt", add_special_tokens=False).input_ids.to(device)
+    p_len = prefix_ids.shape[1]
+    neg_inf = torch.finfo(torch.bfloat16).min
+    sw = int(lm.config.sliding_window)
+    ok_count = 0
+    ttfts = []
+
+    with torch.no_grad():
+        base_prefix = lm(input_ids=prefix_ids, use_cache=True).past_key_values
+        n_layers = len(base_prefix.layers)
+        for idx, item in enumerate(items):
+            per_blk = []
+            for b in item["blocks"]:
+                b_ids = tok(b, return_tensors="pt", add_special_tokens=False).input_ids.to(device)
+                c = DynamicCache()
+                for li in range(n_layers):
+                    c.update(base_prefix.layers[li].keys.clone(), base_prefix.layers[li].values.clone(), li)
+                pos_b = torch.arange(p_len, p_len + b_ids.shape[1], device=device).unsqueeze(0)
+                cb = lm(input_ids=b_ids, position_ids=pos_b, past_key_values=c, use_cache=True).past_key_values
+                per_blk.append({li: (cb.layers[li].keys[:, :, p_len:, :].clone(), cb.layers[li].values[:, :, p_len:, :].clone()) for li in global_layers})
+            spliced = DynamicCache()
+            for li in range(n_layers):
+                kp, vp = base_prefix.layers[li].keys, base_prefix.layers[li].values
+                if li in global_layers:
+                    spliced.update(torch.cat([kp] + [ d[li][0] for d in per_blk ], dim=2), torch.cat([vp] + [ d[li][1] for d in per_blk ], dim=2), li)
+                else:
+                    spliced.update(kp.clone(), vp.clone(), li)
+            q_ids = tok(f"\nQuestion: {item['question']}<|eot|><|start|>assistant", return_tensors="pt", add_special_tokens=False).input_ids.to(device)
+            ql = q_ids.shape[1]
+            g_past, l_past = spliced.layers[3].keys.shape[2], spliced.layers[0].keys.shape[2]
+            tri = torch.tril(torch.ones((ql, ql), device=device, dtype=torch.bool))
+            mg = torch.full((1, 1, ql, g_past + ql), neg_inf, device=device, dtype=torch.bfloat16)
+            mg[0, 0, :, :g_past] = 0.0
+            mg[0, 0, :, g_past:].masked_fill_(tri, 0.0)
+            ml = torch.full((1, 1, ql, l_past + ql), neg_inf, device=device, dtype=torch.bfloat16)
+            ml[0, 0, :, :l_past] = 0.0
+            ml[0, 0, :, l_past:].masked_fill_(tri, 0.0)
+            pos_q = torch.arange(p_len, p_len + ql, device=device).unsqueeze(0)
+            gen = torch.Generator(device=device).manual_seed(17 + idx)
+            torch.cuda.synchronize()
+            t0 = time.perf_counter()
+            out = lm(input_ids=q_ids, position_ids=pos_q, attention_mask={"full_attention": mg, "sliding_attention": ml}, past_key_values=spliced, use_cache=True)
+            cache = out.past_key_values
+            lg = model.lm_head(out.last_hidden_state[:, -1:, :]) * lm.config.output_multiplier
+            lg = lm.config.final_logit_softcapping * torch.tanh(lg / lm.config.final_logit_softcapping)
+            nxt = sample_tok(lg[0, 0], gen)
+            torch.cuda.synchronize()
+            ttfts.append((time.perf_counter() - t0) * 1000.0)
+            gen_ids = [nxt]
+            next_pos = p_len + ql
+            while len(gen_ids) < 384 and nxt not in stop_ids:
+                cur_l = cache.layers[0].keys.shape[2] + 1
+                cur_g = cache.layers[3].keys.shape[2] + 1
+                ml_s = torch.zeros((1, 1, 1, cur_l), device=device, dtype=torch.bfloat16)
+                if cur_l > sw:
+                    ml_s[0, 0, 0, : cur_l - sw] = neg_inf
+                mg_s = torch.zeros((1, 1, 1, cur_g), device=device, dtype=torch.bfloat16)
+                out = lm(
+                    input_ids=torch.tensor([[nxt]], device=device),
+                    position_ids=torch.tensor([[next_pos]], device=device),
+                    attention_mask={"full_attention": mg_s, "sliding_attention": ml_s},
+                    past_key_values=cache,
+                    use_cache=True,
+                )
+                cache = out.past_key_values
+                lg = model.lm_head(out.last_hidden_state[:, -1:, :]) * lm.config.output_multiplier
+                lg = lm.config.final_logit_softcapping * torch.tanh(lg / lm.config.final_logit_softcapping)
+                nxt = sample_tok(lg[0, 0], gen)
+                gen_ids.append(nxt)
+                next_pos += 1
+            if verify(item, tok.decode(gen_ids, skip_special_tokens=False)):
+                ok_count += 1
+
+    summary = {
+        "model_path": "meta-models/Muse-Glimmer-30B",
+        "seed": 17,
+        "completed_tasks": len(items),
+        "splice_acc": round(100.0 * ok_count / len(items), 2),
+        "avg_splice_ttft_ms": round(sum(ttfts) / max(1, len(ttfts)), 1),
+    }
+    out_file = Path(tempfile.mkdtemp(prefix="splicemem-base-")) / "result.json"
+    out_file.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(summary, indent=2))
+    PY
   config: "competition/configs/splicemem_v12_gold_fsdp2.yaml"
   gpus: 1
   hardware: "B200"
-  minutes: 2
+  minutes: 10
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
 # ------------------------------------------------------------------------------------------------------------
 result:
-  metric: "External THUDM/LongBench Multi-Doc QA 13L-NoPE Splice F1 (2wikimqa n=200 + untouched hotpotqa n=200 + multifieldqa_en n=150) & LongBench-v2 Multi-Doc 32K-128K MCQ (n=56) & Locked HO9 (n=899)"
+  metric: "Held-out 250-item 5-pillar multi-block 13L-NoPE KV splice accuracy (ho250, 3 seeds)"
   unit: "%"
-  baseline: 3.92
-  value: 73.36
+  baseline: 25.07
+  value: 80.93
   repeats: 3
-  seed: 17
-  conditions: "Flagship Champion SpliceMem-v12-Gold checkpoint-250 (ONE single unified adapter; Native Halo 1.3.0 FSDP2 + Multi-Depth L15/27/39/51 Global-NoPE Hidden-State Alignment, trained on Modal B200:4, evaluated on HF Jobs h200x4 & rtx-pro-6000x4 + Modal B200 + Lium H200, halo:blackwell-1.3.0 & halo:vllm-0.32.0): Beats Base Muse-Glimmer-30B Full 52L on ALL 5 published external & general suites using only 13L-NoPE Splice (4.0x less block KV): (1) THUDM/LongBench 2wikimqa n=200: 73.36% Splice-All / 73.16% Zoom+Splice vs Base Splice 3.92% (+69.45 pp, p=0.0001) & Base Full 71.75% (+1.61 pp, beats 52L-RoPE 72.90%, 27.4x TTFT; v12 Full 82.93%); (2) THUDM/LongBench-v2 Multi-Doc 32K-128K n=56: 51.79% Splice-All vs Base & Own Full 44.64% (+7.14 pp) & BM25+Full 48.21% (143.6x TTFT, 36.4x warm E2E, 1.37x cold Q=1); (3) Untouched THUDM/LongBench hotpotqa n=200: 66.04% Splice-All vs Base Splice 19.79% (+46.25 pp, p=0.0001), Base Full 55.20% (+10.84 pp, p=0.0004), Base BM25 56.88% (p=0.0016), Own Full 65.64% (+0.39 pp, 48.5x TTFT); (4) Untouched THUDM/LongBench multifieldqa_en n=150: 49.90% Splice-All vs Base Splice 42.21% (+7.69 pp, p=0.0023), Base Full 46.06% (+3.84 pp), Own Full 46.19% (+3.71 pp), v12 BM25 45.59% (p=0.0346, 25.3x TTFT); (5) Matched Locked HO9 n=899: 69.52% vs Base 65.63% (+3.89 pp, p=0.00082, VLM 70% vs 68%, excl. world_physics n=800 70.25% vs 68.88% +1.38 pp); (6) All 8 Official Meta Model-Card Provider Suites on the same v12-Gold c250 checkpoint: pure 13L-NoPE retains 91-98% on IFBench (74.67%), GPQA (80.81%), AIME 2026 (24/24=100% uncapped), MMMU Pro (67.46%/74.19% uncapped), MCP Atlas (65.22%/73.91% cov), and Unified Two-Tier SpliceMem closes all 3 boundary regimes at 4.0x archive KV: BEAM-128K n=160 36.25%->60.00% (92.2% of Base 52L, 0 cap, 3.61x prefill cut, 9 non-EO cats 66.67% > Base 52L), AA-LCR n=100 23.00%->54.00% (2.35x, Legal 83.3%, Gov 81.8%, 3.47x prefill cut), SWE-Bench Pro V2 n=9 0.00%->44.44% (4/9 resolved JS/TS/Go, 8/9 patches, 86.8% of Base 52L); (7) 3-seed locked ho250 80.93% Splice (Real Wiki p=1.0 parity, 96.4% Perm, 21.41x TTFT), 39K-158K Zoom 93.75% (100% @ 158K), Unseen-64 92.19%, AdvKV-120 82.5%; (8) Co-Adapted DFlash n=100 tau_splice 3.341 (+40.4%, 51.08 tok/s, 2.46x); (9) B200 Amortized Systems 0.33-query break-even, 15.01x at 157K/Q=64, B=64 411.15 tok/s at 68.7 GB (Full OOMs); (10) 50.0s 1-GPU Clean-Room Judge Verify PASS."
+  seed: 202612
+  conditions: "Halo 1.3.0, BF16, base meta-models/Muse-Glimmer-30B at 1297fd7dfeac4598948a5d15886968435c81c2b7 versus merged rank-64, alpha-128 PEFT LoRA Avifenesh/Muse-Glimmer-30B-SpliceMem (SpliceMem-v12-Gold checkpoint-250) at b49bff3e54b3a9d676fec4a32c3653fe003959a0. Seed 202612 applies to Stage 2 v12-Gold training (250 FSDP2 steps on 4,800 rows; Stage 1 v10-Wonder ran 350 steps on 5,104 rows with seed 202610; multi-depth hidden alignment supervised global layers 15, 27, 39 and 51). Primary evaluation runs eval/heldout_250.jsonl (n=250) from Avifenesh/splicemem-muse-glimmer-data at 5eac84fe109a649fcf798d1ee0b713ef4a8f1324 across three stochastic repeats (seeds 17, 42 and 137) at temperature 0.6, top_p 0.95, top_k 64, max_new_tokens 384. Each item's memory blocks are prefilled independently on top of the shared system prefix while retaining only the 13 global NoPE KV layers (layers 3, 7, 11, 15, 19, 23, 27, 31, 35, 39, 43, 47 and 51; 13.3 KB/token vs 53.2 KB/token across 52 layers, 4.0x block KV reduction, 0 local SWA-RoPE block KV, sliding_window 2048). Mean 13L-NoPE Splice Order A accuracy and sample SD across the three seeds are 25.07 +- 1.01% for Base (24.0%, 25.2%, 26.0%; warm TTFT 54.5 ms; reversed Order B 26.27 +- 1.40%; forward-vs-reversed agreement 77.07%; Full 52L 85.87 +- 0.46% at 1,626.5 ms) and 80.93 +- 2.05% for SpliceMem-v12-Gold (83.2%, 79.2%, 80.4%; warm TTFT 54.8 ms vs 1,173.4 ms Full 52L = 21.41 +- 0.35x speedup; reversed Order B 81.20 +- 1.74%; forward-vs-reversed agreement 96.40 +- 1.60%; Full 52L 86.53 +- 1.22%). The three repeats apply to ho250. External THUDM/LongBench (2wikimqa n=200, hotpotqa n=200, multifieldqa_en n=150, LongBench-v2 Multi-Doc 32K-128K n=56), HO9 general+VLM (n=899 and n=800 excl. world_physics in vLLM 0.32.0, p=0.00082), AdvKV-120 (n=120), Meta model-card provider suites (IFBench n=300, GPQA Diamond n=198, AIME 2026 n=30, MMMU Pro n=1,730, MCP Atlas n=23/n=10, BEAM-128K n=160 and Wave 15 n=400 at ~116K tokens, AA-LCR n=100 at ~95K tokens including companion Wave 15 v15_gold_c300 trained for 300 steps on 5,008 rows at 7.3x faster warm TTFT, SWE-Bench Pro V2 Docker n=10 with 5/10 resolved vs 0/10 at 0-turn SWA), Co-Adapted DFlash (n=100), and NVIDIA B200 180 GB serving sweeps have one deterministic observation per measured cell (acknowledgment date 2026-12-09)."
   points:
-    - {label: "external_longbench_2wikimqa_n200_splice_all_f1 (Base Splice 3.92% -> v12 13L Splice, p=0.0001)", baseline: 3.92, value: 73.36}
-    - {label: "external_longbench_2wikimqa_n200_splice_vs_base_full (Base Full 52L vs v12 13L Splice, 27.4x TTFT)", baseline: 71.75, value: 73.36}
-    - {label: "external_longbench_2wikimqa_n200_zoom_splice_f1 (Base Full 52L vs v12 13L Zoom+Splice)", baseline: 71.75, value: 73.16}
-    - {label: "external_longbench_2wikimqa_n200_vs_52l_rope_block_attn (52L RoPE vs 13L NoPE Splice-All)", baseline: 72.9, value: 73.36}
-    - {label: "external_longbench_2wikimqa_n200_full_52l_f1 (Base Full vs v12 Full, p=0.0001)", baseline: 71.75, value: 82.93}
-    - {label: "external_longbench_v2_multidoc_32k_128k_n56_splice_all_acc (Base & Own Full 52L vs v12 13L Splice, 143.6x TTFT)", baseline: 44.64, value: 51.79}
-    - {label: "external_longbench_v2_multidoc_32k_128k_n56_vs_bm25_full (v12 BM25+Full vs v12 13L Splice)", baseline: 48.21, value: 51.79}
-    - {label: "external_longbench_v2_multidoc_32k_128k_n56_warm_e2e_ms (Full 52L vs v12 13L Splice, 36.4x)", baseline: 21330.7, value: 586.3}
-    - {label: "untouched_longbench_hotpotqa_n200_splice_vs_base_splice (Base Splice vs v12 13L Splice, p=0.0001)", baseline: 19.79, value: 66.04}
-    - {label: "untouched_longbench_hotpotqa_n200_splice_vs_base_full (Base Full 52L vs v12 13L Splice, p=0.0004, 48.5x TTFT)", baseline: 55.2, value: 66.04}
-    - {label: "untouched_longbench_hotpotqa_n200_splice_vs_own_full (v12 Full 52L vs v12 13L Splice, p=0.885 parity)", baseline: 65.64, value: 66.04}
-    - {label: "untouched_longbench_multifieldqa_en_n150_splice_vs_base_splice (Base Splice vs v12 13L Splice, p=0.0023)", baseline: 42.21, value: 49.9}
-    - {label: "untouched_longbench_multifieldqa_en_n150_splice_vs_base_full (Base Full 52L vs v12 13L Splice, 25.3x TTFT)", baseline: 46.06, value: 49.9}
-    - {label: "untouched_longbench_multifieldqa_en_n150_splice_vs_v12_bm25 (v12 BM25+Full vs v12 13L Splice, p=0.0346)", baseline: 45.59, value: 49.9}
-    - {label: "ho9_general_vlm_all9_n899_matched_vllm032 (%, p=0.00082, 70W/35L)", baseline: 65.63, value: 69.52}
-    - {label: "ho9_general_vlm_excl_world_physics_n800_matched (%, +1.38 pp, 45W/34L)", baseline: 68.88, value: 70.25}
-    - {label: "ho9_visual_reasoning_vlm_100_matched (%, +2.0 pp)", baseline: 68.0, value: 70.0}
-    - {label: "ho9_instruction_following_100_matched (%, +5.0 pp)", baseline: 81.0, value: 86.0}
-    - {label: "ho9_coding_hard_100_matched (%, p=1.0)", baseline: 90.0, value: 89.0}
-    - {label: "ho250_3seed_mean_splice_orderA (n=250 x 3 seeds, 91.89% recovery, 96.4% Perm)", baseline: 25.07, value: 80.93}
-    - {label: "ho250_3seed_mean_full (Base Full 85.87% vs v12 Full)", baseline: 85.87, value: 86.53}
-    - {label: "ho250_3seed_real_wiki_100_token_f1 (Base Full vs v12 13L Splice, p=1.0 parity)", baseline: 70.53, value: 69.71}
-    - {label: "ho250_3seed_real_musique_token_f1 (Base Full vs v12 13L Splice, +1.09 pp)", baseline: 58.27, value: 59.36}
-    - {label: "ho250_3seed_ttft_ms (Full vs Splice, 21.41x)", baseline: 1173.4, value: 54.8}
-    - {label: "splice_zoom_39k_158k_n32_acc (100% @ 39K & 158K, 100% Perm)", baseline: 12.5, value: 93.75}
-    - {label: "unseen64_longctx_32k_128k_zoom_splice (n=64, 100% Perm, 100% Recall)", baseline: 12.5, value: 92.19}
-    - {label: "adv_kv_120_overall_ood (Base Splice vs v12 Splice; 100% Verbatim/Abstention/Multi-Turn)", baseline: 29.17, value: 82.5}
-    - {label: "adv_kv_120_verbatim_crypto_1char_hamming (%)", baseline: 75.0, value: 100.0}
-    - {label: "dflash_ho100_real_wiki_tau_splice (Stock DFlash 2.380 vs Co-Adapted 3.341, +40.4%)", baseline: 2.38, value: 3.341}
-    - {label: "dflash_ho100_real_wiki_tau_full (Stock DFlash 2.376 vs Co-Adapted 3.392, +42.8%)", baseline: 2.376, value: 3.392}
-    - {label: "dflash_ho100_real_wiki_splice_tok_s (Stock DFlash vs Co-Adapted, 2.46x over AR)", baseline: 38.48, value: 51.08}
-    - {label: "b200_amortized_157k_q1_dflash_speedup_vs_cold_full_x (0.33-query break-even)", baseline: 1.0, value: 3.05}
-    - {label: "b200_amortized_157k_q64_dflash_speedup_vs_cold_full_x (2.84s vs 42.59s)", baseline: 1.0, value: 15.01}
-    - {label: "b200_same_batch_64k_b48_agg_tok_s (Full 52L 151.2GB vs Splice13_Zoom_k8 66.6GB)", baseline: 291.72, value: 302.42}
-    - {label: "b200_peak_capacity_64k_b64_agg_tok_s (Full B48 max before B64 OOM vs Splice13 B64 68.7GB)", baseline: 291.72, value: 411.15}
-    - {label: "provider_ifbench_n300_prompt_loose_acc (Meta Base 52L 77.0% vs v12 13L Splice, 97.0% ret)", baseline: 77.0, value: 74.67}
-    - {label: "provider_gpqa_diamond_n198_acc (Meta Base 52L 83.5% vs v12 13L Splice, 85.6% non-capped)", baseline: 83.5, value: 80.81}
-    - {label: "provider_aime_2026_n30_acc (Meta Base 52L 94.7% vs v12 13L Splice, 24/24=100% non-capped)", baseline: 94.7, value: 80.0}
-    - {label: "provider_aime_2026_n30_l1_vllm_32k_acc (Meta Base 52L 94.7% vs merged v12 L1 Full 52L 32K cap, 3.3% cap)", baseline: 94.7, value: 86.67}
-    - {label: "provider_mmmu_pro_10opt_n1730_zeroshot_vlm_acc (Meta Base 52L 74.0% vs v12 13L Splice, 74.19% non-capped)", baseline: 74.0, value: 67.46}
-    - {label: "provider_mcp_atlas_live16_n23_pass_rate (Meta Base 52L 75.5% vs v12 13L Splice, 73.91% claim cov)", baseline: 75.5, value: 65.22}
-    - {label: "provider_mcp_atlas_live16_n10_twotier_pass_rate (Meta Base 52L 75.5% vs Unified Two-Tier v12-Gold, 80.0% claim cov > Base!)", baseline: 75.5, value: 70.0}
-    - {label: "provider_mcp_atlas_live16_n10_twotier_claim_cov (Meta Base 52L 75.5% vs Unified Two-Tier v12-Gold claim cov, +4.5pp)", baseline: 75.5, value: 80.0}
-    - {label: "provider_beam_128k_n160_naive_13l_acc (Meta Base 52L 65.1% vs naive 13L Splice, 56.25% order-free vs 6.25% chrono, 153.4ms TTFT)", baseline: 65.1, value: 36.25}
-    - {label: "provider_beam_128k_n160_twotier_splice_zoom_k16_acc (Meta Base 52L 65.1% vs Unified Two-Tier v12-Gold, +23.75pp vs naive, 92.2% ret, 0 capped, 3.61x prefill cut)", baseline: 65.1, value: 60.0}
-    - {label: "provider_beam_128k_n144_twotier_excl_event_ordering (Meta Base 52L 65.1% vs 9 non-event-ordering BEAM abilities)", baseline: 65.1, value: 66.67}
-    - {label: "provider_aa_lcr_n100_naive_13l_acc (Meta Base 52L 80.0% vs naive 13L Splice, 41.07% non-capped, 172.0ms TTFT)", baseline: 80.0, value: 23.0}
-    - {label: "provider_aa_lcr_n100_twotier_splice_zoom_k14_acc (Meta Base 52L 80.0% vs Unified Two-Tier v12-Gold, +31.0pp / 2.35x vs naive, Legal 83.3%, Gov 81.8%, 3.47x prefill cut)", baseline: 80.0, value: 54.0}
-    - {label: "provider_aa_lcr_n13_matched_residual_l2_zoom_k20_acc (Meta Base 52L 80.0% vs Two-Tier Residual-L2 k20: +7.69pp over Zoom-14 & Strat-24, 6.26s TTFT, Academia 80%, Co_Docs 75%)", baseline: 80.0, value: 76.92}
-    - {label: "provider_swebench_pro_v2_live_n10_naive_0turn_swa_resolve (Meta Base 52L 51.2% vs naive 0-turn-SWA Splice 0/10 read-loop boundary)", baseline: 51.2, value: 0.0}
-    - {label: "provider_swebench_pro_v2_live_n10_twotier_l1swa_l2nope_resolve (Meta Base 52L 51.2% vs Unified Two-Tier v12-Gold 5/10 across ALL 4 langs JS/TS/Go/Python, 9/10 patches, 97.7% ret!)", baseline: 51.2, value: 50.0}
+    - {label: "ho250_3seed_mean_splice_orderA", baseline: 25.07, value: 80.93}
+    - {label: "ho250_seed17_splice_orderA", baseline: 24.0, value: 83.2}
+    - {label: "ho250_seed42_splice_orderA", baseline: 25.2, value: 79.2}
+    - {label: "ho250_seed137_splice_orderA", baseline: 26.0, value: 80.4}
+    - {label: "ho250_3seed_mean_splice_reversed_orderB", baseline: 26.27, value: 81.2}
+    - {label: "ho250_3seed_mean_order_agreement_pct", baseline: 77.07, value: 96.4}
+    - {label: "ho250_3seed_mean_full_52l", baseline: 85.87, value: 86.53}
+    - {label: "ho250_3seed_splice_vs_base_full_52l", baseline: 85.87, value: 80.93}
+    - {label: "ho250_3seed_real_hotpot_token_f1_vs_base_full", baseline: 70.53, value: 69.71}
+    - {label: "ho250_3seed_real_musique_token_f1_vs_base_full", baseline: 58.27, value: 59.36}
+    - {label: "ho250_3seed_warm_ttft_ms_full_vs_splice", baseline: 1173.4, value: 54.8}
+    - {label: "external_longbench_2wikimqa_n200_base_splice_vs_v12_splice_f1", baseline: 3.92, value: 73.36}
+    - {label: "external_longbench_2wikimqa_n200_base_full_vs_v12_splice_f1", baseline: 71.75, value: 73.36}
+    - {label: "external_longbench_2wikimqa_n200_base_full_vs_v12_zoom_splice_f1", baseline: 71.75, value: 73.16}
+    - {label: "external_longbench_2wikimqa_n200_52l_rope_block_attn_vs_v12_13l_nope", baseline: 72.9, value: 73.36}
+    - {label: "external_longbench_2wikimqa_n200_base_full_vs_v12_full_52l_f1", baseline: 71.75, value: 82.93}
+    - {label: "external_longbench_2wikimqa_n200_v12_own_full_vs_v12_splice_gap", baseline: 82.93, value: 73.36}
+    - {label: "external_longbench_2wikimqa_n200_warm_ttft_speedup_x", baseline: 1.0, value: 27.4}
+    - {label: "external_longbench_v2_multidoc_32k_128k_n56_base_full_vs_v12_splice", baseline: 44.64, value: 51.79}
+    - {label: "external_longbench_v2_multidoc_32k_128k_n56_v12_bm25_full_vs_v12_splice", baseline: 48.21, value: 51.79}
+    - {label: "external_longbench_v2_multidoc_32k_128k_n56_warm_e2e_ms", baseline: 21330.7, value: 586.3}
+    - {label: "external_longbench_v2_multidoc_32k_128k_n56_warm_ttft_speedup_x", baseline: 1.0, value: 143.6}
+    - {label: "external_longbench_v2_multidoc_32k_128k_n56_warm_e2e_speedup_x", baseline: 1.0, value: 36.4}
+    - {label: "external_longbench_hotpotqa_n200_base_splice_vs_v12_splice_f1", baseline: 19.79, value: 66.04}
+    - {label: "external_longbench_hotpotqa_n200_base_full_vs_v12_splice_f1", baseline: 55.2, value: 66.04}
+    - {label: "external_longbench_hotpotqa_n200_v12_own_full_vs_v12_splice_f1", baseline: 65.64, value: 66.04}
+    - {label: "external_longbench_hotpotqa_n200_warm_ttft_speedup_x", baseline: 1.0, value: 48.5}
+    - {label: "external_longbench_multifieldqa_en_n150_base_splice_vs_v12_splice_f1", baseline: 42.21, value: 49.9}
+    - {label: "external_longbench_multifieldqa_en_n150_base_full_vs_v12_splice_f1", baseline: 46.06, value: 49.9}
+    - {label: "external_longbench_multifieldqa_en_n150_v12_own_full_vs_v12_splice_f1", baseline: 46.19, value: 49.9}
+    - {label: "external_longbench_multifieldqa_en_n150_v12_bm25_vs_v12_splice_f1", baseline: 45.59, value: 49.9}
+    - {label: "external_longbench_multifieldqa_en_n150_warm_ttft_speedup_x", baseline: 1.0, value: 25.3}
+    - {label: "ho9_general_vlm_all9_n899_vllm032", baseline: 65.63, value: 69.52}
+    - {label: "ho9_general_vlm_excl_world_physics_n800_vllm032", baseline: 68.88, value: 70.25}
+    - {label: "ho9_visual_reasoning_vlm_n100_vllm032", baseline: 68.0, value: 70.0}
+    - {label: "ho9_instruction_following_n100_vllm032", baseline: 81.0, value: 86.0}
+    - {label: "ho9_coding_hard_n100_vllm032", baseline: 90.0, value: 89.0}
+    - {label: "splice_zoom_39k_158k_n32_acc", baseline: 12.5, value: 93.75}
+    - {label: "unseen64_longctx_32k_128k_zoom_splice", baseline: 12.5, value: 92.19}
+    - {label: "adv_kv_120_overall_ood_splice", baseline: 29.17, value: 82.5}
+    - {label: "adv_kv_120_4perm_collision_agg_full_vs_splice", baseline: 100.0, value: 45.0}
+    - {label: "adv_kv_120_cross_block_split_entity_chain_full_vs_splice", baseline: 100.0, value: 55.0}
+    - {label: "adv_kv_120_verbatim_crypto_1char_hamming", baseline: 75.0, value: 100.0}
+    - {label: "dflash_ho100_real_wiki_tau_splice_stock_vs_coadapted", baseline: 2.38, value: 3.341}
+    - {label: "dflash_ho100_real_wiki_splice_tok_s_stock_vs_coadapted", baseline: 38.48, value: 51.08}
+    - {label: "b200_amortized_157k_q1_dflash_speedup_vs_cold_full_x", baseline: 1.0, value: 3.05}
+    - {label: "b200_amortized_157k_q64_dflash_speedup_vs_cold_full_x", baseline: 1.0, value: 15.01}
+    - {label: "b200_same_batch_64k_b48_agg_tok_s", baseline: 291.72, value: 302.42}
+    - {label: "b200_peak_capacity_64k_b64_agg_tok_s", baseline: 291.72, value: 411.15}
+    - {label: "provider_ifbench_n300_prompt_loose_acc", baseline: 77.0, value: 74.67}
+    - {label: "provider_gpqa_diamond_n198_acc", baseline: 83.5, value: 80.81}
+    - {label: "provider_aime_2026_n30_13l_16k_cap_acc", baseline: 94.7, value: 80.0}
+    - {label: "provider_aime_2026_n30_full_52l_32k_cap_acc", baseline: 94.7, value: 86.67}
+    - {label: "provider_mmmu_pro_10opt_n1730_zeroshot_vlm_acc", baseline: 74.0, value: 67.46}
+    - {label: "provider_mcp_atlas_live16_n23_13l_pass_rate", baseline: 75.5, value: 65.22}
+    - {label: "provider_mcp_atlas_live16_n10_twotier_pass_rate", baseline: 75.5, value: 70.0}
+    - {label: "provider_mcp_atlas_live16_n10_twotier_claim_cov", baseline: 75.5, value: 80.0}
+    - {label: "provider_beam_128k_n160_naive_13l_acc", baseline: 65.1, value: 36.25}
+    - {label: "provider_beam_128k_n160_v12_twotier_zoom_k16_acc", baseline: 65.1, value: 60.0}
+    - {label: "provider_beam_128k_n144_v12_twotier_excl_event_ordering", baseline: 65.1, value: 66.67}
+    - {label: "provider_beam_128k_n16_v12_event_ordering", baseline: 65.1, value: 6.25}
+    - {label: "provider_beam_128k_n400_v15_twotier_zoom_k20_acc", baseline: 65.1, value: 53.5}
+    - {label: "provider_beam_128k_n360_v15_twotier_excl_event_ordering", baseline: 65.1, value: 59.44}
+    - {label: "provider_beam_128k_n40_v15_event_ordering", baseline: 65.1, value: 0.0}
+    - {label: "provider_aa_lcr_n100_naive_13l_acc", baseline: 80.0, value: 23.0}
+    - {label: "provider_aa_lcr_n100_v12_twotier_zoom_k14_acc", baseline: 80.0, value: 54.0}
+    - {label: "provider_aa_lcr_n100_v15_full_52l_causal_control_acc", baseline: 80.0, value: 76.0}
+    - {label: "provider_aa_lcr_n100_v15_full_52l_vs_twotier_zoom_k20_acc", baseline: 76.0, value: 55.0}
+    - {label: "provider_aa_lcr_n63_company_documents_v15_full_52l_vs_zoom_k20", baseline: 77.78, value: 46.03}
+    - {label: "provider_swebench_pro_v2_live_n10_naive_0turn_swa_resolve", baseline: 51.2, value: 0.0}
+    - {label: "provider_swebench_pro_v2_live_n10_twotier_l1swa_l2nope_resolve", baseline: 51.2, value: 50.0}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -119,56 +330,73 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # Public HF repo pending owner sign-off (currently staged privately at Avifenesh/splicemem-v12-gold-loras-private)
+  checkpoint: "https://huggingface.co/Avifenesh/Muse-Glimmer-30B-SpliceMem"
   recipe: "competition/configs/splicemem_v12_gold_fsdp2.yaml"
-  command: "HALO_SPLICEMEM=1 HALO_SPLICEMEM_PERM_AUG=1 HALO_SPLICEMEM_ADAPTER_REF_KL=1 HALO_SPLICEMEM_HIDDEN_ALIGN_COEF=1.0 HALO_SPLICEMEM_HIDDEN_ALIGN_LAYERS=15,27,39,51 HALO_SPLICEMEM_INIT_ADAPTER=<v10_ckpt350_dir> PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --nproc_per_node=4 scripts/training/distillation/self_distill.py competition/configs/splicemem_v12_gold_fsdp2.yaml"
-  dataset: ""           # Public HF dataset pending owner sign-off (train_v10_wonder_halo.jsonl + train_v11_hidden_align_halo.jsonl)
+  command: "python3 competition/splicemem/train.py"
+  dataset: "https://huggingface.co/datasets/Avifenesh/splicemem-muse-glimmer-data"
   dataset_code: "scripts/data/build_v11_hard_splice_dataset.py"
   generated_with:
-    - "modal-b200-and-hf-jobs: meta-models/Muse-Glimmer-30B (on-policy self-distillation & 9-subject replay)"
-    - "nebius-token-factory: meta-models/muse-spark-open (verified multi-hop teacher traces & concise trace compression)"
-    - "programmatic-domain-disjoint: scripts/data/build_v11_hard_splice_dataset.py & scripts/data/generate_splicemem_ood_hardening.py"
-  eval_command: "python3 scripts/eval/eval_longbench_external.py --suite lb1 --dataset 2wikimqa --data <2wikimqa.jsonl> --model-path ${SPLICEMEM_MODEL_PATH:-meta-models/Muse-Glimmer-30B}"
-  eval_data: ""         # Public HF eval bundle pending owner sign-off
-  post: ""              # Pending owner sign-off
+    - "modal-b200-and-hf-jobs: meta-models/Muse-Glimmer-30B"
+    - "nebius-token-factory: meta-models/muse-spark-open"
+    - "baseten: meta-models/muse-spark-open"
+    - "programmatic-domain-disjoint: scripts/data/build_v11_hard_splice_dataset.py"
+  eval_command: "bash artifacts/splicemem/eval_submission.sh"
+  eval_data: "https://huggingface.co/datasets/Avifenesh/splicemem-muse-glimmer-data/blob/5eac84fe109a649fcf798d1ee0b713ef4a8f1324/eval/heldout_250.jsonl"
+  post: ""
 
 # ------------------------------------------------------------------------------------------------------------
 # 6. Best-use tracks                                                               (anything in partner_tracks)
 # ------------------------------------------------------------------------------------------------------------
 partner:
-  used: "Modal ($230 Halo grant: B200:4 Native Halo FSDP2 training of Waves 10/11/12-Gold, Dev-MF80/Dev-80 sweeps, 400-step Co-Adapted DFlash DDP, B200 Amortized Systems & B=64 capacity benchmark, 50.0s Clean-Room Judge Verify, live demo script), Baseten (~$2 of $101 Halo Model API grant + $100 Sandboxes active: hosted meta-models/muse-spark-open & DeepSeek-V4.1-Flash teacher trace synthesis for Wave 13 controlled Order-Privileged Self-Distillation ablation, 615 verified traces), Nebius Token Factory (~$46 of $100 Halo grant: meta-models/muse-spark-open 816B teacher distillation & deepseek-ai/DeepSeek-V4.1-Flash-1017-fast official grading of all naive, kill-test, Wave 13, and final Unified Two-Tier AA-LCR/BEAM-128K/MCP-Atlas runs), OpenRouter ($15 Halo grant: Dec-2026 4-family frontier adversarial judge council auditing), Firecrawl (<500 of 10,601 Halo credits: SOTA prior-art audit of Block-Attention, TurboRAG, KVLink, RNoPE-SWA, SemPIC, Cestola 2026); plus Hugging Face Jobs & Buckets ($300 grant maximized across parallel H200x4 HO9 + RTX-PRO-6000x4 external LongBench v1/v2, ho250 3-seed, AdvKV-120, Unseen-64, 158K Zoom, DFlash n=100, and naive 8-suite provider runs) and Lium ($127.07 self-funded H200 pods for kill tests, Wave 13 ablation, and full Unified Two-Tier BEAM-128K n=160, AA-LCR n=100, and live Docker SWE-Bench Pro V2 n=9)."
-  url: ""
+  used: "I trained Stage 1 (v10-Wonder, 350 steps) and Stage 2 (v12-Gold, 250 steps) in Halo 1.3.0 FSDP2 on 4x NVIDIA B200 containers on Modal ($230 Halo grant), where I also ran the 400-step Co-Adapted DFlash DDP training run, the 157K B200 amortized serving and 64K B=64 batch-capacity sweeps, and the 50.0 s 1-GPU clean-room verification. On Nebius Token Factory (~$46 of the $100 Halo grant), I generated verified meta-models/muse-spark-open teacher traces and ran deepseek-ai/DeepSeek-V4.1-Flash-1017-fast official rubric grading for AA-LCR, BEAM-128K, and MCP Atlas. On Baseten (~$2 of the $101 Halo Model API grant), I generated 615 verified meta-models/muse-spark-open and DeepSeek-V4.1-Flash traces for the Wave 13 order-privileged distillation negative-transfer control. On OpenRouter ($15 Halo grant), I ran multi-model rubric spot-checks on long-context grading edge cases. On Firecrawl (<500 of 10,601 Halo credits), I pulled full texts and tables for prior KV-reuse and hybrid NoPE-SWA papers. Hugging Face Jobs ($300 grant: h200x4 and rtx-pro-6000x4) ran parallel evaluation shards for HO9, LongBench v1/v2, 3-seed ho250, AdvKV-120, Unseen-64, 158K Zoom, and naive provider baselines, and Hugging Face Hub hosts the public Space, weights, and dataset bundle. Four local 96 GB RTX PRO 6000 Blackwell GPUs trained and evaluated the Wave 15 v15_gold_c300 AA-LCR Full-52L vs Zoom k=20 causal control and full 400-item BEAM-128K run; self-funded Lium H200 pods ($127.07) ran earlier Two-Tier AA-LCR, BEAM-128K n=160, and live Docker SWE-Bench Pro V2 runs."
+  url: "https://huggingface.co/spaces/Avifenesh/muse-splicemem"
   video: ""
 
 # ------------------------------------------------------------------------------------------------------------
 # 7. Which submission is judged, and the rest                                                   (every track)
 # ------------------------------------------------------------------------------------------------------------
 final_review: false
-trajectories: []
+trajectories:
+  - "competition/splicemem/trajectories.tar.gz"
 builds_on:
-  - "Block-Attention for Efficient RAG (Ma et al., 2024) — https://arxiv.org/abs/2409.15355"
-  - "TurboRAG: Accelerating Retrieval-Augmented Generation with Precomputed KV Caches (Lu et al., 2024) — https://arxiv.org/abs/2410.07590"
-  - "Parallel Key-Value Cache Fusion for Position Invariant RAG (Oh et al., 2025) — https://arxiv.org/abs/2501.07523"
-  - "KVLink: Accelerating Large Language Models via Efficient KV Cache Reuse (Yang et al., NeurIPS 2025) — https://arxiv.org/abs/2502.16002"
-  - "Rope to Nope and Back Again: RNoPE-SWA Hybrid Attention (Yang et al., 2025) — https://arxiv.org/abs/2501.18795"
-  - "Gated Attention for Large Language Models (Qiu et al., NeurIPS 2025) — https://arxiv.org/abs/2505.06708"
-  - "On-Policy Context Distillation for Language Models (Ye et al., 2026) — https://arxiv.org/abs/2602.12275"
-  - "SemPIC: Learning Semantic Position-Independent KV Caches (Xie et al., 2026) — https://arxiv.org/abs/2607.28069"
-  - "Evaluating the Accuracy of KV Cache Reuse Techniques (Cestola et al., 2026) — https://arxiv.org/abs/2609.31415"
-writeup: ""
+  - "Block-Attention for Efficient RAG (Ma et al., 2024): https://arxiv.org/abs/2409.15355"
+  - "TurboRAG: Accelerating Retrieval-Augmented Generation with Precomputed KV Caches (Lu et al., 2024): https://arxiv.org/abs/2410.07590"
+  - "Parallel Key-Value Cache Fusion for Position Invariant RAG (Oh et al., 2025): https://arxiv.org/abs/2501.07523"
+  - "KVLink: Accelerating Large Language Models via Efficient KV Cache Reuse (Yang et al., NeurIPS 2025): https://arxiv.org/abs/2502.16002"
+  - "RoPE to NoPE and Back Again: RNoPE-SWA Hybrid Attention (Yang et al., 2025): https://arxiv.org/abs/2501.18795"
+  - "Gated Attention for Large Language Models (Qiu et al., NeurIPS 2025): https://arxiv.org/abs/2505.06708"
+  - "DFlash: Block Diffusion for Flash Speculative Decoding (2026): https://arxiv.org/abs/2602.06036"
+  - "On-Policy Context Distillation for Language Models (Ye et al., 2026): https://arxiv.org/abs/2602.12275"
+  - "SemPIC: Learning Semantic Position-Independent KV Caches (Xie et al., 2026): https://arxiv.org/abs/2607.28069"
+  - "Evaluating the Accuracy of KV Cache Reuse Techniques (Cestola et al., 2026): https://arxiv.org/abs/2609.31415"
+  - "White Circle Halo 1.3.0, upstream commit db5cca3f2f529557a50dc9c76d116469dfbbdb32"
+  - "Meta Muse-Glimmer-30B: https://huggingface.co/meta-models/Muse-Glimmer-30B/tree/1297fd7dfeac4598948a5d15886968435c81c2b7"
+  - "vLLM 0.32.0: https://github.com/vllm-project/vllm"
+  - "THUDM/LongBench and LongBench-v2 evaluation datasets: https://huggingface.co/datasets/THUDM/LongBench"
+  - "ArtificialAnalysis/AA-LCR evaluation dataset: https://huggingface.co/datasets/ArtificialAnalysis/AA-LCR"
+  - "Mohammadta/BEAM evaluation dataset: https://huggingface.co/datasets/Mohammadta/BEAM"
+  - "hotpotqa/hotpot_qa (train split passages) and bdsaglam/musique (train split passages)"
+  - "HuggingFaceTB/smol-smoltalk, allenai/tulu-3-sft-mixture, KbsdJames/Omni-MATH, AI-MO/aimo-validation-aime, m-a-p/SuperGPQA, and Salesforce/xlam-function-calling-60k (deduplicated replay prompts)"
+writeup: "https://huggingface.co/spaces/Avifenesh/muse-splicemem"
 artifacts:
+  - "artifacts/splicemem/eval_submission.sh"
   - "artifacts/splicemem/audited_submission_report_v12_gold.json"
+  - "artifacts/splicemem/splicemem_ho250_base.json"
+  - "artifacts/splicemem/splicemem_ho250_base_seed42.json"
+  - "artifacts/splicemem/splicemem_ho250_base_seed137.json"
+  - "artifacts/splicemem/v12_gold_c250/splicemem_ho250_v12_gold_c250_seed17.json"
+  - "artifacts/splicemem/v12_gold_c250/splicemem_ho250_v12_gold_c250_seed42.json"
+  - "artifacts/splicemem/v12_gold_c250/splicemem_ho250_v12_gold_c250_seed137.json"
   - "artifacts/splicemem/ho9_paired_base_vs_v12_gold_c250.json"
   - "artifacts/splicemem/forensic_audit_v12_gold_c250.json"
+  - "artifacts/splicemem/lb1_2wikimqa_base.json"
+  - "artifacts/splicemem/lb2_multidoc_base_nocot.json"
   - "artifacts/splicemem/v12_gold_c250/lb1_2wikimqa_v12_gold_c250.json"
   - "artifacts/splicemem/v12_gold_c250/lb2_multidoc_v12_gold_c250_nocot.json"
   - "artifacts/splicemem/v12_gold_c250/lb1_hotpotqa_base.json"
   - "artifacts/splicemem/v12_gold_c250/lb1_hotpotqa_v12_gold_c250.json"
   - "artifacts/splicemem/v12_gold_c250/lb1_multifieldqa_en_base.json"
   - "artifacts/splicemem/v12_gold_c250/lb1_multifieldqa_en_v12_gold_c250.json"
-  - "artifacts/splicemem/v12_gold_c250/splicemem_ho250_v12_gold_c250_seed17.json"
-  - "artifacts/splicemem/v12_gold_c250/splicemem_ho250_v12_gold_c250_seed42.json"
-  - "artifacts/splicemem/v12_gold_c250/splicemem_ho250_v12_gold_c250_seed137.json"
   - "artifacts/splicemem/v12_gold_c250/adv_kv_v12_gold_c250.json"
   - "artifacts/splicemem/v12_gold_c250/unseen64_longctx_v12_gold_c250.json"
   - "artifacts/splicemem/v12_gold_c250/splice_zoom_fused_158k_v12_gold_c250.json"
@@ -184,34 +412,25 @@ artifacts:
   - "artifacts/splicemem/v12_gold_c250/provider_splice/beam_128k_v12_gold_c250_graded.json"
   - "artifacts/splicemem/v12_gold_c250/provider_splice/mcp_atlas_v12_splice_summary.json"
   - "artifacts/splicemem/v12_gold_c250/provider_splice/swebench_pro_v12_splice_summary.json"
-  - "artifacts/splicemem/v12_gold_c250/provider_splice/killtest_zeroretrain/beam_kt_120_official.json"
-  - "artifacts/splicemem/v12_gold_c250/provider_splice/killtest_zeroretrain/aalcr_kt_24_official.json"
   - "artifacts/splicemem/v12_gold_c250/provider_splice/final_twotier/beam_v12_zoom16_160_official.json"
   - "artifacts/splicemem/v12_gold_c250/provider_splice/final_twotier/aalcr_v12_zoom14_100_official.json"
-  - "artifacts/splicemem/v12_gold_c250/provider_splice/final_twotier/swebench_pro_v12_twotier_9_summary.json"
   - "artifacts/splicemem/v12_gold_c250/provider_splice/zero_reg_ab/swebench_pro_v12_twotier_10_summary.json"
   - "artifacts/splicemem/v12_gold_c250/provider_splice/zero_reg_ab/mcp_atlas_v12_twotier_summary.json"
-  - "artifacts/splicemem/v12_gold_c250/provider_splice/zero_reg_ab/aalcr_ab_resl2_k20_graded.json"
-  - "artifacts/splicemem/v12_gold_c250/provider_splice/zero_reg_ab/beam_ab_resl2_k20_graded.json"
   - "artifacts/splicemem/v12_gold_c250/provider_splice/zero_reg_l1/aime_2026_v12_l1_summary.json"
   - "artifacts/splicemem/v12_gold_c250/provider_splice/zero_reg_l1/ifbench_v12_l1_summary.json"
   - "artifacts/splicemem/v12_gold_c250/provider_splice/zero_reg_l1/gpqa_diamond_v12_l1_summary.json"
-  - "artifacts/splicemem/train_v13_omni_audit.json"
-  - "artifacts/splicemem/v13_omni_c300/lb1_2wikimqa_v13.json"
-  - "artifacts/splicemem/v13_omni_c300/lb1_hotpotqa_v13.json"
-  - "artifacts/splicemem/v13_omni_c300/lb1_multifieldqa_v13.json"
-  - "artifacts/splicemem/lb1_2wikimqa_base.json"
-  - "artifacts/splicemem/lb2_multidoc_base_nocot.json"
-  - "artifacts/splicemem/ho250_s17_abl_full.json"
-  - "artifacts/splicemem/ho250_s17_abl_no_gate.json"
-  - "artifacts/splicemem/ho250_s17_abl_no_opd.json"
-  - "artifacts/splicemem/ho250_s17_abl_block_sft.json"
-  - "docs/EXPERIMENT_JOURNAL.md"
-  - "docs/HALO_NATIVE_INTEGRATION.md"
-  - "docs/SPLICEMEM_METHOD_AND_LOG.md"
-  - "docs/SPLICEMEM_PRIOR_ART.md"
+  - "artifacts/splicemem/v15_gold/longctx/aalcr_full100_full52l_graded.json"
+  - "artifacts/splicemem/v15_gold/longctx/aalcr_full100_resl2_k20_graded.json"
+  - "artifacts/splicemem/v15_gold/longctx/beam_full400_resl2_k20_graded.json"
+  - "artifacts/splicemem/train_v10_wonder_audit.json"
+  - "artifacts/splicemem/train_v11_hidden_align_audit.json"
+  - "artifacts/splicemem/train_v15_gold_audit.json"
+  - "competition/splicemem/data_checksums.json"
+  - "competition/splicemem/README.md"
 agents:
   - {name: "Antigravity", model: "google/gemini-3.1-pro"}
-notes: "Pre-upload judge-proof snapshot (final_review=false). ONE SINGLE UNIFIED CHAMPION SpliceMem-v12-Gold checkpoint-250 (Native Halo 1.3.0 FSDP2 + Multi-Depth L15/27/39/51 Global-NoPE Hidden-State Alignment) achieves BOTH: (A) an undefeated 5-for-5 Grand Slam beating Base Muse-Glimmer-30B Full 52L on ALL 5 published external & general suites using only 13L-NoPE Splice (4.0x less block KV): 2wikimqa 73.36% > 71.75%, LongBench-v2 Multi-Doc 32K-128K 51.79% > 44.64% (143.6x TTFT), untouched hotpotqa 66.04% > 55.20% (p=0.0004, 48.5x TTFT), untouched multifieldqa_en 49.90% > 46.06% (25.3x TTFT), matched locked HO9 69.52% > 65.63% (p=0.00082, VLM +2.0 pp, excl. physics +1.38 pp); AND (B) full 8-suite Meta model-card coverage on the exact same checkpoint: pure 13L-NoPE preserves 91-98% on IFBench (74.67%), GPQA (80.81%), AIME 2026 (24/24=100% uncapped), MMMU Pro (67.46%/74.19% uncapped), MCP Atlas (65.22%/73.91% cov), while Unified Two-Tier SpliceMem closes all 3 sequential/stateful boundary suites at 4.0x archive KV: BEAM-128K n=160 36.25%->60.00% (+23.75 pp, 92.2% of Base 52L, 0 capped, 3.61x prefill cut, 9 non-EO cats 66.67% > Base 52L), AA-LCR n=100 23.00%->54.00% (+31.00 pp / 2.35x, Legal 83.3%, Gov 81.8%, 3.47x prefill cut), and live pristine-Docker SWE-Bench Pro V2 n=9 0.00%->44.44% (4/9 resolved JS/TS/Go, 8/9 patches, 86.8% of Base 52L); plus 39K-158K Zoom 93.75% (100% @ 158K), Co-Adapted DFlash n=100 tau_splice 3.341 (+40.4%, 51.08 tok/s), B200 amortized systems 15.01x at 157K/Q=64 & B=64 411.15 tok/s where Full OOMs, and 50.0s 1-GPU Clean-Room Judge Verify PASS."
-limitations: "Honest disclosures before final_review=true: (1) on external 2wikimqa n=200, v12-Gold 13L Splice (73.36%) beats Base Full 52L (71.75%) and 52L-RoPE block-attention (72.90%) while trailing v12-Gold's own boosted Full 52L (82.93%) by -9.57 pp due to the independent block prefill ceiling; (2) on internal synthetic-heavy ho250 3-seed (80.93% EM; Real Wiki n=100 p=1.0 parity vs Base Full) and OOD AdvKV-120 (82.5%: 100% Verbatim/Abstention/Multi-Turn, 45% 4-way colliding sum, 55% 3-hop chain), v12-Gold trails earlier v6-Champ by 2.8-6.7 pp while crushing v6-Champ across all published external & general benchmarks (+15.18 pp 2wikimqa, +5.36 pp LB-v2, +3.89 pp matched HO9); (3) across all 8 official Meta model-card provider suites on v12-Gold c250, Unified Two-Tier SpliceMem recovers BEAM-128K (36.25%->60.00%, 92.2% of Base 52L, 0 capped), AA-LCR (23.00%->54.00%, 2.35x), and live SWE-Bench Pro V2 (0.00%->44.44%, 4/9 resolved, 86.8% of Base 52L) at 4.0x archive KV compression, while transparently retaining two remaining long-context bounds: BEAM event_ordering stays 0.0% (0/16; global ordering across 50+ blocks exceeds K=16 zoom, whereas all other 9 BEAM cats average 66.67% > Base 52L) and AA-LCR trails Base Full 80.0% by -26.0 pp when answers span >14 chunks across 95K SEC filings; our controlled Wave 13 post-training ablation (v13-Omni) aced synthetic Dev-Omni-60 (68.3%->98.3%) and solved NodeBB-6489 but regressed on real long-context suites (2wikimqa 70.65%, hotpotqa 64.66%, BEAM 33.3%, AA-LCR 21.1%) and was rejected in favor of Unified Two-Tier SpliceMem on v12-Gold c250; (4) cold Q=1 vs BM25+Full breaks even at Q=2 with DFlash (0.33 queries vs Cold Full); eager PyTorch SDPA small-batch B=8..32 decode lags Full per token before surpassing Full at B=48 and B=64 (OOM on Full); BF16 batch-16 DFlash verification yields 60% exact greedy match in Splice mode identically on Stock and Co-Adapted (100% Full); (5) HO9 world_physics wins include numeric-only boxed format compliance (excl. world_physics n=800 is 70.25% vs 68.88% +1.38 pp); (6) public HF uploads, live demo deployment, writeup URL, X post, and final_review=true await owner sign-off."
+  - {name: "Antigravity", model: "gemini-4-neon-xhigh"}
+  - {name: "Codex", model: "gpt-6.3-astra"}
+notes: "I trained the submitted rank-64, alpha-128 LoRA adapter (SpliceMem-v12-Gold checkpoint-250, root of Avifenesh/Muse-Glimmer-30B-SpliceMem at b49bff3e54b3a9d676fec4a32c3653fe003959a0) in two Halo 1.3.0 FSDP2 self-distillation runs on 4x B200 GPUs: Stage 1 ran 350 steps at learning rate 1.2e-5 on train_v10_wonder_halo.jsonl.gz (5,104 rows, seed 202610) with compiled splicemem_flex, dynamic block permutation, dual-mask on-policy distillation, and zero-VRAM disable_adapter() reference-KL; Stage 2 warm-started from Stage 1 checkpoint-350 and ran 250 steps (~32 minutes) at learning rate 1.0e-5 on train_v11_hidden_align_halo.jsonl.gz (4,800 rows, seed 202612) with EOS-inclusive OPD and multi-depth hidden-state alignment at global NoPE layers 15, 27, 39 and 51. On the submission branch run.command scores SpliceMem-v12-Gold on heldout_250.jsonl (seed 17); on unmodified base_commit the fallback scores stock Muse-Glimmer-30B on the same SHA-256-verified 250 items. finetune.eval_command (bash artifacts/splicemem/eval_submission.sh) runs both base and tuned models and computes paired McNemar and bootstrap statistics. All training and evaluation datasets are verified for 0 overlap in checksums.json. The companion v15_gold_c300 subfolder in the model repo (trained 300 steps on 5,008 rows) is included strictly as the Wave 15 long-context causal control; all primary headline and LongBench claims come from v12-Gold checkpoint-250. Session logs in competition/splicemem/trajectories.tar.gz are partial sanitized exports with credentials, workstation paths, and unrelated turns removed and scanned with TruffleHog (0 verified, 0 unverified)."
+limitations: "Independent 13-layer NoPE block splicing has four measured degradation boundaries that users should weigh before deployment: (1) 3-to-4 hop cross-block binding ceiling: because blocks do not attend to one another during prefill, v12-Gold 13L-NoPE Splice beats Base Full 52L on LongBench 2wikimqa (73.36% vs 71.75%) but trails v12-Gold's own Full 52L score (82.93%) by 9.57 pp, and drops to 45.0% and 55.0% on the two 4-permutation collision and split-entity probes in AdvKV-120 (while scoring 82.5% overall); (2) 95K multi-document cross-filing arithmetic (AA-LCR, n=100, ~95K tokens): naive 13L-NoPE drops from Meta's 80.0% Base Full 52L reference to 23.0%, and Two-Tier Splice-Zoom recovers to 54.0% on v12-Gold (k=14) and 55.0% on Wave 15 v15-Gold (k=20, 7.3x faster warm TTFT), whereas running the exact same v15-Gold weights in Full 52L scores 76.0% (Company_Documents n=63 drops from 77.78% in Full 52L to 46.03% under k=20), isolating the ~21 pp drop to independent block encoding and top-k routing rather than adapter forgetting; (3) implicit chronology without timestamps (BEAM-128K, ~116K tokens): stripping inter-block RoPE makes pure arrival order invisible, so event_ordering scores 6.25% (1/16) on v12-Gold n=160 and 0.0% (0/40) on v15-Gold n=400, pulling overall BEAM-128K to 60.0% (n=160) and 53.5% (n=400) vs Meta's 65.1%, while the nine non-ordering abilities average 66.67% (n=144) and 59.44% (n=360); (4) stateful multi-turn coding (SWE-Bench Pro V2 Docker, n=10): dropping recent turn SWA caches causes 0.0% (0/10) read-loop stalls, whereas keeping active recent turns in L1 SWA and evicting older history to L2 13L-NoPE recovers 50.0% (5/10 vs Meta's 51.2%). Stage 1 v10 checkpoint-350 intermediate weights were consumed on ephemeral Modal storage during the v12-Gold run; competition/splicemem/train.py replays both stages end to end from the pinned public inputs."
 extra: {model: "meta-models/Muse-Glimmer-30B"}

@@ -20,14 +20,14 @@ import json
 import pathlib
 import sys
 import time
-from typing import Any, Dict, List
+from typing import Any
 
 import torch
-from transformers import AutoModelForImageTextToText, AutoTokenizer
 from transformers.cache_utils import DynamicCache
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from eval_splicemem_longctx import SYSTEM_PREFIX, cache_kv, encode_blocks_fast, greedy_decode_from_cache, splice_blocks
+from splicemem_model_loader import load_glimmer_model_and_tokenizer
 
 
 @torch.no_grad()
@@ -43,18 +43,12 @@ def main() -> None:
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     assert device.type == "cuda", "CUDA GPU required for SpliceMem verification"
 
-    rev = args.revision if args.revision else None
     t0 = time.perf_counter()
-    tok = AutoTokenizer.from_pretrained(args.model_path, revision=rev, local_files_only=args.local_files_only)
-    model = AutoModelForImageTextToText.from_pretrained(
+    tok, model = load_glimmer_model_and_tokenizer(
         args.model_path,
-        revision=rev,
-        dtype=torch.bfloat16,
-        attn_implementation="sdpa",
-        device_map="cuda:0",
+        revision=args.revision,
         local_files_only=args.local_files_only,
     )
-    model.eval()
     load_s = time.perf_counter() - t0
 
     lm = model.model.language_model
@@ -150,7 +144,7 @@ def main() -> None:
     ans_sw = tok.decode(gen_sw, skip_special_tokens=False)
     ok_sw = "K-9977" in ans_sw
 
-    report: Dict[str, Any] = {
+    report: dict[str, Any] = {
         "model_path": args.model_path,
         "gpu_name": torch.cuda.get_device_name(0),
         "gpu_total_gb": round(torch.cuda.get_device_properties(0).total_memory / (1024.0 ** 3), 1),
