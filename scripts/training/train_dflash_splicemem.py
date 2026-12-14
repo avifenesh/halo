@@ -34,7 +34,7 @@ from torch.nn.parallel import DistributedDataParallel as DDP
 from transformers import AutoModelForImageTextToText, AutoTokenizer
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "eval"))
 from splicemem_dflash import MuseGlimmerDFlash, capture_target_features, project_glimmer_logits
 
 

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import os
 import unittest
 
 import torch
+from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
 from halo.data.collators.self_distill import require_aligned_responses
 from halo.data.collators.splicemem import SpliceMemSelfDistillCollator
@@ -21,12 +21,11 @@ from halo.env import (
     splicemem_residual_l2_prob,
 )
 from halo.models.attention.splicemem_flex import (
-    build_full_flex_masks,
     build_position_ids_splice,
-    build_splice_flex_masks,
     build_splicemem_batch_masks,
     register_splicemem_flex,
 )
+from halo.trainers.distillation.self_distillation import _find_decoder_layers, _hidden_align_pair
 
 
 class _DummyTokenizer:
@@ -59,8 +58,6 @@ class TestSpliceMemHalo(unittest.TestCase):
             self.assertAlmostEqual(splicemem_residual_l2_prob(), 0.35)
 
     def test_hidden_align_pair_and_decoder_layers(self):
-        from halo.trainers.distillation.self_distillation import _find_decoder_layers, _hidden_align_pair
-
         torch.manual_seed(0)
         ht = torch.randn(1, 12, 64)
         loss_zero, cos_one = _hidden_align_pair(ht.clone(), ht)
@@ -157,8 +154,6 @@ class TestSpliceMemHalo(unittest.TestCase):
     def test_flex_matches_dense_dual_masks_cuda(self):
         device = torch.device("cuda:0")
         register_splicemem_flex()
-        from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
-
         flex_fn = ALL_ATTENTION_FUNCTIONS["splicemem_flex"]
         prefix_len, block_lens, qc_len, sw = 32, [64, 48, 80], 40, 64
         total_len = prefix_len + sum(block_lens) + qc_len
@@ -241,8 +236,6 @@ class TestSpliceMemHalo(unittest.TestCase):
         """Regression test for PyTorch 2.11 Inductor flex_decoding NoValidChoicesError on L < 128 & GQA-16."""
         device = torch.device("cuda:0")
         register_splicemem_flex()
-        from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
-
         flex_fn = ALL_ATTENTION_FUNCTIONS["splicemem_flex"]
         dummy_mod = type("M", (), {"training": True})()
 

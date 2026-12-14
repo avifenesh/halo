@@ -85,7 +85,7 @@ class DFlashSelfAttention(nn.Module):
         self.num_heads = num_heads
         self.num_kv_heads = num_kv_heads
         self.head_dim = head_dim
-        self.rope_theta = rope_theta
+        self.theta = rope_theta
         self.q_proj = nn.Linear(hidden_size, num_heads * head_dim, bias=False)
         self.k_proj = nn.Linear(hidden_size, num_kv_heads * head_dim, bias=False)
         self.v_proj = nn.Linear(hidden_size, num_kv_heads * head_dim, bias=False)
@@ -100,7 +100,7 @@ class DFlashSelfAttention(nn.Module):
         bs, t_ctx, _ = ctx_hidden.shape
         k = self.k_proj(ctx_hidden).view(bs, t_ctx, self.num_kv_heads, self.head_dim)
         k = self.k_norm(k).transpose(1, 2)  # [B, H_kv, T_ctx, D]
-        k = apply_rope(k, ctx_positions, self.rope_theta)
+        k = apply_rope(k, ctx_positions, self.theta)
         v = self.v_proj(ctx_hidden).view(bs, t_ctx, self.num_kv_heads, self.head_dim).transpose(1, 2)
         return k, v
 
@@ -117,8 +117,8 @@ class DFlashSelfAttention(nn.Module):
         k = self.k_proj(hidden_states).view(bs, t_blk, self.num_kv_heads, self.head_dim)
         v = self.v_proj(hidden_states).view(bs, t_blk, self.num_kv_heads, self.head_dim)
 
-        q = apply_rope(self.q_norm(q).transpose(1, 2), positions, self.rope_theta)
-        k = apply_rope(self.k_norm(k).transpose(1, 2), positions, self.rope_theta)
+        q = apply_rope(self.q_norm(q).transpose(1, 2), positions, self.theta)
+        k = apply_rope(self.k_norm(k).transpose(1, 2), positions, self.theta)
         v = v.transpose(1, 2)
 
         # Concatenate target context KV (from tapped target layers) with current draft block KV
