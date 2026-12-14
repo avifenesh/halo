@@ -45,3 +45,7 @@ In the separate vLLM 0.32.0 sweep, dynamic Tether averaged 688.83 tok/s geometri
 ## Sources
 
 [Prior work, data sources and partner usage](submission.yaml) · [Session excerpts](tether/trajectories.tar.gz) · [Serving runs](../artifacts/nemotron_dual_state/)
+
+## Acknowledgment
+
+- Rules read and accepted by: `@avifenesh`, `2026-12-09`
