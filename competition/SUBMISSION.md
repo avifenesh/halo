@@ -5,7 +5,7 @@
 - Model: `meta-models/Muse-Glimmer-30B`
 - Public fork branch: [ft-meta-splicemem](https://github.com/avifenesh/halo/tree/ft-meta-splicemem)
 
-[Interactive results, degradation audit, and reproduction guide](https://huggingface.co/spaces/Avifenesh/muse-splicemem) · [Weights](https://huggingface.co/Avifenesh/Muse-Glimmer-30B-SpliceMem) · [Data](https://huggingface.co/datasets/Avifenesh/splicemem-muse-glimmer-data)
+[Interactive results, degradation audit, and reproduction guide](https://huggingface.co/spaces/Avifenesh/muse-splicemem) · [Weights](https://huggingface.co/Avifenesh/Muse-Glimmer-30B-SpliceMem) · [Data](https://huggingface.co/datasets/Avifenesh/splicemem-muse-glimmer-data) · [X post](https://x.com/avi_fenesh/status/2132341923494895736)
 
 ## What changed and why
 
@@ -24,7 +24,7 @@ I ran `ho250` (`250` held-out items) across `3` stochastic repeats with seeds `1
 | SpliceMem-v12-Gold · Full `52`L | `53.2` KB | `86.53 +- 1.22%` | n/a | n/a | `1173.4` ms |
 | SpliceMem-v12-Gold · `13`L-NoPE Splice | `13.3` KB | `80.93 +- 2.05%` | `81.20 +- 1.74%` | `96.40%` | `54.8` ms (`21.41x`) |
 
-In single greedy runs on external `THUDM/LongBench`, `SpliceMem-v12-Gold` `13`L-NoPE Splice beats Base Full `52`L on `2wikimqa` at `73.36%` vs `71.75%` (`n=200`, `27.4x` TTFT) and `hotpotqa` at `66.04%` vs `55.20%` (`n=200`, `48.5x` TTFT). It also leads on `multifieldqa_en` at `49.90%` vs `46.06%` (`n=150`, `25.3x` TTFT) and `LongBench-v2` Multi-Doc `32`K-`128`K at `51.79%` vs `44.64%` (`n=56`, `143.6x` TTFT, `36.4x` warm E2E). On `HO9` in `vLLM` `0.32.0`, accuracy rises from `65.63%` to `69.52%` across `899` items (`p=0.00082`, and `70.25%` vs `68.88%` across `800` items without `world_physics`).
+In single greedy runs on external `THUDM/LongBench`, `SpliceMem-v12-Gold` `13`L-NoPE Splice beats Base Full `52`L on `2wikimqa` at `73.36%` vs `71.75%` across `200` items with `27.4x` faster TTFT, and on `hotpotqa` at `66.04%` vs `55.2%` across `200` items with `48.5x` faster TTFT. It also leads on `multifieldqa_en` at `49.9%` vs `46.06%` across `150` items (`25.3x` TTFT) and `LongBench-v2` Multi-Doc `32`K-`128`K at `51.79%` vs `44.64%` across `56` items (`143.6x` TTFT, `36.4x` warm E2E). On `HO9` in `vLLM` `0.32.0`, accuracy rises from `65.63%` to `69.52%` across `899` items (`p=0.00082`), and reaches `70.25%` vs `68.88%` across `800` items without `world_physics`.
 
 ## How to reproduce
 
@@ -38,9 +38,9 @@ The [evaluation script](../artifacts/splicemem/eval_submission.sh) disables impl
 
 ## Limits and multi-document degradation
 
-On `3`-to-`4` hop chains, `v12-Gold` `13`L-NoPE Splice trails its own Full `52`L score on `2wikimqa` by `9.57` points (`73.36%` vs `82.93%`) and scores `45.0%` and `55.0%` on the two multi-hop collision probes in `AdvKV-120` (`82.5%` overall). On `95`K multi-filing `AA-LCR` (`n=100`), naive `13`L-NoPE drops from Meta's `80.0%` to `23.0%`. Two-Tier `Splice-Zoom` recovers `54.0%` at `k=14` and `55.0%` at `k=20` with `7.3x` faster TTFT, whereas the same Wave `15` control (`300` steps on `5,008` rows) reaches `76.0%` in Full `52`L and `Company_Documents` drops from `77.78%` to `46.03%`.
+On `3`-to-`4` hop chains, `v12-Gold` `13`L-NoPE Splice trails its own Full `52`L score on `2wikimqa` by `9.57` points at `73.36%` vs `82.93%`, and scores `45.0%` and `55.0%` on the two multi-hop collision probes in `AdvKV-120` (`82.5%` overall). On `95`K multi-filing `AA-LCR` across `100` sets, naive `13`L-NoPE drops from Meta's `80.0%` to `23.0%`. Two-Tier `Splice-Zoom` recovers `54.0%` at `k=14` and `55.0%` at `k=20` with `7.3x` faster TTFT, whereas the same Wave `15` control trained for `300` steps on `5,008` rows reaches `76.0%` in Full `52`L and `Company_Documents` drops from `77.78%` to `46.03%`.
 
-On `116`K `BEAM-128K`, implicit `event_ordering` without timestamps falls to `6.25%` (`1/16` on `n=160`) and `0.0%` (`0/40` on `n=400`), pulling overall scores to `60.0%` and `53.5%` against Meta's `65.1%`. Across the other nine abilities, Two-Tier averages `66.67%` on `144` items and `59.44%` on `360` items. In `SWE-Bench Pro V2` (`n=10`), `0`-turn SWA scores `0.0%`, while keeping recent turns in L1 SWA recovers `50.0%` (`5/10` vs `51.2%`).
+On `116`K `BEAM-128K`, implicit `event_ordering` without timestamps falls to `6.25%` (`1/16` on `160` items) and `0.0%` (`0/40` on `400` items), which lowers overall accuracy to `60.0%` and `53.5%` against Meta's `65.1%`. Across the other nine abilities, Two-Tier averages `66.67%` on `144` items and `59.44%` on `360` items. In `SWE-Bench Pro V2` across `10` live tasks, `0`-turn SWA scores `0.0%`, while keeping recent turns in L1 SWA recovers `50.0%` (`5/10` vs `51.2%`).
 
 ## Sources
 
